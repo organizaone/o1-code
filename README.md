@@ -140,7 +140,6 @@ add input validation to POST /todos: reject an empty title with a 400, and add a
 | [Settings](./docs/users/configuration/settings.md)                 | Every option in `settings.json`  |
 | [Troubleshooting](./docs/users/support/troubleshooting.md)         | Something does not work          |
 | [Build from source](./docs/developers/build-from-source.md)        | Running the repository's code    |
-| [ROADMAP.md](./ROADMAP.md)                                         | What comes next                  |
 
 ## Principles
 

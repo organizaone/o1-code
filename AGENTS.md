@@ -6,9 +6,11 @@ one, never a copy.
 ## What this repository is
 
 o1-code is a terminal coding agent, licensed under GPL-3.0-only. It works with any model provider
-given by URL, OpenAI-compatible or Anthropic. The principles are in `README.md`, the state of each
-package and what comes next in `ROADMAP.md`, how to propose and weigh a feature in
-`CONTRIBUTING.md`. Changes are recorded in the git history and in `CHANGELOG.md`.
+given by URL, OpenAI-compatible or Anthropic. The principles are in `README.md`, what is out of scope
+in rule 4 below, how to propose and weigh a feature in `CONTRIBUTING.md`. Changes are recorded in
+the git history and in `CHANGELOG.md`. The backlog — what comes next, its states, new demands and
+known gaps — and the package states, risks and governance notes live in O1 Lists (tasks list
+`O1-Code`): look for and record work there, never as a list in a repository file.
 
 ## Project rules
 
@@ -28,7 +30,10 @@ package and what comes next in `ROADMAP.md`, how to propose and weigh a feature 
    is the gate. A provider's name appears only where it names that provider and its models.
 4. **Out of scope, and out of the tree**: desktop and mobile apps, the Chrome extension and the
    browser tool, computer use and its Rust driver, messaging channels, the Java and Python SDKs,
-   and the GitHub Action integration. They do not come back without a maintainer decision. In
+   the GitHub Action integration, a second terminal renderer (Ink is the only one), a second
+   project context file (`AGENTS.md` is the only one; `context.fileName` renames it), and signing
+   in with a consumer subscription of any model vendor. They do not come back without a
+   maintainer decision. In
    scope: the Web Shell, the interface for `o1-code serve`, and remote sessions (`/rc`), a channel
    of the OrganizaOne gateway that mirrors the terminal to the account page — not an app.
 
