@@ -110,7 +110,7 @@ Decision rules:
 Code from another open-source project is reimplemented, never copied as a whole tree; copied code
 carries its attribution in `NOTICE`. Proprietary products are a UX reference only, never code.
 Deferred cards are revisited every two months; after two reviews with no change, they are closed.
-An accepted card becomes a roadmap item and follows
+An accepted card becomes a backlog item and follows
 [`docs/guides/AGENT-WORKFLOW.md`](./docs/guides/AGENT-WORKFLOW.md) and
 [`docs/guides/TASK-COMPLETION.md`](./docs/guides/TASK-COMPLETION.md); the issue closes when the
 feature ships and the changelog records it.

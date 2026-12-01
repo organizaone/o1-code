@@ -727,4 +727,4 @@ when changing Windows rendering, shells or process handling.
 
 - `STACK-O1-CODE.md` — Windows rules, including the ambiguous-width rule.
 - `WINDOWS-VALIDATION.md` — native test setup, scenario matrix and evidence requirements.
-- `../../README.md` (Principles) and `../../ROADMAP.md` — what the product is and what comes next.
+- `../../README.md` (Principles) and `../../ROADMAP.md` — what the product is, its packages and its scope.

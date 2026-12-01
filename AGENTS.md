@@ -7,8 +7,10 @@ one, never a copy.
 
 o1-code is a terminal coding agent, licensed under GPL-3.0-only. It works with any model provider
 given by URL, OpenAI-compatible or Anthropic. The principles are in `README.md`, the state of each
-package and what comes next in `ROADMAP.md`, how to propose and weigh a feature in
-`CONTRIBUTING.md`. Changes are recorded in the git history and in `CHANGELOG.md`.
+package, the risks and what is out of scope in `ROADMAP.md`, how to propose and weigh a feature in
+`CONTRIBUTING.md`. Changes are recorded in the git history and in `CHANGELOG.md`. The backlog —
+what comes next, its states, new demands and known gaps — lives in O1 Lists, list `O1-Code`: look
+for and record work there, never as a list in a repository file.
 
 ## Project rules
 
