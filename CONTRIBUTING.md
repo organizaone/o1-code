@@ -104,7 +104,7 @@ Decision rules:
 3. **Cost to port 5** becomes an original idea; the card records the origin as inspiration.
 4. **Automatic rejection:** an incompatible license (GPL-3.0-compatible only: MIT, BSD, Apache-2.0,
    GPL-3.0; never a proprietary or GPL-2.0-only one); requires Rust, Go or administrator rights; introduces third-party telemetry; depends
-   on something out of scope (`ROADMAP.md`); or sits outside a vendor's terms of use.
+   on something out of scope (`AGENTS.md`, rule 4); or sits outside a vendor's terms of use.
 5. **Tie:** the lower Effort, then the lower maintenance cost.
 
 Code from another open-source project is reimplemented, never copied as a whole tree; copied code

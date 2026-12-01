@@ -139,4 +139,4 @@ upgrading either consumer instead of treating the version range alone as a fix.
 
 - `TASK-COMPLETION.md` — the cycle that consumes the commands above.
 - `AGENT-WORKFLOW.md` — discipline before and during a change.
-- `../../README.md` (Principles) and `../../ROADMAP.md` — what the product is, its packages and its scope.
+- `../../README.md` (Principles) and `../../AGENTS.md` (rule 4) — what the product is and its scope.
