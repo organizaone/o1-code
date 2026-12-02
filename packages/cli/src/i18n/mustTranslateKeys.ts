@@ -134,4 +134,8 @@ export const MUST_TRANSLATE_KEYS = [
   'Token Trend',
   'In/Out',
   'Unset',
+  'Delete every session without content',
+  'No empty sessions to delete.',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.',
+  'Delete',
 ] as const;

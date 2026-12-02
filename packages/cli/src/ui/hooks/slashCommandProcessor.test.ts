@@ -196,6 +196,7 @@ describe('useSlashCommandProcessor', () => {
     handleResume: vi.fn(),
     handleBranch: vi.fn().mockResolvedValue(undefined),
     openDeleteDialog: vi.fn(),
+    handleDeleteMany: vi.fn(),
     openDiffDialog: vi.fn(),
     quit: mockSetQuittingMessages,
     setDebugMessage: vi.fn(),
@@ -1358,6 +1359,57 @@ describe('useSlashCommandProcessor', () => {
         await promise;
       });
       expect(settled).toBe(true);
+    });
+
+    it.each([
+      ['opens the picker', undefined],
+      ['deletes the given sessions at once', ['a', 'b']],
+    ])('routes the delete dialog: %s', async (_name, sessionIds) => {
+      const actions = createMockActions();
+      const deleteCommand = createTestCommand({
+        name: 'delete-test',
+        action: vi.fn().mockResolvedValue({
+          type: 'dialog',
+          dialog: 'delete',
+          ...(sessionIds ? { sessionIds } : {}),
+        }),
+      });
+      mockBuiltinLoadCommands.mockResolvedValue(Object.freeze([deleteCommand]));
+
+      const { result } = renderHook(() =>
+        useSlashCommandProcessor(
+          mockConfig,
+          mockSettings,
+          [],
+          mockAddItem,
+          mockClearItems,
+          mockLoadHistory,
+          vi.fn(),
+          vi.fn(),
+          false,
+          vi.fn(),
+          { current: true },
+          vi.fn(),
+          actions,
+          new Map(),
+          true,
+          null,
+          mockUpdateItem,
+        ),
+      );
+      await waitFor(() => expect(result.current.slashCommands).toHaveLength(1));
+
+      await act(async () => {
+        await result.current.handleSlashCommand('/delete-test');
+      });
+
+      if (sessionIds) {
+        expect(actions.handleDeleteMany).toHaveBeenCalledWith(sessionIds);
+        expect(actions.openDeleteDialog).not.toHaveBeenCalled();
+      } else {
+        expect(actions.openDeleteDialog).toHaveBeenCalledTimes(1);
+        expect(actions.handleDeleteMany).not.toHaveBeenCalled();
+      }
     });
 
     it('shows info feedback for collapse-on-resume command', async () => {

@@ -88,6 +88,44 @@ describe('useSessionPicker', () => {
       }),
     );
 
+  it('asks the listing to keep the sessions it is given, on every page', async () => {
+    const listSessions = vi.fn(async (options: { cursor?: string }) =>
+      options.cursor === undefined
+        ? { items: [session('one')], hasMore: true, nextCursor: 'c1' }
+        : { items: [session('two')], hasMore: false },
+    );
+    // One object for every render: the loader re-runs when it changes.
+    const sessionService = { listSessions } as unknown as Parameters<
+      typeof useSessionPicker
+    >[0]['sessionService'];
+    const { result } = renderHook(() =>
+      useSessionPicker({
+        sessionService,
+        maxVisibleItems: 5,
+        onSelect,
+        onCancel,
+        keepSessionIds: ['current'],
+      }),
+    );
+    await act(async () => {});
+
+    await act(async () => {
+      await result.current.loadMoreSessions();
+    });
+
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.not.objectContaining({ cursor: expect.anything() }),
+    );
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.objectContaining({ cursor: 'c1' }),
+    );
+    for (const [options] of listSessions.mock.calls) {
+      expect(options).toEqual(
+        expect.objectContaining({ keepSessionIds: ['current'] }),
+      );
+    }
+  });
+
   it('uses Ctrl+N and Ctrl+P as readline aliases for list navigation', () => {
     const { result } = renderPicker();
 

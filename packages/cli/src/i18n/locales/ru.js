@@ -175,6 +175,11 @@ export default {
   'View or change the language setting':
     'Просмотр или изменение настроек языка',
   'Delete a previous session': 'Удалить предыдущую сессию',
+  'Delete every session without content': 'Удалить все сессии без содержимого',
+  'No empty sessions to delete.': 'Нет пустых сессий для удаления.',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    'Удалить пустые сессии ({{count}})? В них выполнялись только локальные команды. Это действие нельзя отменить.',
+  Delete: 'Удалить',
   'Run installation and environment diagnostics':
     'Запустить диагностику установки и окружения',
   'Browse dynamic model catalogs and choose which models stay enabled locally':

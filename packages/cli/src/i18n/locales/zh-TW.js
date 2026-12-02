@@ -391,6 +391,11 @@ export default {
   'Approval mode set to "{{mode}}"': '審批模式已設置為 "{{mode}}"',
   'View or change the language setting': '查看或更改語言設置',
   'Delete a previous session': '刪除先前的會話',
+  'Delete every session without content': '刪除所有沒有內容的會話',
+  'No empty sessions to delete.': '沒有可刪除的空會話。',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    '要刪除 {{count}} 個空會話嗎？它們只執行過本機命令。此操作無法復原。',
+  Delete: '刪除',
   'Run installation and environment diagnostics': '執行安裝與環境診斷',
   'Browse dynamic model catalogs and choose which models stay enabled locally':
     '瀏覽動態模型目錄，並選擇要在本機保持啟用的模型',

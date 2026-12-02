@@ -408,6 +408,11 @@ export default {
   'Approval mode set to "{{mode}}"': '审批模式已设置为 "{{mode}}"',
   'View or change the language setting': '查看或更改语言设置',
   'Delete a previous session': '删除先前的会话',
+  'Delete every session without content': '删除所有没有内容的会话',
+  'No empty sessions to delete.': '没有可删除的空会话。',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    '要删除 {{count}} 个空会话吗？它们只执行过本地命令。此操作无法撤销。',
+  Delete: '删除',
   'Run installation and environment diagnostics': '运行安装和环境诊断',
   'Browse dynamic model catalogs and choose which models stay enabled locally':
     '浏览动态模型目录，并选择在本地保持启用的模型',

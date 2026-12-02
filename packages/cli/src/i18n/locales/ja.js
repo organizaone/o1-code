@@ -130,6 +130,12 @@ export default {
     'ツール使用の承認モードを表示または変更',
   'View or change the language setting': '言語設定を表示または変更',
   'Delete a previous session': '以前のセッションを削除する',
+  'Delete every session without content':
+    '内容のないセッションをすべて削除する',
+  'No empty sessions to delete.': '削除する空のセッションはありません。',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    '空のセッション {{count}} 件を削除しますか？ローカルコマンドのみを実行したセッションです。この操作は元に戻せません。',
+  Delete: '削除',
   'Run installation and environment diagnostics':
     'インストールと環境の診断を実行する',
   'Browse dynamic model catalogs and choose which models stay enabled locally':

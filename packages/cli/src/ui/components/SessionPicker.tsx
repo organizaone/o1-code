@@ -74,6 +74,11 @@ export interface SessionPickerProps {
    * picker behavior should filter `initialSessions` instead.
    */
   disabledIds?: readonly string[];
+  /**
+   * Sessions listed even without content (the current session). Every other
+   * session that only ran local slash commands is left out.
+   */
+  keepSessionIds?: readonly string[];
 }
 
 const PREFIX_CHARS = {
@@ -231,6 +236,7 @@ export function SessionPicker(props: SessionPickerProps) {
     enableMultiSelect = false,
     onConfirmMulti,
     disabledIds,
+    keepSessionIds,
   } = props;
 
   const { columns: width, rows: height } = useTerminalSize();
@@ -263,6 +269,7 @@ export function SessionPicker(props: SessionPickerProps) {
     enableMultiSelect,
     onConfirmMulti,
     disabledIds,
+    keepSessionIds,
   });
 
   if (

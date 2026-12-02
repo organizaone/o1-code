@@ -32,6 +32,7 @@ import {
 import type {
   ChatRecord,
   FileHistorySnapshotRecordPayload,
+  SlashCommandRecordPayload,
   TitleSource,
   UiTelemetryRecordPayload,
   UserPromptRecordPayload,
@@ -322,6 +323,12 @@ export interface ListSessionsOptions {
   archiveState?: SessionArchiveState;
   /** Aborts an in-progress catalog scan. */
   signal?: AbortSignal;
+  /**
+   * Sessions listed even when they have no content, such as the session the
+   * caller is running. Every other empty session (one that only ran local
+   * slash commands) is left out of the listing.
+   */
+  keepSessionIds?: readonly string[];
 }
 
 /**
@@ -468,6 +475,20 @@ const SESSION_FILE_PATTERN = /^[0-9a-fA-F-]{32,36}\.jsonl$/;
 const PR_SIDECAR_FILE_PATTERN = /^[0-9a-fA-F-]{32,36}\.pr\.json$/;
 /** Maximum number of lines to scan when looking for the first prompt text. */
 const MAX_PROMPT_SCAN_LINES = 10;
+
+/**
+ * System records that a session gathers without the user ever talking to the
+ * model: local slash commands (/model, /config, /stats...) and the state they
+ * leave behind. A session made only of these is empty. Every other record —
+ * including subtypes added later — counts as content, so an unknown record
+ * keeps a session listed instead of hiding it.
+ */
+const BOOKKEEPING_RECORD_SUBTYPES: ReadonlySet<string> = new Set([
+  'slash_command',
+  'ui_telemetry',
+  'session_model',
+  'session_approval_mode',
+]);
 
 export interface SessionContentSearchOptions {
   /** Most recent session files to scan, default 200. */
@@ -2574,7 +2595,13 @@ export class SessionService {
   async listSessions(
     options: ListSessionsOptions = {},
   ): Promise<ListSessionsResult> {
-    const { cursor, size = 20, archiveState = 'active', signal } = options;
+    const {
+      cursor,
+      size = 20,
+      archiveState = 'active',
+      signal,
+      keepSessionIds,
+    } = options;
     const chatsDir = this.getChatsDirForState(archiveState);
     const isArchived = archiveState === 'archived';
     signal?.throwIfAborted();
@@ -2691,7 +2718,7 @@ export class SessionService {
         continue;
       }
 
-      const prompt = this.extractFirstPromptFromRecords(records);
+      let prompt = this.extractFirstPromptFromRecords(records);
       signal?.throwIfAborted();
       const titleInfo = this.readSessionTitleInfoFromFile(filePath, tailBuffer);
       signal?.throwIfAborted();
@@ -2703,6 +2730,21 @@ export class SessionService {
         readResult.complete,
         tailBuffer,
       );
+      if (!prompt && !titleInfo.title && !goalObjective) {
+        const content = await this.resolveSessionContent(
+          filePath,
+          readResult,
+          signal,
+        );
+        signal?.throwIfAborted();
+        if (
+          !content.hasContent &&
+          !keepSessionIds?.includes(firstRecord.sessionId)
+        ) {
+          continue;
+        }
+        prompt = content.prompt;
+      }
       const source = this.extractCreationMetadataFromFile(
         filePath,
         records,
@@ -2743,6 +2785,173 @@ export class SessionService {
       nextCursor,
       hasMore: hasMoreFiles,
     };
+  }
+
+  /**
+   * Enumerates the active sessions of this project that have no content:
+   * no message to or from the model, no title, no Goal — only local slash
+   * commands and the state they leave. These are the sessions
+   * {@link listSessions} leaves out. Most recently modified first.
+   *
+   * @param options.excludeSessionIds Sessions never returned, such as the
+   *   session the caller is running.
+   */
+  async listEmptySessionIds(
+    options: {
+      excludeSessionIds?: readonly string[];
+      signal?: AbortSignal;
+    } = {},
+  ): Promise<string[]> {
+    const { excludeSessionIds, signal } = options;
+    const chatsDir = this.getChatsDirForState('active');
+    let files: Array<{ name: string; mtime: number }> = [];
+    try {
+      for (const name of fs.readdirSync(chatsDir)) {
+        if (!SESSION_FILE_PATTERN.test(name)) continue;
+        try {
+          files.push({
+            name,
+            mtime: fs.statSync(path.join(chatsDir, name)).mtimeMs,
+          });
+        } catch {
+          // Skip files we can't stat
+        }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw error;
+    }
+    files.sort(
+      (a, b) => b.mtime - a.mtime || compareSessionFileNames(a.name, b.name),
+    );
+    files = files.slice(0, MAX_FILES_TO_PROCESS);
+
+    const empty: string[] = [];
+    const tailBuffer = Buffer.alloc(LITE_READ_BUF_SIZE);
+    for (const [index, file] of files.entries()) {
+      signal?.throwIfAborted();
+      if ((index + 1) % SESSION_LIST_CANCEL_YIELD_INTERVAL === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      const filePath = path.join(chatsDir, file.name);
+      const readResult = await jsonl.readLinesWithIntegrity<ChatRecord>(
+        filePath,
+        MAX_PROMPT_SCAN_LINES,
+        signal ? { signal } : {},
+      );
+      const records = readResult.records.slice(0, MAX_PROMPT_SCAN_LINES);
+      if (records.length === 0) continue;
+      const firstRecord = records[0];
+      if (excludeSessionIds?.includes(firstRecord.sessionId)) continue;
+      if (
+        !(await this.sessionBelongsToCurrentProject(
+          firstRecord.sessionId,
+          firstRecord.cwd,
+          signal,
+        ))
+      ) {
+        continue;
+      }
+      const prompt = this.extractFirstPromptFromRecords(records);
+      if (prompt) continue;
+      const titleInfo = this.readSessionTitleInfoFromFile(filePath, tailBuffer);
+      if (titleInfo.title) continue;
+      if (
+        this.resolveGoalObjective(
+          prompt,
+          undefined,
+          filePath,
+          records,
+          readResult.complete,
+          tailBuffer,
+        )
+      ) {
+        continue;
+      }
+      const content = await this.resolveSessionContent(
+        filePath,
+        readResult,
+        signal,
+      );
+      if (!content.hasContent) empty.push(firstRecord.sessionId);
+    }
+    return empty;
+  }
+
+  /**
+   * Whether a record shows that the user did something with the session:
+   * anything but the bookkeeping of local slash commands, and a slash
+   * command that reached the model.
+   */
+  private recordHasContent(record: ChatRecord): boolean {
+    if (record.type !== 'system') return true;
+    if (record.subtype === undefined) return true;
+    if (!BOOKKEEPING_RECORD_SUBTYPES.has(record.subtype)) return true;
+    if (record.subtype === 'slash_command') {
+      const payload = record.systemPayload as
+        | SlashCommandRecordPayload
+        | undefined;
+      return payload?.sentToModel === true;
+    }
+    return false;
+  }
+
+  /**
+   * Decides whether a session whose listing window shows no prompt, title or
+   * Goal has any content. The window holds only the first
+   * {@link MAX_PROMPT_SCAN_LINES} lines, so when it is full of bookkeeping
+   * the rest of the file is read until the first record with content — a
+   * session that ran many local commands before its first prompt is not
+   * empty, and that prompt labels it. Anything unreadable counts as content:
+   * a damaged session is kept, never hidden.
+   */
+  private async resolveSessionContent(
+    filePath: string,
+    window: { records: ChatRecord[]; complete: boolean },
+    signal?: AbortSignal,
+  ): Promise<{ hasContent: boolean; prompt: string }> {
+    if (!window.complete) return { hasContent: true, prompt: '' };
+    if (window.records.some((record) => this.recordHasContent(record))) {
+      return { hasContent: true, prompt: '' };
+    }
+    if (window.records.length < MAX_PROMPT_SCAN_LINES) {
+      return { hasContent: false, prompt: '' };
+    }
+
+    let fileStream: fs.ReadStream | undefined;
+    let rl: readline.Interface | undefined;
+    try {
+      fileStream = signal
+        ? fs.createReadStream(filePath, { signal })
+        : fs.createReadStream(filePath);
+      rl = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
+      for await (const line of rl) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const parsed = jsonl.parseLineTolerantWithIntegrity<ChatRecord>(
+          trimmed,
+          filePath,
+        );
+        if (!parsed.complete) return { hasContent: true, prompt: '' };
+        for (const record of parsed.records) {
+          if (!this.recordHasContent(record)) continue;
+          return {
+            hasContent: true,
+            prompt: this.extractFirstPromptFromRecords([record]),
+          };
+        }
+      }
+      return { hasContent: false, prompt: '' };
+    } catch (error) {
+      signal?.throwIfAborted();
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return { hasContent: false, prompt: '' };
+      }
+      return { hasContent: true, prompt: '' };
+    } finally {
+      rl?.close();
+      fileStream?.destroy();
+    }
   }
 
   async getSessionListItem(

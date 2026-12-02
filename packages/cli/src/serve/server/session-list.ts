@@ -1615,11 +1615,18 @@ async function listWorkspaceSessionsForResponseInRuntime(
 
   const sessionService = new SessionService(workspaceCwd);
   const archiveState = options?.archiveState ?? 'active';
+  const mergesLive =
+    archiveState !== 'archived' && readOptions.mergeLive !== false;
+  const liveSessions = mergesLive
+    ? bridge.listWorkspaceSessions(workspaceCwd)
+    : [];
   const persisted = await sessionService.listSessions({
     cursor: persistedCursor,
     size: pageSize,
     archiveState,
     ...(readOptions.signal ? { signal: readOptions.signal } : {}),
+    // A running session stays listed (and merged) before its first prompt.
+    keepSessionIds: liveSessions.map((live) => live.sessionId),
   });
   readOptions.signal?.throwIfAborted();
   const bySessionId = new Map<string, BridgeSessionSummary>();
@@ -1642,14 +1649,13 @@ async function listWorkspaceSessionsForResponseInRuntime(
   );
   readOptions.signal?.throwIfAborted();
 
-  if (archiveState === 'archived' || readOptions.mergeLive === false) {
+  if (!mergesLive) {
     const sessions = [...bySessionId.values()];
     const nextCursor =
       persisted.nextCursor != null ? String(persisted.nextCursor) : undefined;
     return { sessions, nextCursor };
   }
 
-  const liveSessions = bridge.listWorkspaceSessions(workspaceCwd);
   for (const live of liveSessions) {
     const existing = bySessionId.get(live.sessionId);
     if (existing) {

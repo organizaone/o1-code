@@ -8477,4 +8477,269 @@ describe('SessionService', () => {
       expect(await service.readParentSessionId(sessionId)).toBeUndefined();
     });
   });
+
+  describe('sessions without content', () => {
+    // Real disk, like the round-trip suite above: the content check streams
+    // the transcript past the listing window, which the mocked jsonl reader
+    // cannot stand in for.
+    let realTmpDir: string;
+    let realPath: typeof import('node:path');
+    let service: SessionService;
+    let cwd: string;
+
+    beforeEach(async () => {
+      const realOs = await import('node:os');
+      realPath = await vi.importActual<typeof import('node:path')>('node:path');
+      const actualPaths =
+        await vi.importActual<typeof import('../utils/paths.js')>(
+          '../utils/paths.js',
+        );
+      const actualJsonl = await vi.importActual<
+        typeof import('../utils/jsonl-utils.js')
+      >('../utils/jsonl-utils.js');
+
+      vi.mocked(path.join).mockImplementation(
+        realPath.join as unknown as typeof path.join,
+      );
+      vi.mocked(path.dirname).mockImplementation(
+        realPath.dirname as unknown as typeof path.dirname,
+      );
+      vi.mocked(path.isAbsolute).mockImplementation(
+        realPath.isAbsolute as unknown as typeof path.isAbsolute,
+      );
+      vi.mocked(path.resolve).mockImplementation(
+        realPath.resolve as unknown as typeof path.resolve,
+      );
+      vi.mocked(getProjectHash).mockImplementation(actualPaths.getProjectHash);
+      const mockedPaths = (await import('../utils/paths.js')) as unknown as {
+        sanitizeCwd: (cwd: string) => string;
+      };
+      mockedPaths.sanitizeCwd = actualPaths.sanitizeCwd;
+      vi.mocked(jsonl.read).mockImplementation(actualJsonl.read);
+      vi.mocked(jsonl.readLines).mockImplementation(actualJsonl.readLines);
+      vi.mocked(jsonl.readLinesWithIntegrity).mockImplementation(
+        actualJsonl.readLinesWithIntegrity,
+      );
+      vi.mocked(jsonl.parseLineTolerantWithIntegrity).mockImplementation(
+        actualJsonl.parseLineTolerantWithIntegrity,
+      );
+
+      vi.mocked(readdirSyncSpy).mockRestore?.();
+      vi.mocked(statSyncSpy).mockRestore?.();
+      vi.mocked(statPromiseSpy).mockRestore?.();
+      vi.mocked(unlinkSyncSpy).mockRestore?.();
+      vi.mocked(rmSyncSpy).mockRestore?.();
+
+      realTmpDir = fs.mkdtempSync(
+        realPath.join(realOs.tmpdir(), 'empty-sessions-'),
+      );
+      process.env['O1CODE_RUNTIME_DIR'] = realTmpDir;
+      cwd = process.cwd();
+      service = new SessionService(cwd);
+    });
+
+    afterEach(() => {
+      delete process.env['O1CODE_RUNTIME_DIR'];
+      try {
+        fs.rmSync(realTmpDir, { recursive: true, force: true });
+      } catch {
+        // best-effort
+      }
+    });
+
+    let uuidCounter = 0;
+    const base = (sessionId: string) => ({
+      uuid: `r${++uuidCounter}`,
+      parentUuid: null,
+      sessionId,
+      timestamp: '2026-12-01T00:00:00.000Z',
+      cwd,
+      version: 'test',
+    });
+    const user = (sessionId: string, text: string) => ({
+      ...base(sessionId),
+      type: 'user',
+      message: { role: 'user', parts: [{ text }] },
+    });
+    const slashCommand = (
+      sessionId: string,
+      rawCommand: string,
+      sentToModel = false,
+    ) => ({
+      ...base(sessionId),
+      type: 'system',
+      subtype: 'slash_command',
+      systemPayload: { phase: 'invocation', rawCommand, sentToModel },
+    });
+    const sessionModel = (sessionId: string) => ({
+      ...base(sessionId),
+      type: 'system',
+      subtype: 'session_model',
+      systemPayload: { model: 'test-model' },
+    });
+    const customTitle = (sessionId: string, title: string) => ({
+      ...base(sessionId),
+      type: 'system',
+      subtype: 'custom_title',
+      systemPayload: { customTitle: title, titleSource: 'manual' },
+    });
+    const goalState = (sessionId: string, objective: string) => ({
+      ...base(sessionId),
+      type: 'system',
+      subtype: 'goal_state',
+      systemPayload: {
+        v: 2,
+        cause: 'create',
+        snapshot: {
+          v: 2,
+          activity: 'idle',
+          goal: {
+            goalId: 'goal-1',
+            revision: 1,
+            objective,
+            status: 'active',
+            evidenceCursor: { recordId: null },
+            turnCount: 0,
+            activeTimeMs: 0,
+            tokensUsed: 0,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        },
+      },
+    });
+
+    const writeSession = (
+      sessionId: string,
+      lines: Array<Record<string, unknown>>,
+      mtimeSeconds: number,
+    ) => {
+      const chatsDir = realPath.join(
+        service['storage'].getProjectDir(),
+        'chats',
+      );
+      fs.mkdirSync(chatsDir, { recursive: true });
+      const file = realPath.join(chatsDir, `${sessionId}.jsonl`);
+      fs.writeFileSync(
+        file,
+        lines.map((line) => JSON.stringify(line)).join('\n') + '\n',
+      );
+      fs.utimesSync(file, mtimeSeconds, mtimeSeconds);
+    };
+
+    const ids = (items: Array<{ sessionId: string }>) =>
+      items.map((item) => item.sessionId);
+
+    const empty = '11111111-1111-1111-1111-111111111111';
+    const withPrompt = '22222222-2222-2222-2222-222222222222';
+    const titled = '33333333-3333-3333-3333-333333333333';
+    const sentToModel = '44444444-4444-4444-4444-444444444444';
+    const longEmpty = '55555555-5555-5555-5555-555555555555';
+    const lateprompt = '66666666-6666-6666-6666-666666666666';
+    const withGoal = '77777777-7777-7777-7777-777777777777';
+
+    const seed = () => {
+      writeSession(
+        empty,
+        [slashCommand(empty, '/model'), sessionModel(empty)],
+        1000,
+      );
+      writeSession(
+        withPrompt,
+        [slashCommand(withPrompt, '/model'), user(withPrompt, 'fix the build')],
+        1001,
+      );
+      writeSession(
+        titled,
+        [slashCommand(titled, '/stats'), customTitle(titled, 'Kept by name')],
+        1002,
+      );
+      writeSession(
+        sentToModel,
+        [slashCommand(sentToModel, '/review', true)],
+        1003,
+      );
+      writeSession(
+        longEmpty,
+        Array.from({ length: 14 }, (_, i) =>
+          slashCommand(longEmpty, `/config ${i}`),
+        ),
+        1004,
+      );
+      writeSession(
+        lateprompt,
+        [
+          ...Array.from({ length: 12 }, (_, i) =>
+            slashCommand(lateprompt, `/config ${i}`),
+          ),
+          user(lateprompt, 'the real question'),
+        ],
+        1005,
+      );
+      writeSession(withGoal, [goalState(withGoal, 'ship it')], 1006);
+    };
+
+    it('leaves out sessions that only ran local commands', async () => {
+      seed();
+
+      const result = await service.listSessions({ size: 20 });
+
+      expect(ids(result.items)).toEqual([
+        withGoal,
+        lateprompt,
+        sentToModel,
+        titled,
+        withPrompt,
+      ]);
+    });
+
+    it('labels a session by a prompt found past the listing window', async () => {
+      seed();
+
+      const result = await service.listSessions({ size: 20 });
+
+      expect(
+        result.items.find((item) => item.sessionId === lateprompt)?.prompt,
+      ).toBe('the real question');
+    });
+
+    it('keeps an empty session the caller asks to keep', async () => {
+      seed();
+
+      const result = await service.listSessions({
+        size: 20,
+        keepSessionIds: [empty],
+      });
+
+      expect(ids(result.items)).toContain(empty);
+      expect(ids(result.items)).not.toContain(longEmpty);
+    });
+
+    it('pages past empty sessions without losing listed ones', async () => {
+      seed();
+
+      const first = await service.listSessions({ size: 3 });
+      const second = await service.listSessions({
+        size: 3,
+        cursor: first.nextCursor,
+      });
+
+      expect([...ids(first.items), ...ids(second.items)]).toEqual([
+        withGoal,
+        lateprompt,
+        sentToModel,
+        titled,
+        withPrompt,
+      ]);
+    });
+
+    it('enumerates the empty sessions, except the excluded ones', async () => {
+      seed();
+
+      expect(await service.listEmptySessionIds()).toEqual([longEmpty, empty]);
+      expect(
+        await service.listEmptySessionIds({ excludeSessionIds: [empty] }),
+      ).toEqual([longEmpty]);
+    });
+  });
 });

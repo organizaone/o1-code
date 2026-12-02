@@ -196,6 +196,7 @@ export interface SlashCommandProcessorActions {
   handleResume: (sessionId: string) => Promise<void>;
   handleBranch: (name?: string) => Promise<void>;
   openDeleteDialog: () => void;
+  handleDeleteMany: (sessionIds: string[]) => void;
   quit: (messages: HistoryItem[]) => void;
   setDebugMessage: (message: string) => void;
   dispatchExtensionStateUpdate: (action: ExtensionUpdateAction) => void;
@@ -1331,7 +1332,11 @@ export const useSlashCommandProcessor = (
                       await actions.handleBranch(result.name);
                       return { type: 'handled' };
                     case 'delete':
-                      actions.openDeleteDialog();
+                      if (result.sessionIds) {
+                        actions.handleDeleteMany(result.sessionIds);
+                      } else {
+                        actions.openDeleteDialog();
+                      }
                       return { type: 'handled' };
                     case 'extensions_manage':
                       actions.openExtensionsManagerDialog();
