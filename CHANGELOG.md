@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-02
+
 ### Changed
 
 - Sessions that only ran local commands, such as /model or /config, no longer appear in /resume,
