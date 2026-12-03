@@ -225,6 +225,12 @@ export interface OpenDialogActionReturn {
   name?: string;
 
   /**
+   * Sessions `/delete` removes at once, already confirmed, instead of opening
+   * the picker (`/delete empty`).
+   */
+  sessionIds?: string[];
+
+  /**
    * Optional persist scope for model dialog — controls which settings file
    * the model selection is written to ('workspace' = project, 'user' = global).
    */

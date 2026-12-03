@@ -553,6 +553,7 @@ export const DialogManager = ({
         onCancel={uiActions.closeResumeDialog}
         initialSessions={uiState.resumeMatchedSessions}
         enablePreview
+        keepSessionIds={[config.getSessionId()]}
       />
     );
   }
@@ -569,6 +570,7 @@ export const DialogManager = ({
         enableMultiSelect
         onConfirmMulti={uiActions.handleDeleteMany}
         disabledIds={currentSessionId ? [currentSessionId] : undefined}
+        keepSessionIds={currentSessionId ? [currentSessionId] : undefined}
       />
     );
   }

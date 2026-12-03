@@ -7,6 +7,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Sessions that only ran local commands, such as /model or /config, no longer appear in /resume,
+  /delete or the serve session list, and `/delete empty` deletes them all at once.
+
 ## [0.32.0] - 2026-11-24
 
 ### Security

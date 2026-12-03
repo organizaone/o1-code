@@ -151,6 +151,11 @@ export default {
   'View or change the language setting':
     'Spracheinstellung anzeigen oder ändern',
   'Delete a previous session': 'Eine frühere Sitzung löschen',
+  'Delete every session without content': 'Alle Sitzungen ohne Inhalt löschen',
+  'No empty sessions to delete.': 'Keine leeren Sitzungen zum Löschen.',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    '{{count}} leere Sitzung(en) löschen? Sie haben nur lokale Befehle ausgeführt. Dies kann nicht rückgängig gemacht werden.',
+  Delete: 'Löschen',
   'Run installation and environment diagnostics':
     'Installations- und Umgebungsdiagnosen ausführen',
   'Browse dynamic model catalogs and choose which models stay enabled locally':

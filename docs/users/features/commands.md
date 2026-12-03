@@ -27,7 +27,7 @@ These commands help you save, restore, and summarize work progress.
 | `/resume`        | Resume a previous conversation session                                   | `/resume` or `/continue`                                      |
 | `/recap`         | Generate a one-line session recap now                                    | `/recap`                                                      |
 | `/restore`       | Revert project files to the checkpoint before a tool call ran            | `/restore` (list) or `/restore <ID>`                          |
-| `/delete`        | Delete a previous session                                                | `/delete`                                                     |
+| `/delete`        | Delete a previous session, or every session without content              | `/delete` or `/delete empty`                                  |
 | `/branch`        | Fork the current conversation into a new session                         | `/branch`                                                     |
 | `/fork`          | Spawn a background agent that inherits the full conversation             | `/fork <directive>`                                           |
 | `/rewind`        | Rewind conversation to a previous turn                                   | `/rewind` or `/rollback`                                      |
@@ -41,6 +41,10 @@ These commands help you save, restore, and summarize work progress.
 > [!note]
 >
 > `/summarize` is an alias for `/compress` (it compresses chat history — a destructive operation). To generate a non-destructive project summary instead, use `/summary`.
+
+> [!note]
+>
+> A session that only ran local commands (such as `/model`, `/config` or `/stats`) and never sent a message has no content. `/resume` and `/delete` leave it out of their lists, and so does the session list of `o1-code serve`; the session you are in is always listed. `/delete empty` deletes every such session at once, except the current one, after a confirmation that gives the count. A session with a title (`/rename`) or a Goal is not empty.
 
 > [!note]
 >

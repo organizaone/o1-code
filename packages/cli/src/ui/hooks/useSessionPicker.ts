@@ -81,6 +81,11 @@ export interface UseSessionPickerOptions {
    * nothing) rather than to `toggleChecked`.
    */
   disabledIds?: readonly string[];
+  /**
+   * Sessions listed even without content, such as the current session.
+   * Passed to {@link SessionService.listSessions}.
+   */
+  keepSessionIds?: readonly string[];
 }
 
 export interface UseSessionPickerResult {
@@ -132,7 +137,12 @@ export function useSessionPicker({
   enableMultiSelect = false,
   onConfirmMulti,
   disabledIds,
+  keepSessionIds,
 }: UseSessionPickerOptions): UseSessionPickerResult {
+  // Read through a ref: callers pass a fresh array on every render, and the
+  // loaders must not re-run for it.
+  const keepSessionIdsRef = useRef(keepSessionIds);
+  keepSessionIdsRef.current = keepSessionIds;
   // Both modes bind Space — they cannot coexist without a different chord.
   // Fail loudly so a future caller doesn't silently lose preview when they
   // turn on multi-select (or vice-versa).
@@ -264,6 +274,7 @@ export function useSessionPicker({
       try {
         const result: ListSessionsResult = await sessionService.listSessions({
           size: SESSION_PAGE_SIZE,
+          keepSessionIds: keepSessionIdsRef.current,
         });
         setSessionState({
           sessions: result.items,
@@ -288,6 +299,7 @@ export function useSessionPicker({
       const result: ListSessionsResult = await sessionService.listSessions({
         size: SESSION_PAGE_SIZE,
         cursor: sessionState.nextCursor,
+        keepSessionIds: keepSessionIdsRef.current,
       });
       setSessionState((prev) => ({
         sessions: [...prev.sessions, ...result.items],

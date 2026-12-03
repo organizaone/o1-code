@@ -174,6 +174,12 @@ export default {
   'View or change the language setting':
     "Mostra o canvia la configuració d'idioma",
   'Delete a previous session': 'Suprimeix una sessió anterior',
+  'Delete every session without content':
+    'Suprimeix totes les sessions sense contingut',
+  'No empty sessions to delete.': 'No hi ha cap sessió buida per suprimir.',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    'Voleu suprimir {{count}} sessió(ns) buida(es)? Només van executar ordres locals. No es pot desfer.',
+  Delete: 'Suprimeix',
   'Run installation and environment diagnostics':
     "Executa els diagnòstics d'instal·lació i d'entorn",
   'Browse dynamic model catalogs and choose which models stay enabled locally':

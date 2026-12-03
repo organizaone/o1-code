@@ -136,6 +136,44 @@ describe('merged session catalog pagination', () => {
     };
   }
 
+  it('lists a running session that has no content yet, and no other empty one', async () => {
+    const [older, content, running, idle] = [1, 2, 3, 4].map(summary);
+    await persist(older);
+    await persist(content);
+    for (const session of [running, idle]) {
+      const file = path.join(chatsDir(), `${session.sessionId}.jsonl`);
+      await fs.writeFile(
+        file,
+        `${JSON.stringify({
+          uuid: `${session.sessionId}-model`,
+          parentUuid: null,
+          sessionId: session.sessionId,
+          timestamp: session.createdAt,
+          type: 'system',
+          subtype: 'slash_command',
+          systemPayload: { phase: 'invocation', rawCommand: '/model' },
+          cwd: workspaceCwd,
+        })}\n`,
+      );
+      const time = new Date(session.createdAt);
+      await fs.utimes(file, time, time);
+    }
+    const { bridge } = bridgeFor([running]);
+
+    const page = await listWorkspaceSessionsForResponse(
+      bridge,
+      workspaceCwd,
+      { size: 2 },
+      { runtimeBaseDir },
+    );
+
+    expect(page.sessions.map((row) => row.sessionId)).toEqual([
+      running.sessionId,
+      content.sessionId,
+    ]);
+    expect(page.nextCursor).toBeDefined();
+  });
+
   it.each([undefined, 'organized'] as const)(
     'reads sidecars only for the rows of the returned page (%s)',
     async (view) => {

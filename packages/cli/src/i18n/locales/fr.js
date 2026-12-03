@@ -176,6 +176,12 @@ export default {
   'View or change the language setting':
     'Voir ou modifier le paramètre de langue',
   'Delete a previous session': 'Supprimer une session précédente',
+  'Delete every session without content':
+    'Supprimer toutes les sessions sans contenu',
+  'No empty sessions to delete.': 'Aucune session vide à supprimer.',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    "Supprimer {{count}} session(s) vide(s) ? Elles n'ont exécuté que des commandes locales. Cette action est irréversible.",
+  Delete: 'Supprimer',
   'Run installation and environment diagnostics':
     "Exécuter les diagnostics d'installation et d'environnement",
   'Browse dynamic model catalogs and choose which models stay enabled locally':

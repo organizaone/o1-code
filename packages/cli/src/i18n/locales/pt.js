@@ -724,6 +724,12 @@ export default {
   'View or change the language setting':
     'Ver ou alterar a configuração de idioma',
   'Delete a previous session': 'Excluir uma sessão anterior',
+  'Delete every session without content':
+    'Excluir todas as sessões sem conteúdo',
+  'No empty sessions to delete.': 'Nenhuma sessão vazia para excluir.',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    'Excluir {{count}} sessão(ões) vazia(s)? Elas só executaram comandos locais. Não é possível desfazer.',
+  Delete: 'Excluir',
   'Run installation and environment diagnostics':
     'Executar diagnósticos de instalação e ambiente',
   'Browse dynamic model catalogs and choose which models stay enabled locally':

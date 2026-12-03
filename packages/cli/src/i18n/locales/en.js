@@ -684,6 +684,12 @@ export default {
   'Approval mode set to "{{mode}}"': 'Approval mode set to "{{mode}}"',
   'View or change the language setting': 'View or change the language setting',
   'Delete a previous session': 'Delete a previous session',
+  'Delete every session without content':
+    'Delete every session without content',
+  'No empty sessions to delete.': 'No empty sessions to delete.',
+  'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.':
+    'Delete {{count}} empty session(s)? They only ran local commands. This cannot be undone.',
+  Delete: 'Delete',
   'Run installation and environment diagnostics':
     'Run installation and environment diagnostics',
   'Browse dynamic model catalogs and choose which models stay enabled locally':
