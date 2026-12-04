@@ -3143,6 +3143,8 @@ export default {
   plan: 'pla',
   'thinking…': 'pensant…',
   'esc to cancel': 'esc per cancel·lar',
+  'Opening session': 'Obrint la sessió',
+  'Opening session…': 'Obrint la sessió…',
   '{{count}} lines above': '{{count}} línies amunt',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} línies · enter envia · shift+enter línia nova',

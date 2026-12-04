@@ -2771,6 +2771,8 @@ export default {
   plan: 'プラン',
   'thinking…': '思考中…',
   'esc to cancel': 'esc でキャンセル',
+  'Opening session': 'セッションを開いています',
+  'Opening session…': 'セッションを開いています…',
   '{{count}} lines above': '上に {{count}} 行',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} 行 · enter で送信 · shift+enter で改行',

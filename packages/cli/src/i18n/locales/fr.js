@@ -3016,6 +3016,8 @@ export default {
   plan: 'plan',
   'thinking…': 'réflexion…',
   'esc to cancel': 'esc pour annuler',
+  'Opening session': 'Ouverture de la session',
+  'Opening session…': 'Ouverture de la session…',
   '{{count}} lines above': '{{count}} lignes au-dessus',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} lignes · enter envoie · shift+enter nouvelle ligne',

@@ -353,9 +353,16 @@ describe('useResumeCommand', () => {
     act(() => {
       // Start resume but do not await it yet — we want to assert the dialog
       // closes immediately before the async session load completes.
-      resumePromise = result.current.handleResume('session-2');
+      resumePromise = result.current.handleResume('session-2', {
+        prompt: 'fix\n  the login',
+      });
     });
     expect(result.current.isResumeDialogOpen).toBe(false);
+    // The picker's place shows the session opening, named on one line.
+    expect(result.current.openingSession).toEqual({
+      sessionId: 'session-2',
+      title: 'fix the login',
+    });
 
     // Now finish the async load and let the handler complete.
     resumeMocks.resolvePendingLoadSession({
@@ -384,6 +391,7 @@ describe('useResumeCommand', () => {
     );
     expect(resetMonitorRegistry).toHaveBeenCalledTimes(1);
     expect(config.getGoalRuntimeReady).toHaveBeenCalledTimes(1);
+    expect(result.current.openingSession).toBeNull();
   });
 
   it('handleResume routes history replacement through the loadHistory override', async () => {
@@ -1113,10 +1121,16 @@ describe('useResumeCommand', () => {
     act(() => {
       resumePromise = result.current.handleResume('session-2');
     });
+    // Without a listed session the indicator still shows, unnamed.
+    expect(result.current.openingSession).toEqual({
+      sessionId: 'session-2',
+      title: undefined,
+    });
     await act(async () => {
       resumeMocks.rejectPendingLoadSession(new Error('session load failed'));
       await resumePromise;
     });
+    expect(result.current.openingSession).toBeNull();
 
     // The failure surfaced, and nothing swapped.
     expect(config.startNewSession).not.toHaveBeenCalled();

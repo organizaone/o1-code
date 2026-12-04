@@ -1330,6 +1330,8 @@ export default {
   plan: 'plano',
   'thinking…': 'pensando…',
   'esc to cancel': 'esc para cancelar',
+  'Opening session': 'Abrindo sessão',
+  'Opening session…': 'Abrindo sessão…',
   '{{count}} lines above': '{{count}} linhas acima',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} linhas · enter envia · shift+enter nova linha',

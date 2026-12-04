@@ -2923,6 +2923,8 @@ export default {
   plan: '规划',
   'thinking…': '思考中…',
   'esc to cancel': 'esc 取消',
+  'Opening session': '正在打开会话',
+  'Opening session…': '正在打开会话…',
   '{{count}} lines above': '上方 {{count}} 行',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} 行 · enter 发送 · shift+enter 换行',

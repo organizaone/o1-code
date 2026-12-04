@@ -7,6 +7,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Picking a session in `/resume` shows it opening: the picker closes at once and a one-row panel
+  with a spinner, `Opening session` and the session's name, and the time so far stands in the
+  input's place until the session appears. On a slow machine the load used to leave the screen
+  unchanged for seconds, as if the choice had been lost.
+
 ### Changed
 
 - After 15 minutes with no key, no click and no answer running, the footer stops checking the

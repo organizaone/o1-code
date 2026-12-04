@@ -1917,6 +1917,7 @@ export const AppContainer = (props: AppContainerProps) => {
 
   const {
     isResumeDialogOpen,
+    openingSession,
     resumeMatchedSessions,
     openResumeDialog,
     closeResumeDialog,
@@ -4303,6 +4304,7 @@ export const AppContainer = (props: AppContainerProps) => {
     isEffortDialogOpen ||
     isOutputStyleDialogOpen ||
     isResumeDialogOpen ||
+    openingSession !== null ||
     isDeleteDialogOpen ||
     isHelpDialogOpen ||
     isExtensionsManagerDialogOpen ||
@@ -4399,14 +4401,18 @@ export const AppContainer = (props: AppContainerProps) => {
     (historyManager.history.at(-1)?.type === 'error' ||
       pendingLlmHistoryItems.some((item) => item.type === 'error'));
   const agentSessionIsWorking =
-    isProcessing || hasExecutingTool || Boolean(activePtyId);
+    isProcessing ||
+    hasExecutingTool ||
+    Boolean(activePtyId) ||
+    openingSession !== null;
   useEffect(() => {
     if (!isAgentViewWorkerEnv()) return;
     void reportAgentViewWorkerState({
       sessionState: deriveAgentSessionWorkerState({
         initialized: isConfigInitialized,
         failed: Boolean(initError),
-        needsInput: dialogsVisible,
+        // Opening a session takes the dialog area but asks nothing.
+        needsInput: dialogsVisible && openingSession === null,
         isProcessing: agentSessionIsWorking,
         streamingState,
       }),
@@ -4426,6 +4432,7 @@ export const AppContainer = (props: AppContainerProps) => {
     config,
     currentModel,
     dialogsVisible,
+    openingSession,
     isConfigInitialized,
     initError,
     streamingState,
@@ -5522,6 +5529,7 @@ export const AppContainer = (props: AppContainerProps) => {
       isOutputStyleDialogOpen,
       outputStyleChoices,
       isResumeDialogOpen,
+      openingSession,
       resumeMatchedSessions,
       isDeleteDialogOpen,
       isHelpDialogOpen,
@@ -5675,6 +5683,7 @@ export const AppContainer = (props: AppContainerProps) => {
       isOutputStyleDialogOpen,
       outputStyleChoices,
       isResumeDialogOpen,
+      openingSession,
       resumeMatchedSessions,
       isDeleteDialogOpen,
       isHelpDialogOpen,

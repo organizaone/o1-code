@@ -33,7 +33,8 @@ import {
 export interface UseSessionPickerOptions {
   sessionService: SessionService | null;
   currentBranch?: string;
-  onSelect: (sessionId: string) => void;
+  /** Also receives the listed session, so the caller can name it. */
+  onSelect: (sessionId: string, session: SessionListItem) => void;
   onCancel: () => void;
   maxVisibleItems: number;
   /**
@@ -446,7 +447,7 @@ export function useSessionPicker({
         // that here so a stray Enter on the active session doesn't close
         // the dialog and leave the receiver to bounce back with an error.
         if (session && !disabledIdSet.has(session.sessionId)) {
-          onSelect(session.sessionId);
+          onSelect(session.sessionId, session);
         }
         return;
       }

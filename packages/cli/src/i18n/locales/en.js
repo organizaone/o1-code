@@ -2579,6 +2579,8 @@ export default {
   plan: 'plan',
   'thinking…': 'thinking…',
   'esc to cancel': 'esc to cancel',
+  'Opening session': 'Opening session',
+  'Opening session…': 'Opening session…',
   '{{count}} lines above': '{{count}} lines above',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} lines · enter sends · shift+enter new line',

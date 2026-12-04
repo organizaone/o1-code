@@ -2721,6 +2721,8 @@ export default {
   plan: '規劃',
   'thinking…': '思考中…',
   'esc to cancel': 'esc 取消',
+  'Opening session': '正在開啟工作階段',
+  'Opening session…': '正在開啟工作階段…',
   '{{count}} lines above': '上方 {{count}} 行',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} 行 · enter 發送 · shift+enter 換行',

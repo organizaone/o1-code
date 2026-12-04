@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import {
   SessionService,
   buildSessionRecoveryPlan,
@@ -46,8 +46,17 @@ export interface UseResumeCommandOptions {
   remount?: () => void;
 }
 
+/** A session the user chose that is still being loaded. */
+export interface OpeningSession {
+  sessionId: string;
+  /** The name the picker showed, when the caller had one. */
+  title?: string;
+}
+
 export interface UseResumeCommandResult {
   isResumeDialogOpen: boolean;
+  /** Set from the moment a session is chosen until it is shown or fails. */
+  openingSession: OpeningSession | null;
   /** Pre-filtered sessions for the picker (when multiple title matches). */
   resumeMatchedSessions: SessionListItem[] | undefined;
   openResumeDialog: (matchedSessions?: SessionListItem[]) => void;
@@ -58,7 +67,25 @@ export interface UseResumeCommandResult {
    * fire-and-forget callers (the resume dialog's `onSelect`) can ignore the
    * promise.
    */
-  handleResume: (sessionId: string) => Promise<void>;
+  handleResume: (
+    sessionId: string,
+    session?: ResumeSessionLabel,
+  ) => Promise<void>;
+}
+
+/** The fields of a listed session that name it, as the picker shows it. */
+export type ResumeSessionLabel = Pick<
+  SessionListItem,
+  'customTitle' | 'prompt' | 'goalObjective'
+>;
+
+function openingSessionTitle(
+  session: ResumeSessionLabel | undefined,
+): string | undefined {
+  const title =
+    session?.customTitle || session?.prompt || session?.goalObjective;
+  // A first prompt can span lines; the indicator has one row for it.
+  return title?.replace(/\s+/g, ' ').trim() || undefined;
 }
 
 const BACKGROUND_WORK_SWITCH_BLOCKED_MESSAGE =
@@ -71,6 +98,11 @@ export function useResumeCommand(
   const [resumeMatchedSessions, setResumeMatchedSessions] = useState<
     SessionListItem[] | undefined
   >();
+  const [openingSession, setOpeningSession] = useState<OpeningSession | null>(
+    null,
+  );
+  // Only the attempt that showed the indicator may clear it.
+  const openingAttemptRef = useRef(0);
 
   const openResumeDialog = useCallback(
     (matchedSessions?: SessionListItem[]) => {
@@ -99,7 +131,7 @@ export function useResumeCommand(
   const { addItem, clearItems } = historyManager;
   const loadHistory = loadHistoryOverride ?? historyManager.loadHistory;
   const handleResume = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, session?: ResumeSessionLabel) => {
       if (!config) {
         return;
       }
@@ -144,6 +176,11 @@ export function useResumeCommand(
         return;
       }
       swapOpened = true;
+
+      // Loading a long session can take seconds on a slow machine; the
+      // indicator takes the picker's place until the swap settles.
+      const openingAttempt = ++openingAttemptRef.current;
+      setOpeningSession({ sessionId, title: openingSessionTitle(session) });
 
       // Capture the outgoing session under the latch: before this point a
       // concurrent picker swap could still roll back and change the session
@@ -336,6 +373,10 @@ export function useResumeCommand(
         );
         closeResumeDialog();
         remount?.();
+      } finally {
+        if (openingAttemptRef.current === openingAttempt) {
+          setOpeningSession(null);
+        }
       }
     },
     [
@@ -355,6 +396,7 @@ export function useResumeCommand(
 
   return {
     isResumeDialogOpen,
+    openingSession,
     resumeMatchedSessions,
     openResumeDialog,
     closeResumeDialog,

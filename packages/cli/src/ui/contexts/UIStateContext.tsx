@@ -46,6 +46,7 @@ import type { MicrophonePermission } from '../hooks/use-voice-input.js';
 import type { StatusLinePresetConfig } from '../statusLinePresets.js';
 import type { StartupIdeConnectionStatus } from '../../utils/events.js';
 import type { ElapsedClock } from '../hooks/useTimer.js';
+import type { OpeningSession } from '../hooks/useResumeCommand.js';
 
 export interface PendingSkillView {
   name: string;
@@ -88,6 +89,8 @@ export interface UIState {
   isOutputStyleDialogOpen: boolean;
   outputStyleChoices: readonly OutputStyleDefinition[];
   isResumeDialogOpen: boolean;
+  /** A chosen session still loading; the dialog area shows it opening. */
+  openingSession: OpeningSession | null;
   resumeMatchedSessions: SessionListItem[] | undefined;
   isDeleteDialogOpen: boolean;
   isHelpDialogOpen: boolean;
