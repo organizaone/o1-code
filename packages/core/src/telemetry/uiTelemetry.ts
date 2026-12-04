@@ -19,6 +19,11 @@ import type {
 } from './types.js';
 import { MAIN_SOURCE } from '../utils/subagentNameContext.js';
 import { isInternalPromptId } from '../utils/internalPromptIds.js';
+import {
+  addAiCredits,
+  isCopilotGatewayModel,
+  type AiCreditsMetrics,
+} from './ai-credits.js';
 
 export { MAIN_SOURCE } from '../utils/subagentNameContext.js';
 
@@ -146,6 +151,8 @@ export interface SessionMetrics {
     totalLinesRemoved: number;
   };
   skills?: SkillMetrics;
+  /** GitHub Copilot AI Credits reported by the OrganizaOne gateway. */
+  aiCredits?: AiCreditsMetrics;
 }
 
 const createInitialModelMetricsCore = (): ModelMetricsCore => ({
@@ -610,6 +617,12 @@ export class UiTelemetryService extends EventEmitter {
       bucket.tokens.cached += event.cached_content_token_count;
       bucket.tokens.thoughts += event.thoughts_token_count;
     };
+    const aiCredits = addAiCredits(
+      metrics.aiCredits,
+      event.ai_credits_nano,
+      isCopilotGatewayModel(event.model),
+    );
+    if (aiCredits) metrics.aiCredits = aiCredits;
     accumulate(modelMetrics, event.input_token_count, event.total_token_count);
     accumulate(sourceMetrics, event.input_token_count, event.total_token_count);
     if (statsModelMetrics) {

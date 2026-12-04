@@ -30,6 +30,7 @@ import { sanitizeMimeForPlaceholder } from '../../services/compactionInputSlimmi
 import { createDebugLogger } from '../../utils/debugLogger.js';
 import { safeJsonParse } from '../../utils/safeJsonParse.js';
 import { setGenAiUsageProvenance } from '../../telemetry/gen-ai-usage.js';
+import { readAiCreditsNano } from '../../telemetry/ai-credits.js';
 import { createOpenAIReasoningThoughtPart } from '../../utils/thoughtUtils.js';
 import {
   getResponsesMessage,
@@ -502,9 +503,11 @@ function makeFinalResponse(
     // (loggingContentGenerator.usageSpanMetadata) would report a provider
     // cache measurement on every turn even when none was sent. Mirror the
     // Chat converter: record whether cached_tokens was actually present.
+    const aiCreditsNano = readAiCreditsNano(usage);
     setGenAiUsageProvenance(resp.usageMetadata, {
       cachedInputTokensReported:
         typeof usage.input_tokens_details?.cached_tokens === 'number',
+      ...(aiCreditsNano !== undefined ? { aiCreditsNano } : {}),
     });
   }
 

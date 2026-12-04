@@ -17,6 +17,7 @@ import {
   ToolCallDecision,
 } from './tool-call-decision.js';
 import type { FileOperation } from './metrics.js';
+import { getGenAiUsageProvenance } from './gen-ai-usage.js';
 export { ToolCallDecision };
 import type { OutputFormat } from '../output/types.js';
 import type { RipgrepFailureKind } from '../utils/ripgrepUtils.js';
@@ -391,6 +392,8 @@ export class ApiResponseEvent implements BaseTelemetryEvent {
    * request originates from the main conversation.
    */
   subagent_name?: string;
+  /** The gateway's AI Credits for a Copilot response, in nano-AIU. */
+  ai_credits_nano?: number;
 
   constructor(
     response_id: string,
@@ -419,6 +422,8 @@ export class ApiResponseEvent implements BaseTelemetryEvent {
     this.auth_type = auth_type;
     this.subagent_name = subagent_name;
     this.ttft_ms = ttft_ms;
+    const aiCreditsNano = getGenAiUsageProvenance(usage_data)?.aiCreditsNano;
+    if (aiCreditsNano !== undefined) this.ai_credits_nano = aiCreditsNano;
   }
 }
 

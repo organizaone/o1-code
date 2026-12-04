@@ -111,6 +111,7 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
   );
 
   const promptTokenCount = uiState.sessionStats.lastPromptTokenCount;
+  const aiCredits = uiState.sessionStats.metrics?.aiCredits;
   const generationConfig = config.getContentGeneratorConfig();
   const onProviderFailure = useCallback(
     (reason: string) => {
@@ -274,6 +275,7 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
             turnStartedAt={inTurn ? uiState.turnStartedAt : undefined}
             status={requestStatus}
             modelQuota={modelQuota}
+            aiCredits={aiCredits?.reported ? aiCredits : undefined}
           />
         </Box>
       )}

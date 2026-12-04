@@ -2973,6 +2973,7 @@ export default {
   canceled: 'отменено',
   failed: 'не удалось',
   'no provider': 'нет провайдера',
+  'AI credits': 'AI-кредиты',
   info: 'инфо',
   reading: 'чтение',
   writing: 'запись',

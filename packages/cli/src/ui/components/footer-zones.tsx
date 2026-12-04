@@ -7,6 +7,7 @@
 import type React from 'react';
 import { Text } from 'ink';
 import { ApprovalMode } from '@organizaone/o1-code-core/config/approval-mode.js';
+import { formatAiCredits } from '@organizaone/o1-code-core/telemetry/ai-credits.js';
 import { extendedTheme, theme } from '../semantic-colors.js';
 import { glyphs } from '../glyphs.js';
 import { t } from '../../i18n/index.js';
@@ -150,7 +151,20 @@ export const UsageZone: React.FC<{
   turnStartedAt?: number;
   status: 'checking' | 'online' | 'failed' | 'none';
   modelQuota?: ModelQuotaFooterState;
-}> = ({ tier, contextPercent, tokens, turnStartedAt, status, modelQuota }) => {
+  /**
+   * The session's GitHub Copilot AI Credits, when the gateway reported any:
+   * shown in place of the tokens, `≥` when the total misses a response.
+   */
+  aiCredits?: { nano: number; partial: boolean };
+}> = ({
+  tier,
+  contextPercent,
+  tokens,
+  turnStartedAt,
+  status,
+  modelQuota,
+  aiCredits,
+}) => {
   const wide = atLeast(tier, 'compact');
   const percent = Math.min(100, Math.max(0, contextPercent));
   const full = Math.round((percent / 100) * CONTEXT_BAR_CELLS);
@@ -189,7 +203,14 @@ export const UsageZone: React.FC<{
       {wide && (
         <>
           <Sep />
-          {tokens === undefined ? (
+          {aiCredits ? (
+            <>
+              <Text color={theme.text.primary}>
+                {`${aiCredits.partial ? '≥' : ''}${formatAiCredits(aiCredits.nano)}`}
+              </Text>
+              {` ${t('AI credits')}`}
+            </>
+          ) : tokens === undefined ? (
             '— tok'
           ) : (
             <>

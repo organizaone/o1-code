@@ -3011,6 +3011,7 @@ export default {
   canceled: 'abgebrochen',
   failed: 'fehlgeschlagen',
   'no provider': 'kein Anbieter',
+  'AI credits': 'KI-Credits',
   info: 'Info',
   reading: 'liest',
   writing: 'schreibt',

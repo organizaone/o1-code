@@ -7,6 +7,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- With a GitHub Copilot model through the OrganizaOne gateway, the footer shows the AI Credits the
+  session used in place of the tokens (for example `0.42 AI credits`), from the
+  `o1gw_ai_credits_nano` the gateway adds to each response's usage. When a Copilot response comes
+  without that amount, the total is marked as partial (`≥0.42`). Other models keep the tokens.
+
 ## [0.33.0] - 2026-12-02
 
 ### Changed

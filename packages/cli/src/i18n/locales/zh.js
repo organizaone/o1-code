@@ -2915,6 +2915,7 @@ export default {
   canceled: '已取消',
   failed: '失败',
   'no provider': '无提供商',
+  'AI credits': 'AI 积分',
   info: '信息',
   reading: '读取中',
   writing: '写入中',

@@ -4006,6 +4006,31 @@ describe('AnthropicContentConverter', () => {
       });
     });
 
+    it("keeps the gateway's AI Credits for a Copilot response, and only a valid amount", () => {
+      const convert = (credits: unknown) =>
+        converter.convertAnthropicResponseToLlm({
+          id: 'msg-credits',
+          model: 'copilot/gpt-test',
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: 'ok' }],
+          usage: {
+            input_tokens: 3,
+            output_tokens: 5,
+            o1gw_ai_credits_nano: credits,
+          },
+        } as unknown as Anthropic.Message);
+      expect(
+        getGenAiUsageProvenance(convert(420_000_000).usageMetadata)
+          ?.aiCreditsNano,
+      ).toBe(420_000_000);
+      for (const invalid of [undefined, -1, 1.5, '7']) {
+        expect(
+          getGenAiUsageProvenance(convert(invalid).usageMetadata)
+            ?.aiCreditsNano,
+        ).toBeUndefined();
+      }
+    });
+
     it('does not substitute the request model when the provider omits its model', () => {
       const response = converter.convertAnthropicResponseToLlm({
         id: 'msg-no-model',

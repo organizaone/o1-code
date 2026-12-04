@@ -1313,6 +1313,7 @@ export default {
   canceled: 'cancelado',
   failed: 'falha',
   'no provider': 'sem provedor',
+  'AI credits': 'créditos de IA',
   'Provider connection failed: {{reason}}':
     'Falha na conexão com o provedor: {{reason}}',
   'DNS lookup failed': 'falha na consulta DNS',
