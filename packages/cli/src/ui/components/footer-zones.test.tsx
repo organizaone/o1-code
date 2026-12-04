@@ -179,6 +179,40 @@ describe('footer zones', () => {
     ).toBe('42% ctx · 5h 75% · ! Weekly 16% remaining · — tok · — · ● online');
   });
 
+  it("shows the session's Copilot AI Credits in place of the tokens, marked when partial", () => {
+    expect(
+      text(
+        <UsageZone
+          tier="medium"
+          contextPercent={10}
+          tokens={12_400}
+          status="online"
+          aiCredits={{ nano: 420_000_000, partial: false }}
+        />,
+      ),
+    ).toBe('10% ctx · 0.42 AI credits · — · ● online');
+    expect(
+      text(
+        <UsageZone
+          tier="medium"
+          contextPercent={10}
+          status="online"
+          aiCredits={{ nano: 1_234_567_890, partial: true }}
+        />,
+      ),
+    ).toBe('10% ctx · ≥1.23 AI credits · — · ● online');
+    expect(
+      text(
+        <UsageZone
+          tier="minimal"
+          contextPercent={10}
+          status="online"
+          aiCredits={{ nano: 420_000_000, partial: false }}
+        />,
+      ),
+    ).toBe('10% ctx · — · ●');
+  });
+
   it('shows only API-reported percentages without a reset countdown', () => {
     const normal = inlineText(
       <ModelQuotaZone

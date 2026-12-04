@@ -3135,6 +3135,7 @@ export default {
   canceled: 'cancel·lat',
   failed: 'fallit',
   'no provider': 'sense proveïdor',
+  'AI credits': 'crèdits IA',
   info: 'info',
   reading: 'llegint',
   writing: 'escrivint',

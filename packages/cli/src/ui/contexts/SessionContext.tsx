@@ -164,6 +164,14 @@ function areMetricsEqual(a: SessionMetrics, b: SessionMetrics): boolean {
     return false;
   }
 
+  if (
+    a.aiCredits?.nano !== b.aiCredits?.nano ||
+    a.aiCredits?.reported !== b.aiCredits?.reported ||
+    a.aiCredits?.partial !== b.aiCredits?.partial
+  ) {
+    return false;
+  }
+
   // Compare files
   if (
     a.files.totalLinesAdded !== b.files.totalLinesAdded ||
@@ -347,6 +355,7 @@ function cloneSessionMetrics(metrics: SessionMetrics): SessionMetrics {
           },
         }
       : {}),
+    ...(metrics.aiCredits ? { aiCredits: { ...metrics.aiCredits } } : {}),
   };
 }
 

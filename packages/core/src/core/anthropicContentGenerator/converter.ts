@@ -19,6 +19,7 @@ import type {
 } from '@google/genai';
 import { FinishReason, GenerateContentResponse } from '@google/genai';
 import { buildAnthropicUsageMetadata } from './usage.js';
+import { readAiCreditsNano } from '../../telemetry/ai-credits.js';
 import type Anthropic from '@anthropic-ai/sdk';
 import { safeJsonParse } from '../../utils/safeJsonParse.js';
 import {
@@ -597,6 +598,7 @@ export class AnthropicContentConverter {
         cacheCreationTokensReported:
           typeof response.usage.cache_creation_input_tokens === 'number',
         anthropicSemantics: options.anthropicSemantics,
+        aiCreditsNano: readAiCreditsNano(response.usage),
       });
     }
 

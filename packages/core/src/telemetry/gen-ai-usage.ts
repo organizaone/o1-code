@@ -9,6 +9,11 @@ import type { GenerateContentResponseUsageMetadata } from '@google/genai';
 export interface GenAiUsageProvenance {
   cachedInputTokensReported?: boolean;
   cacheCreationInputTokens?: number;
+  /**
+   * The AI Credits the OrganizaOne gateway reported for a GitHub Copilot
+   * response, in nano-AIU (see `ai-credits.ts`).
+   */
+  aiCreditsNano?: number;
 }
 
 const usageProvenance = new WeakMap<

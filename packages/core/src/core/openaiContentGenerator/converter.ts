@@ -47,6 +47,7 @@ import { normalizeMcpToolName } from '../../utils/tool-name-utils.js';
 import { isDisclosureText } from '../../omni/disclosure.js';
 import { evictOldestImagesBeyondCap } from './image-budget.js';
 import { setGenAiUsageProvenance } from '../../telemetry/gen-ai-usage.js';
+import { readAiCreditsNano } from '../../telemetry/ai-credits.js';
 import { SchemaValidator } from '../../utils/schemaValidator.js';
 import { TrailingThinkingTagFilter } from './trailing-thinking-tag-filter.js';
 
@@ -1550,8 +1551,10 @@ export function convertOpenAIResponseToLlm(
       cachedContentTokenCount: cachedTokens,
       thoughtsTokenCount: thinkingTokens,
     };
+    const aiCreditsNano = readAiCreditsNano(usage);
     setGenAiUsageProvenance(response.usageMetadata, {
       cachedInputTokensReported,
+      ...(aiCreditsNano !== undefined ? { aiCreditsNano } : {}),
     });
   }
 
@@ -2142,8 +2145,10 @@ export function convertOpenAIChunkToLlm(
       totalTokenCount: totalTokens,
       cachedContentTokenCount: cachedTokens,
     };
+    const aiCreditsNano = readAiCreditsNano(usage);
     setGenAiUsageProvenance(response.usageMetadata, {
       cachedInputTokensReported,
+      ...(aiCreditsNano !== undefined ? { aiCreditsNano } : {}),
     });
   }
 

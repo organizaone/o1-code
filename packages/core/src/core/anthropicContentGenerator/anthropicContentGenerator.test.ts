@@ -4505,6 +4505,52 @@ describe('AnthropicContentGenerator', () => {
       ).toBe(FinishReason.MAX_TOKENS);
     });
 
+    it("carries the gateway's AI Credits from message_delta to every later usage chunk", async () => {
+      const { getGenAiUsageProvenance } = await import(
+        '../../telemetry/gen-ai-usage.js'
+      );
+      anthropicState.createImpl.mockResolvedValue(
+        (async function* creditedStream() {
+          yield {
+            type: 'message_start',
+            message: { id: 'msg-c', model: 'copilot/gpt-test', usage: {} },
+          };
+          yield {
+            type: 'content_block_start',
+            index: 0,
+            content_block: { type: 'text', text: '' },
+          };
+          yield {
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'text_delta', text: 'ok' },
+          };
+          yield { type: 'content_block_stop', index: 0 };
+          yield {
+            type: 'message_delta',
+            delta: { stop_reason: 'end_turn' },
+            usage: {
+              input_tokens: 3,
+              output_tokens: 5,
+              o1gw_ai_credits_nano: 420_000_000,
+            },
+          };
+          yield { type: 'message_stop' };
+        })(),
+      );
+
+      const { chunks, error } = await collectGeneratedStream();
+
+      expect(error).toBeUndefined();
+      const usages = chunks.flatMap((chunk) =>
+        chunk.usageMetadata ? [chunk.usageMetadata] : [],
+      );
+      expect(usages.length).toBeGreaterThan(0);
+      expect(getGenAiUsageProvenance(usages.at(-1))?.aiCreditsNano).toBe(
+        420_000_000,
+      );
+    });
+
     it.each([
       { case: 'an empty argument buffer', partialJson: '' },
       {

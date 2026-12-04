@@ -39,6 +39,7 @@ type RawMessageStreamEvent = Anthropic.RawMessageStreamEvent;
 type AnthropicFetch = NonNullable<ClientOptions['fetch']>;
 import { AnthropicContentConverter } from './converter.js';
 import { buildAnthropicUsageMetadata } from './usage.js';
+import { readAiCreditsNano } from '../../telemetry/ai-credits.js';
 import { anthropicSdkBaseUrl } from './o1-base-url.js';
 import {
   buildRuntimeFetchOptions,
@@ -1374,6 +1375,8 @@ export class AnthropicContentGenerator implements ContentGenerator {
     let completionTokens = 0;
     let completionTokensReported = false;
     let finishReason: string | undefined;
+    // The gateway sends a Copilot response's AI Credits in message_delta only.
+    let aiCreditsNano: number | undefined;
 
     const blocks = new Map<number, StreamingBlockState>();
     const deferredToolCalls: GenerateContentResponse[] = [];
@@ -1662,6 +1665,7 @@ export class AnthropicContentGenerator implements ContentGenerator {
               cacheCreationTokensReported = true;
             }
           }
+          aiCreditsNano = readAiCreditsNano(usageRecord) ?? aiCreditsNano;
 
           if (finishReason || event.usage) {
             messageStartUsagePending = false;
@@ -1680,6 +1684,7 @@ export class AnthropicContentGenerator implements ContentGenerator {
                 cacheReadTokensReported: cachedTokensReported,
                 cacheCreationTokensReported,
                 anthropicSemantics: this.talksToOrganizaOne(),
+                aiCreditsNano,
               }),
             );
             collectedResponses.push(chunk);
@@ -1710,6 +1715,7 @@ export class AnthropicContentGenerator implements ContentGenerator {
                 cacheReadTokensReported: cachedTokensReported,
                 cacheCreationTokensReported,
                 anthropicSemantics: this.talksToOrganizaOne(),
+                aiCreditsNano,
               }),
             );
             collectedResponses.push(chunk);

@@ -4431,6 +4431,63 @@ describe('OpenAIContentConverter', () => {
       });
     });
 
+    it("keeps the gateway's AI Credits from a Copilot usage, JSON and streamed", () => {
+      const usage = {
+        prompt_tokens: 3,
+        completion_tokens: 5,
+        total_tokens: 8,
+        o1gw_ai_credits_nano: 420_000_000,
+      };
+      const json = converter.convertOpenAIResponseToLlm(
+        {
+          object: 'chat.completion',
+          id: 'chatcmpl-credits',
+          created: 123,
+          model: 'copilot/gpt-test',
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'hi' },
+              finish_reason: 'stop',
+              logprobs: null,
+            },
+          ],
+          usage,
+        } as unknown as OpenAI.Chat.ChatCompletion,
+        requestContext,
+      );
+      const chunk = converter.convertOpenAIChunkToLlm(
+        {
+          object: 'chat.completion.chunk',
+          id: 'chunk-credits',
+          created: 123,
+          model: 'copilot/gpt-test',
+          choices: [],
+          usage,
+        } as unknown as OpenAI.Chat.ChatCompletionChunk,
+        withStreamParser(),
+      );
+      for (const response of [json, chunk]) {
+        expect(
+          getGenAiUsageProvenance(response.usageMetadata)?.aiCreditsNano,
+        ).toBe(420_000_000);
+      }
+      const without = converter.convertOpenAIChunkToLlm(
+        {
+          object: 'chat.completion.chunk',
+          id: 'chunk-no-credits',
+          created: 123,
+          model: 'copilot/gpt-test',
+          choices: [],
+          usage: { ...usage, o1gw_ai_credits_nano: 1.5 },
+        } as unknown as OpenAI.Chat.ChatCompletionChunk,
+        withStreamParser(),
+      );
+      expect(
+        getGenAiUsageProvenance(without.usageMetadata)?.aiCreditsNano,
+      ).toBeUndefined();
+    });
+
     it('omits the streaming input/output breakdown when only total tokens are reported', () => {
       const response = converter.convertOpenAIChunkToLlm(
         {

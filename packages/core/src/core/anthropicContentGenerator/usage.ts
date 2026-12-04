@@ -19,6 +19,8 @@ export interface AnthropicTokenParts {
    * the cache), so the OpenAI-shape guess below never applies.
    */
   anthropicSemantics?: boolean;
+  /** The gateway's AI Credits for a Copilot response (`ai-credits.ts`). */
+  aiCreditsNano?: number;
 }
 
 /**
@@ -76,6 +78,9 @@ export function buildAnthropicUsageMetadata(
       parts.cacheCreationTokensReported === true
         ? cacheCreationTokens
         : undefined,
+    ...(parts.aiCreditsNano !== undefined
+      ? { aiCreditsNano: parts.aiCreditsNano }
+      : {}),
   });
   return usage;
 }
