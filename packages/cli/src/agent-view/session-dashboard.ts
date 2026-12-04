@@ -40,7 +40,7 @@ function ansiColor(hex: string, background = false): string {
   return `${CSI}${background ? 48 : 38};2;${parseInt(match[1], 16)};${parseInt(match[2], 16)};${parseInt(match[3], 16)}m`;
 }
 
-function dashboardColors(type: 'dark' | 'light', name?: string) {
+export function dashboardColors(type: 'dark' | 'light', name?: string) {
   const builtIn = themeManager
     .getAvailableThemes()
     .some((candidate) => !candidate.isCustom && candidate.name === name);
@@ -66,7 +66,7 @@ function dashboardColors(type: 'dark' | 'light', name?: string) {
   };
 }
 
-type DashboardColors = ReturnType<typeof dashboardColors>;
+export type DashboardColors = ReturnType<typeof dashboardColors>;
 
 export interface DashboardViewport {
   columns: number;

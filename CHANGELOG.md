@@ -29,6 +29,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   reads the session only when the supervisor announces a change, instead of every 150 ms, and a
   read that fails, there or while opening and leaving the session list, is retried without ending
   the session.
+- Opening o1-code no longer fails with a stack trace when the managed session limit is reached.
+  Sessions whose process is gone (a closed window, a reboot) no longer hold a slot, and when
+  the limit is really full you can pick a session to close, open a direct session, or cancel
+  with a clear message that names `O1CODE_MAX_MANAGED_SESSIONS`.
 
 ## [0.35.0] - 2026-12-03
 

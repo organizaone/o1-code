@@ -21,10 +21,27 @@ const PEEK_RETRY_BASE_MS = 1_000;
 const PEEK_RETRY_MAX_MS = 30_000;
 const RESUME_RETRIES = 7;
 
+/**
+ * `managed`: the session ran under the supervisor and has ended.
+ * `direct`: the user chose, at the capacity picker, to open a direct session;
+ * the caller starts it.
+ */
+export type AgentSessionForegroundOutcome = 'managed' | 'direct';
+
+export interface AgentSessionForegroundOptions {
+  approvalMode?: string;
+  /** Offer a direct session at the capacity picker. Defaults to true. */
+  allowDirect?: boolean;
+}
+
+const SLOT_RELEASE_TIMEOUT_MS = 15_000;
+const SLOT_RELEASE_POLL_MS = 250;
+
 export async function runAgentSessionForeground(
   onReady: () => void = () => {},
-  options: { approvalMode?: string } = {},
-): Promise<void> {
+  options: AgentSessionForegroundOptions = {},
+): Promise<AgentSessionForegroundOutcome> {
+  const { allowDirect = true, ...dispatchOptions } = options;
   const supervisor = await ensureAgentViewSupervisor();
   const record = await readAgentViewSupervisor();
   if (!record?.authToken) {
@@ -35,16 +52,39 @@ export async function runAgentSessionForeground(
     authToken: record.authToken,
   });
   let created: unknown;
-  try {
-    created = await callAgentViewSupervisor(
-      supervisor.socketPath,
-      'dispatch',
-      { cwd: process.cwd(), interactive: true, ownerId, ...options },
-      { authToken: record.authToken, timeoutMs: 30_000 },
-    );
-  } catch (error) {
-    lease.dispose();
-    throw error;
+  let notice: string | undefined;
+  for (;;) {
+    try {
+      created = await callAgentViewSupervisor(
+        supervisor.socketPath,
+        'dispatch',
+        { cwd: process.cwd(), interactive: true, ownerId, ...dispatchOptions },
+        { authToken: record.authToken, timeoutMs: 30_000 },
+      );
+      break;
+    } catch (error) {
+      if (!isCapacityReached(error)) {
+        lease.dispose();
+        throw error;
+      }
+      let resolution: CapacityResolution;
+      try {
+        resolution = await resolveCapacity(supervisor, error, {
+          allowDirect,
+          ...(notice ? { notice } : {}),
+        });
+      } catch (pickerError) {
+        lease.dispose();
+        throw pickerError;
+      }
+      if (resolution.kind === 'retry') {
+        notice = resolution.notice;
+        continue;
+      }
+      lease.dispose();
+      if (resolution.kind === 'direct') return 'direct';
+      throw resolution.error;
+    }
   }
   if (!isRecord(created) || typeof created['sessionId'] !== 'string') {
     lease.dispose();
@@ -192,6 +232,110 @@ export async function runAgentSessionForeground(
       lease.dispose();
     }
   }
+  return 'managed';
+}
+
+/** A capacity refusal the user has seen, carrying a message ready to print. */
+export class AgentSessionCapacityError extends Error {
+  readonly code = 'capacity_reached';
+}
+
+type CapacityResolution =
+  | { kind: 'retry'; notice?: string }
+  | { kind: 'direct' }
+  | { kind: 'cancel'; error: AgentSessionCapacityError };
+
+interface CapacitySupervisor {
+  list(): Promise<unknown>;
+  stop(sessionId: string): Promise<unknown>;
+  peek(sessionId: string): Promise<unknown>;
+}
+
+async function resolveCapacity(
+  supervisor: CapacitySupervisor,
+  error: unknown,
+  options: { allowDirect: boolean; notice?: string },
+): Promise<CapacityResolution> {
+  const picker = await import('./capacity-picker.js');
+  const limit = picker.readCapacityLimit(error);
+  const list = await supervisor.list().catch(() => []);
+  const look = picker.readCapacityTheme(list);
+  const { initializeI18n, resolveLanguageSetting, t } = await import(
+    '../i18n/index.js'
+  );
+  await initializeI18n(
+    resolveLanguageSetting(
+      look.language && look.language !== 'auto' ? look.language : undefined,
+    ),
+  ).catch(() => {});
+  const cancel = (): CapacityResolution => ({
+    kind: 'cancel',
+    error: new AgentSessionCapacityError(picker.capacityReachedMessage(limit)),
+  });
+  if (!picker.canRunCapacityPicker()) return cancel();
+  const choice = await picker.runCapacityPicker(picker.toCapacityRows(list), {
+    allowDirect: options.allowDirect,
+    theme: look.theme,
+    ...(look.themeName ? { themeName: look.themeName } : {}),
+    ...(limit ? { limit } : {}),
+    ...(options.notice ? { message: options.notice } : {}),
+  });
+  if (choice.kind === 'direct') return { kind: 'direct' };
+  if (choice.kind === 'cancel') return cancel();
+  process.stderr.write(
+    `${t('Closing "{{title}}"…', { title: choice.title })}\n`,
+  );
+  try {
+    await supervisor.stop(choice.sessionId);
+  } catch (stopError) {
+    return {
+      kind: 'retry',
+      notice: t('Could not close the session: {{error}}', {
+        error:
+          stopError instanceof Error ? stopError.message : String(stopError),
+      }),
+    };
+  }
+  return (await waitForSlotRelease(supervisor, choice.sessionId))
+    ? { kind: 'retry' }
+    : {
+        kind: 'retry',
+        notice: t('The session is still closing. Choose again or press esc.'),
+      };
+}
+
+async function waitForSlotRelease(
+  supervisor: CapacitySupervisor,
+  sessionId: string,
+): Promise<boolean> {
+  const deadline = Date.now() + SLOT_RELEASE_TIMEOUT_MS;
+  for (;;) {
+    let snapshot: unknown;
+    try {
+      snapshot = await supervisor.peek(sessionId);
+    } catch {
+      return true;
+    }
+    const processState = readState(snapshot)?.['processState'];
+    if (
+      processState !== 'starting' &&
+      processState !== 'alive' &&
+      processState !== 'restarting' &&
+      processState !== 'hibernating'
+    ) {
+      return true;
+    }
+    if (Date.now() >= deadline) return false;
+    await delay(SLOT_RELEASE_POLL_MS);
+  }
+}
+
+function isCapacityReached(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'capacity_reached'
+  );
 }
 
 /**

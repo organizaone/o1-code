@@ -550,7 +550,14 @@ export async function runCliEntry(
     const { runAgentSessionForeground } = await import(
       './agent-view/foreground-runner.js'
     );
-    await runAgentSessionForeground();
+    try {
+      // main() would parse this internal flag, so no direct session here.
+      await runAgentSessionForeground(() => {}, { allowDirect: false });
+    } catch (error) {
+      if (!isCapacityReached(error)) throw error;
+      exitAtCapacity(error);
+      return;
+    }
     process.exit(0);
     return;
   }
@@ -569,21 +576,20 @@ export async function runCliEntry(
     let managed = false;
     let attached = false;
     try {
-      await runAgentSessionForeground(
+      const outcome = await runAgentSessionForeground(
         () => {
           attached = true;
         },
         rawArgv.length ? { approvalMode: 'yolo' } : {},
       );
-      managed = true;
+      // 'direct' is the user's explicit choice at the capacity picker.
+      managed = outcome !== 'direct';
     } catch (error) {
       if (attached) throw error;
-      if (
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 'capacity_reached'
-      ) {
-        throw error;
+      // Capacity is never bypassed with a direct session on its own.
+      if (isCapacityReached(error)) {
+        exitAtCapacity(error);
+        return;
       }
       process.stderr.write(
         `Session switching is unavailable; opening a direct session: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -633,6 +639,20 @@ export async function runCliEntry(
   const { main } = await import('./llm.js');
   acpStartupProfiler?.markAcpStartup('entryImportEnd');
   await main();
+}
+
+function isCapacityReached(error: unknown): error is Error {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    error.code === 'capacity_reached'
+  );
+}
+
+/** A full session limit is a user condition, not a crash: no stack trace. */
+function exitAtCapacity(error: Error): void {
+  process.stderr.write(`${error.message}\n`);
+  process.exit(1);
 }
 
 export async function handleCriticalError(error: unknown): Promise<void> {

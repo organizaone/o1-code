@@ -297,14 +297,27 @@ class AgentViewSupervisorProcessHandler
       Number.isInteger(configured) && configured >= 1 && configured <= 8
         ? configured
         : 3;
+    const isResident = (state: AgentViewSessionStateFile) =>
+      state.ownership === 'managed' &&
+      ['starting', 'alive', 'restarting', 'hibernating'].includes(
+        state.processState,
+      );
     const states = await listAgentViewSessionStates(this.store);
-    const resident = states.filter(
-      (state) =>
-        state.ownership === 'managed' &&
-        ['starting', 'alive', 'restarting', 'hibernating'].includes(
-          state.processState,
-        ),
-    ).length;
+    // Heal each candidate before counting: a record left resident by a closed
+    // window, a reboot or a stop verdict whose worker is gone must not hold a
+    // slot forever.
+    let resident = 0;
+    let changed = false;
+    for (const state of states.filter(isResident)) {
+      const healed = await this.workers
+        .refreshMissingWorkerState(state)
+        .catch(() => state);
+      if (healed !== state) changed = true;
+      if (isResident(healed)) resident += 1;
+    }
+    if (changed) {
+      this.notifyChanged();
+    }
     if (resident >= limit) {
       throw Object.assign(
         new Error(`Agent session capacity reached (${limit} managed workers).`),
