@@ -140,15 +140,15 @@ export function renderCapacityPicker(
   const inner = width - 4;
   const color = dashboardColors(view.theme ?? 'dark', view.themeName);
   // Runs before the settings load, so the glyph mode comes from the terminal.
-  const arrow = (
-    resolveGlyphMode(undefined, process.env, process.platform) === 'compat'
-      ? COMPAT_GLYPHS
-      : FULL_GLYPHS
-  ).prompt;
+  const compat =
+    resolveGlyphMode(undefined, process.env, process.platform) === 'compat';
+  const arrow = (compat ? COMPAT_GLYPHS : FULL_GLYPHS).prompt;
+  const frame = compat
+    ? { topLeft: '┌', topRight: '┐', bottomLeft: '└', bottomRight: '┘' }
+    : { topLeft: '╭', topRight: '╮', bottomLeft: '╰', bottomRight: '╯' };
   const now = view.now ?? Date.now();
   const optionCount = sessions.length + (view.allowDirect ? 1 : 0);
   const selected = Math.max(0, Math.min(view.selected, optionCount - 1));
-  const limit = view.limit ?? sessions.length;
   const stateWidth = Math.min(18, Math.max(8, Math.floor(inner * 0.18)));
   const ageWidth = 5;
   const elsewhere = t('open in another window');
@@ -161,7 +161,13 @@ export function renderCapacityPicker(
   const titleWidth = Math.max(6, Math.floor((inner - fixed) * 0.55));
   const folderWidth = Math.max(4, inner - fixed - titleWidth);
   const lines: string[] = [
-    `${color.bold}${t('Session limit reached ({{limit}} open sessions)', { limit: String(limit) })}${color.reset}`,
+    `${color.bold}${
+      view.limit
+        ? t('Session limit reached (limit: {{limit}})', {
+            limit: String(view.limit),
+          })
+        : t('Session limit reached')
+    }${color.reset}`,
     '',
     ...wrap(
       view.allowDirect
@@ -174,6 +180,11 @@ export function renderCapacityPicker(
     '',
   ];
   const firstRowLine = lines.length;
+  if (sessions.length === 0) {
+    lines.push(
+      `${color.meta}${t('The open sessions could not be listed.')}${color.reset}`,
+    );
+  }
   sessions.forEach((row, index) => {
     const active = index === selected;
     const marker = active ? arrow : ' ';
@@ -203,7 +214,8 @@ export function renderCapacityPicker(
   const footer = spread(
     t('↑↓ move · enter choose · esc cancel'),
     view.message ?? '',
-    inner,
+    // Slack for the ambiguous-width arrows and dots some terminals draw wide.
+    inner - 3,
   );
   // Keep the selection in view when the terminal is shorter than the list.
   const selectedLine =
@@ -217,11 +229,11 @@ export function renderCapacityPicker(
   return (
     color.base +
     [
-      `╭${'─'.repeat(width - 2)}╮`,
+      `${frame.topLeft}${'─'.repeat(width - 2)}${frame.topRight}`,
       ...[...body, `${color.meta}${footer}${color.reset}`].map(
         (line) => `│ ${fit(line, inner)} │`,
       ),
-      `╰${'─'.repeat(width - 2)}╯`,
+      `${frame.bottomLeft}${'─'.repeat(width - 2)}${frame.bottomRight}`,
     ].join('\n') +
     color.terminalReset
   );
@@ -243,9 +255,10 @@ export async function runCapacityPicker(
   if (!canRunCapacityPicker() || optionCount === 0) return { kind: 'cancel' };
   let selected = 0;
   let message = options.message;
-  const render = () => {
+  // Every row is padded to full width, so a redraw only clears on resize.
+  const render = (clear = false) => {
     stdout.write(
-      `${dashboardColors(options.theme ?? 'dark', options.themeName).base}${CSI}H${CSI}2J${renderCapacityPicker(
+      `${dashboardColors(options.theme ?? 'dark', options.themeName).base}${CSI}H${clear ? `${CSI}2J` : ''}${renderCapacityPicker(
         sessions,
         {
           ...options,
@@ -260,6 +273,7 @@ export async function runCapacityPicker(
   return new Promise<CapacityPickerChoice>((resolve, reject) => {
     let finished = false;
     const restore = () => {
+      if (escapeTimer) clearTimeout(escapeTimer);
       stdout.off('resize', onResize);
       stdin.off('data', onData);
       stdin.setRawMode?.(false);
@@ -282,7 +296,7 @@ export async function runCapacityPicker(
     };
     const onResize = () => {
       try {
-        render();
+        render(true);
       } catch (error) {
         fail(error);
       }
@@ -290,9 +304,34 @@ export async function runCapacityPicker(
     // Raw bytes, not readline's keypress decoder: that decoder cannot be
     // removed from stdin, and a direct session starts Ink on the same stdin
     // right after this picker closes.
+    const openedAt = Date.now();
+    let pending = '';
+    let escapeTimer: NodeJS.Timeout | undefined;
     const onData = (data: Buffer | string) => {
+      if (escapeTimer) clearTimeout(escapeTimer);
+      escapeTimer = undefined;
+      const chunk = pending + data.toString();
+      pending = '';
+      // Input typed before the picker opened (an impatient Enter while a
+      // session was closing) must not choose a row the user has not seen.
+      if (Date.now() - openedAt < INPUT_SETTLE_MS) return;
+      if (chunk.endsWith('\x1b') && !chunk.endsWith('\x1b\x1b')) {
+        pending = chunk;
+        escapeTimer = setTimeout(() => {
+          escapeTimer = undefined;
+          const held = pending;
+          pending = '';
+          handle(held);
+        }, ESCAPE_WAIT_MS);
+        return;
+      }
+      handle(chunk);
+    };
+    const handle = (chunk: string) => {
+      // A paste or a burst of typed-ahead keys never closes a session.
+      if (isBurst(chunk)) return;
       try {
-        for (const key of decodeKeys(data.toString())) {
+        for (const key of decodeKeys(chunk)) {
           message = undefined;
           if (key === 'cancel') return close({ kind: 'cancel' });
           if (key === 'up') selected = Math.max(0, selected - 1);
@@ -322,7 +361,7 @@ export async function runCapacityPicker(
       stdout.write(`${CSI}?1049h${CSI}?25l`);
       stdout.on('resize', onResize);
       stdin.on('data', onData);
-      render();
+      render(true);
     } catch (error) {
       fail(error);
     }
@@ -331,10 +370,21 @@ export async function runCapacityPicker(
 
 type PickerKey = 'up' | 'down' | 'enter' | 'cancel';
 
-const ARROW_KEY = new RegExp(String.raw`^\x1b(?:\[|O)([AB])`, 'u');
-const OTHER_SEQUENCE = new RegExp(String.raw`^\x1b\[[0-9;]*[~A-Za-z]`, 'u');
+const INPUT_SETTLE_MS = 150;
+const ESCAPE_WAIT_MS = 50;
 
-/** Decodes the keys the picker uses from a raw terminal chunk. */
+const ARROW_KEY = new RegExp(String.raw`^\x1b(?:\[|O)([AB])`, 'u');
+// CSI and SS3 sequences, and Alt+key (ESC then one character, ESC included).
+const OTHER_SEQUENCE = new RegExp(
+  String.raw`^\x1b(?:\[[0-9;?]*[\x20-\x2f]*[\x40-\x7e]|O.|[^\[O])`,
+  'u',
+);
+
+/**
+ * Decodes the keys the picker uses from a raw terminal chunk. Only a lone
+ * ESC is Esc; the caller holds one that ends a chunk, since the rest of an
+ * escape sequence can arrive in the next chunk.
+ */
 export function decodeKeys(chunk: string): PickerKey[] {
   const keys: PickerKey[] = [];
   let index = 0;
@@ -360,6 +410,20 @@ export function decodeKeys(chunk: string): PickerKey[] {
   }
   return keys;
 }
+
+/** A chunk that is more than one keypress: pasted or typed ahead text. */
+export function isBurst(chunk: string): boolean {
+  if (decodeKeys(chunk).length > 1) return true;
+  const plain = chunk.replace(ESCAPE_SEQUENCES, '');
+  return [...plain].some(
+    (character) => !['\x1b', '\x03', '\r', '\n', 'j', 'k'].includes(character),
+  );
+}
+
+const ESCAPE_SEQUENCES = new RegExp(
+  String.raw`\x1b(?:\[[0-9;?]*[\x20-\x2f]*[\x40-\x7e]|O.)`,
+  'gu',
+);
 
 function stateLabel(processState: string, sessionState: string | undefined) {
   if (sessionState === 'stopped') return t('Closing');
@@ -397,14 +461,19 @@ function fit(value: string, width: number): string {
   if (visibleWidth(value) <= width) {
     return value + ' '.repeat(width - visibleWidth(value));
   }
+  // ASCII, not '…': an ambiguous-width glyph can take two columns and wrap a
+  // row that is already as wide as the terminal.
+  const room = width - ELLIPSIS.length;
   let result = '';
   for (const character of value.replace(ANSI, '')) {
-    if (stringWidth(result + character) >= width) break;
+    if (stringWidth(result + character) > room) break;
     result += character;
   }
-  result += '…';
+  result = width > ELLIPSIS.length ? result + ELLIPSIS : result;
   return result + ' '.repeat(Math.max(0, width - stringWidth(result)));
 }
+
+const ELLIPSIS = '...';
 
 function spread(left: string, right: string, width: number): string {
   if (!right) return fit(left, width);
@@ -446,10 +515,11 @@ function fitStart(value: string, width: number): string {
   const characters = [...value];
   let result = '';
   for (let index = characters.length - 1; index >= 0; index--) {
-    if (stringWidth(characters[index] + result) >= width) break;
+    if (stringWidth(characters[index] + result) > width - ELLIPSIS.length)
+      break;
     result = characters[index] + result;
   }
-  return fit(`…${result}`, width);
+  return fit(`${ELLIPSIS}${result}`, width);
 }
 
 function stringField(

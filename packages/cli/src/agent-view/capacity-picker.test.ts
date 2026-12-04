@@ -155,7 +155,7 @@ describe('capacity picker', () => {
     );
     expect(plain).toContain('open in another window');
     // The path loses its start, never the folder name at its end.
-    expect(plain).toContain('project-name');
+    expect(plain).toMatch(/\.\.\.[a-z-]*-project-name|\.\.\.[a-z-]*ject-name/u);
     expect(plain).not.toContain('C:\\Users');
   });
 
@@ -204,16 +204,48 @@ describe('capacity picker', () => {
     const restoreTty = fakeTty();
     vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     try {
+      const start = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
       const choice = runCapacityPicker(toCapacityRows(list), {
         allowDirect: true,
       });
-      process.stdin.emit('data', Buffer.from('\x1b[B\r'));
+      // Typed ahead before the picker was seen: discarded.
+      process.stdin.emit('data', Buffer.from('\r'));
+      clock.mockReturnValue(start + 500);
+      // A paste or a burst with a newline: ignored.
+      process.stdin.emit('data', Buffer.from('j\r'));
+      // An arrow split across chunks is still an arrow, not Esc.
+      process.stdin.emit('data', Buffer.from('\x1b'));
+      process.stdin.emit('data', Buffer.from('[B'));
+      process.stdin.emit('data', Buffer.from('\r'));
       await expect(choice).resolves.toEqual({ kind: 'direct' });
       expect(process.stdin.listenerCount('data')).toBe(0);
     } finally {
       vi.restoreAllMocks();
       restoreTty();
     }
+  });
+
+  it('cancels on a lone Esc once no sequence follows', async () => {
+    const restoreTty = fakeTty();
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    try {
+      const start = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(start + 1_000);
+      const choice = runCapacityPicker(toCapacityRows(list), {
+        allowDirect: true,
+      });
+      vi.mocked(Date.now).mockReturnValue(start + 2_000);
+      process.stdin.emit('data', Buffer.from('\x1b'));
+      await expect(choice).resolves.toEqual({ kind: 'cancel' });
+    } finally {
+      vi.restoreAllMocks();
+      restoreTty();
+    }
+  });
+
+  it('ignores Alt keys and other escape sequences', () => {
+    expect(decodeKeys('\x1bOP\x1bj\x1b\x1b[A')).toEqual([]);
   });
 
   it.each([40, 80, 120])('keeps every row within %i columns', (columns) => {

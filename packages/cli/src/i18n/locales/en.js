@@ -3733,8 +3733,13 @@ export default {
     'Could not open a new session: the limit of {{limit}} managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).',
   'Could not open a new session: the limit of managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).':
     'Could not open a new session: the limit of managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).',
-  'Session limit reached ({{limit}} open sessions)':
-    'Session limit reached ({{limit}} open sessions)',
+  'Session limit reached (limit: {{limit}})':
+    'Session limit reached (limit: {{limit}})',
+  'Session limit reached': 'Session limit reached',
+  'The open sessions could not be listed.':
+    'The open sessions could not be listed.',
+  'Could not open a new session after the change: {{error}}':
+    'Could not open a new session after the change: {{error}}',
   'Choose a session to close and open a new one in its place, or open a direct session without session switching.':
     'Choose a session to close and open a new one in its place, or open a direct session without session switching.',
   'Choose a session to close and open a new one in its place.':

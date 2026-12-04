@@ -56,6 +56,7 @@ export async function runAgentSessionForeground(
   let created: unknown;
   let notice: string | undefined;
   let emptyRetried = false;
+  let retried = false;
   for (;;) {
     try {
       created = await callAgentViewSupervisor(
@@ -68,7 +69,7 @@ export async function runAgentSessionForeground(
     } catch (error) {
       if (!isCapacityReached(error)) {
         lease.dispose();
-        throw error;
+        throw retried ? await retryFailure(error) : error;
       }
       let resolution: CapacityResolution;
       try {
@@ -87,10 +88,15 @@ export async function runAgentSessionForeground(
         // The picker may have been open for minutes: a fresh owner lease
         // keeps a dropped one from failing the retried dispatch.
         lease.dispose();
+        if (!resolution.empty) retried = true;
         ownerId = randomUUID();
-        lease = await watchAgentViewOwner(supervisor.socketPath, ownerId, {
-          authToken,
-        });
+        try {
+          lease = await watchAgentViewOwner(supervisor.socketPath, ownerId, {
+            authToken,
+          });
+        } catch (leaseError) {
+          throw await retryFailure(leaseError);
+        }
         continue;
       }
       lease.dispose();
@@ -251,6 +257,21 @@ export async function runAgentSessionForeground(
 export class AgentSessionCapacityError extends Error {
   override readonly name = 'AgentSessionCapacityError';
   readonly code = 'capacity_reached';
+}
+
+/**
+ * After the user acted at the picker, a failed retry must not turn into a
+ * direct session they did not choose: report it like a capacity refusal.
+ */
+async function retryFailure(
+  error: unknown,
+): Promise<AgentSessionCapacityError> {
+  const { t } = await import('../i18n/index.js');
+  return new AgentSessionCapacityError(
+    t('Could not open a new session after the change: {{error}}', {
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
 }
 
 type CapacityResolution =

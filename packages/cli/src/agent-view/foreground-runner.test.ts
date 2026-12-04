@@ -353,6 +353,28 @@ it('closes the chosen session at capacity and dispatches again', async () => {
   expect(dispose).toHaveBeenCalledTimes(2);
 });
 
+it('reports a failed retry instead of falling back to a direct session', async () => {
+  const peek = vi.fn().mockResolvedValue({ state: { processState: 'exited' } });
+  capacitySupervisor(peek);
+  mocks.call
+    .mockRejectedValueOnce(capacityError())
+    .mockRejectedValueOnce(new Error('Foreground owner is disconnected.'));
+  mocks.watch.mockResolvedValue({ dispose: vi.fn() });
+  mocks.runPicker.mockResolvedValueOnce({
+    kind: 'stop',
+    sessionId: 'old',
+    title: 'Old task',
+  });
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  try {
+    const error = await runAgentSessionForeground().catch((caught) => caught);
+    expect(error).toBeInstanceOf(AgentSessionCapacityError);
+    expect((error as Error).message).toContain('owner is disconnected');
+  } finally {
+    stderr.mockRestore();
+  }
+});
+
 it('retries once without asking when no session holds a slot anymore', async () => {
   const supervisor = capacitySupervisor();
   supervisor.list.mockResolvedValue([]);

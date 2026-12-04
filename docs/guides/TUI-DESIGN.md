@@ -451,7 +451,11 @@ never leaves; it only shortens from the start.
   `O1CODE_MAX_MANAGED_SESSIONS`. It reads raw input bytes, never readline's
   keypress decoder, because a direct session starts Ink on the same stdin right
   after it closes, and it restores raw mode, the cursor and the main screen on
-  every exit, errors included. Colours come from the dashboard's theme tokens.
+  every exit, errors included. Input that arrives in its first 150 ms, or as a
+  paste or burst of several keys, is discarded, so a typed-ahead Enter never
+  closes a session; a lone ESC waits 50 ms for the rest of a split sequence.
+  Truncation uses ASCII `...`, and the border follows the compatible mode.
+  Colours come from the dashboard's theme tokens.
 
 - **Subagent dashboard** (`background-view/AgentDashboard.tsx`): `/tasks` uses the
   terminal's available width and height, including its outer layout containers.

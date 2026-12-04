@@ -4066,8 +4066,13 @@ export default {
     'Não foi possível abrir uma nova sessão: o limite de {{limit}} sessões gerenciadas foi atingido. Encerre uma sessão em outra janela ou aumente o limite com O1CODE_MAX_MANAGED_SESSIONS (de 1 a 8).',
   'Could not open a new session: the limit of managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).':
     'Não foi possível abrir uma nova sessão: o limite de sessões gerenciadas foi atingido. Encerre uma sessão em outra janela ou aumente o limite com O1CODE_MAX_MANAGED_SESSIONS (de 1 a 8).',
-  'Session limit reached ({{limit}} open sessions)':
-    'Limite de sessões atingido ({{limit}} sessões abertas)',
+  'Session limit reached (limit: {{limit}})':
+    'Limite de sessões atingido (limite: {{limit}})',
+  'Session limit reached': 'Limite de sessões atingido',
+  'The open sessions could not be listed.':
+    'Não foi possível listar as sessões abertas.',
+  'Could not open a new session after the change: {{error}}':
+    'Não foi possível abrir uma nova sessão após a troca: {{error}}',
   'Choose a session to close and open a new one in its place, or open a direct session without session switching.':
     'Escolha uma sessão para encerrar e abrir uma nova no lugar dela, ou abra uma sessão direta, sem troca de sessões.',
   'Choose a session to close and open a new one in its place.':
