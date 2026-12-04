@@ -63,15 +63,18 @@ export function addAiCredits(
 }
 
 /**
- * Credits for the footer: two decimals from one credit up, two significant
- * digits below it (a call can cost a small fraction of a credit) down to
- * 0.0001, none from a hundred up.
+ * Credits for the footer's `AIC` unit: always three decimals, so the number
+ * keeps its width as it grows, with the locale's decimal separator and no
+ * grouping (the footer is compact); an amount that rounds to nothing but is
+ * not zero reads `<0.001`.
  */
-export function formatAiCredits(nano: number): string {
+export function formatAiCredits(nano: number, locale?: string): string {
   const credits = nano / NANO_AIU_PER_CREDIT;
-  if (credits === 0) return '0';
-  if (credits >= 100) return credits.toFixed(0);
-  if (credits >= 1) return credits.toFixed(2);
-  if (credits < 0.0001) return '<0.0001';
-  return String(Number(credits.toPrecision(2)));
+  const format = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+    useGrouping: false,
+  });
+  if (credits > 0 && credits < 0.0005) return `<${format.format(0.001)}`;
+  return format.format(credits);
 }

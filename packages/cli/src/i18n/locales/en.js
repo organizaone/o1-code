@@ -2562,7 +2562,6 @@ export default {
   canceled: 'canceled',
   failed: 'failed',
   'no provider': 'no provider',
-  'AI credits': 'AI credits',
   'Provider connection failed: {{reason}}':
     'Provider connection failed: {{reason}}',
   'DNS lookup failed': 'DNS lookup failed',

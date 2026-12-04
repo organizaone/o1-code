@@ -2763,7 +2763,6 @@ export default {
   canceled: 'キャンセル済み',
   failed: '失敗',
   'no provider': 'プロバイダーなし',
-  'AI credits': 'AIクレジット',
   info: '情報',
   reading: '読み込み中',
   writing: '書き込み中',

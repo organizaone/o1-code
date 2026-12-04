@@ -3008,7 +3008,6 @@ export default {
   canceled: 'annulé',
   failed: 'échoué',
   'no provider': 'aucun fournisseur',
-  'AI credits': 'crédits IA',
   info: 'info',
   reading: 'lecture',
   writing: 'écriture',

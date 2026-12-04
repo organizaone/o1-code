@@ -91,13 +91,36 @@ describe('AI Credits', () => {
     ).toEqual({ nano: Number.MAX_SAFE_INTEGER, reported: true, partial: true });
   });
 
-  it('formats credits for the footer', () => {
-    expect(formatAiCredits(0)).toBe('0');
-    expect(formatAiCredits(639_000)).toBe('0.00064');
-    expect(formatAiCredits(420_000_000)).toBe('0.42');
-    expect(formatAiCredits(1_234_567_890)).toBe('1.23');
-    expect(formatAiCredits(150_400_000_000)).toBe('150');
-    expect(formatAiCredits(5)).toBe('<0.0001');
+  it('formats credits for the footer with three decimals in the locale', () => {
+    expect(formatAiCredits(0, 'en')).toBe('0.000');
+    expect(formatAiCredits(5, 'en')).toBe('<0.001');
+    expect(formatAiCredits(499_999, 'en')).toBe('<0.001');
+    expect(formatAiCredits(639_000, 'en')).toBe('0.001');
+    expect(formatAiCredits(420_000_000, 'en')).toBe('0.420');
+    expect(formatAiCredits(22_697_535_000, 'en')).toBe('22.698');
+    expect(formatAiCredits(1_500_400_000_000, 'en')).toBe('1500.400');
+    expect(formatAiCredits(5, 'pt')).toBe('<0,001');
+    expect(formatAiCredits(22_697_535_000, 'pt')).toBe('22,698');
+    expect(formatAiCredits(1_500_400_000_000, 'pt')).toBe('1500,400');
+  });
+
+  it('does not mark the total partial for a Copilot response without credits or tokens', () => {
+    const service = new UiTelemetryService();
+    service.addEvent(
+      uiEvent(responseEvent('copilot/gpt-5', 400_000_000)),
+      's3',
+    );
+    const handover = responseEvent('copilot/gpt-5');
+    handover.input_token_count = 0;
+    handover.output_token_count = 0;
+    handover.total_token_count = 0;
+    service.addEvent(uiEvent(handover), 's3');
+    service.addEvent(uiEvent(responseEvent('copilot/gpt-5', 0)), 's3');
+    expect(service.getMetricsForSession('s3').aiCredits).toEqual({
+      nano: 400_000_000,
+      reported: true,
+      partial: false,
+    });
   });
 
   it('flows from the usage provenance through the API response event into the session metrics', () => {
