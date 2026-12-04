@@ -3729,4 +3729,35 @@ export default {
   '{{value}}K': '{{value}}K',
   '{{value}}M': '{{value}}M',
   '{{value}}B': '{{value}}B',
+  'Could not open a new session: the limit of {{limit}} managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).':
+    'Could not open a new session: the limit of {{limit}} managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).',
+  'Could not open a new session: the limit of managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).':
+    'Could not open a new session: the limit of managed sessions is reached. Close a session in another window, or raise the limit with O1CODE_MAX_MANAGED_SESSIONS (1 to 8).',
+  'Session limit reached (limit: {{limit}})':
+    'Session limit reached (limit: {{limit}})',
+  'Session limit reached': 'Session limit reached',
+  'The open sessions could not be listed.':
+    'The open sessions could not be listed.',
+  'Could not open a new session after the change: {{error}}':
+    'Could not open a new session after the change: {{error}}',
+  'Choose a session to close and open a new one in its place, or open a direct session without session switching.':
+    'Choose a session to close and open a new one in its place, or open a direct session without session switching.',
+  'Choose a session to close and open a new one in its place.':
+    'Choose a session to close and open a new one in its place.',
+  'Untitled session': 'Untitled session',
+  'open in another window': 'open in another window',
+  'Open a direct session (no session switching)':
+    'Open a direct session (no session switching)',
+  '↑↓ move · enter choose · esc cancel': '↑↓ move · enter choose · esc cancel',
+  'Closing "{{title}}"…': 'Closing "{{title}}"…',
+  'Could not close the session: {{error}}':
+    'Could not close the session: {{error}}',
+  'The session is still closing. Choose again or press esc.':
+    'The session is still closing. Choose again or press esc.',
+  Closing: 'Closing',
+  Starting: 'Starting',
+  Hibernating: 'Hibernating',
+  Working: 'Working',
+  'Needs you': 'Needs you',
+  Idle: 'Idle',
 };

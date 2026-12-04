@@ -311,6 +311,53 @@ describe('Agent View supervisor process helpers', () => {
     }
   });
 
+  it.each([
+    { label: 'an alive record', patch: { processState: 'alive' as const } },
+    {
+      label: 'a stopped verdict',
+      patch: {
+        processState: 'alive' as const,
+        sessionState: 'stopped' as const,
+      },
+    },
+  ])(
+    'does not let $label whose worker is gone hold an admission slot',
+    async ({ patch }) => {
+      const globalDir = await fs.mkdtemp(
+        path.join(os.tmpdir(), 'o1-code-admission-dead-'),
+      );
+      try {
+        const seed = createAgentViewSupervisorHandler({
+          globalDir,
+          platform: process.platform,
+          launchPtyHost: async () => fakePtyHost(),
+        });
+        const dead = (await seed.dispatch?.({
+          cwd: globalDir,
+          interactive: true,
+        })) as { sessionId: string };
+        await patchSessionStateForTest(dead.sessionId, globalDir, patch);
+
+        // A fresh supervisor (after a reboot or a closed window) holds no host
+        // for the record, and the stored pids are not running.
+        const handler = createAgentViewSupervisorHandler({
+          globalDir,
+          platform: process.platform,
+          maxManagedWorkers: 1,
+          launchPtyHost: async () => fakePtyHost(),
+        });
+        await expect(
+          handler.dispatch?.({ cwd: globalDir, interactive: true }),
+        ).resolves.toMatchObject({ sessionId: expect.any(String) });
+        await expect(
+          readAgentViewSessionState(dead.sessionId, { globalDir }),
+        ).resolves.toMatchObject({ processState: 'exited' });
+      } finally {
+        await fs.rm(globalDir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it('preserves YOLO approval mode in an interactive worker launch', async () => {
     const globalDir = await fs.mkdtemp(path.join(os.tmpdir(), 'o1-yolo-'));
     let launched: AgentViewLaunchFile | undefined;

@@ -3,8 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-import { expect, it, vi } from 'vitest';
-import { runAgentSessionForeground } from './foreground-runner.js';
+import { beforeEach, expect, it, vi } from 'vitest';
+import {
+  AgentSessionCapacityError,
+  runAgentSessionForeground,
+} from './foreground-runner.js';
 
 const mocks = vi.hoisted(() => ({
   ensure: vi.fn(),
@@ -12,7 +15,29 @@ const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   attach: vi.fn(),
   watch: vi.fn(),
+  canRunPicker: vi.fn(),
+  runPicker: vi.fn(),
 }));
+
+vi.mock('./capacity-picker.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./capacity-picker.js')>()),
+  canRunCapacityPicker: mocks.canRunPicker,
+  runCapacityPicker: mocks.runPicker,
+}));
+vi.mock('../i18n/index.js', () => ({
+  initializeI18n: async () => {},
+  resolveLanguageSetting: (language?: string) => language ?? 'auto',
+  t: (key: string, params?: Record<string, string>) =>
+    key.replace(
+      /\{\{(\w+)\}\}/g,
+      (match, name: string) => params?.[name] ?? match,
+    ),
+}));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.canRunPicker.mockReturnValue(true);
+});
 
 vi.mock('./supervisor-runner.js', () => ({
   ensureAgentViewSupervisor: mocks.ensure,
@@ -161,7 +186,7 @@ it('sends no reads while the session is idle and ends with its terminal stream',
   // One read to attach, one for the change pending at start; none after.
   expect(peek).toHaveBeenCalledTimes(2);
   endStream();
-  await expect(run).resolves.toBeUndefined();
+  await expect(run).resolves.toBe('managed');
 });
 
 it('keeps the session when a read times out', async () => {
@@ -200,7 +225,7 @@ it('keeps the session when a read times out', async () => {
     },
   );
 
-  await expect(runAgentSessionForeground()).resolves.toBeUndefined();
+  await expect(runAgentSessionForeground()).resolves.toBe('managed');
   expect(peek.mock.calls.length).toBeGreaterThanOrEqual(3);
 });
 
@@ -218,3 +243,212 @@ function changingAfterEachPeek(peek: ReturnType<typeof vi.fn>) {
     return { dispose: () => clearInterval(timer) };
   };
 }
+
+function capacityError() {
+  return Object.assign(
+    new Error('Agent session capacity reached (3 managed workers).'),
+    { code: 'capacity_reached' },
+  );
+}
+
+const residentList = [
+  {
+    sessionId: 'old',
+    state: {
+      sessionId: 'old',
+      ownership: 'managed',
+      sessionState: 'idle',
+      processState: 'alive',
+      attachState: 'attached',
+      projectCwd: '/work',
+      activeCwd: '/work',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    },
+    rosterEntry: { displayName: 'Old task' },
+  },
+];
+
+function capacitySupervisor(peek = vi.fn()) {
+  const supervisor = {
+    socketPath: 'socket',
+    peek,
+    subscribe: changingAfterEachPeek(peek),
+    list: vi.fn().mockResolvedValue(residentList),
+    stop: vi.fn().mockResolvedValue(undefined),
+  };
+  mocks.ensure.mockResolvedValue(supervisor);
+  mocks.readSupervisor.mockResolvedValue({ authToken: 'secret' });
+  return supervisor;
+}
+
+it('closes the chosen session at capacity and dispatches again', async () => {
+  const sessionSnapshots = [
+    { state: { processState: 'starting', ownership: 'managed' } },
+    { state: { processState: 'alive', ownership: 'managed' } },
+    { state: { processState: 'exited' } },
+  ];
+  const oldSnapshots = [
+    { state: { processState: 'alive', sessionState: 'stopped' } },
+    { state: { processState: 'exited', sessionState: 'stopped' } },
+  ];
+  const peek = vi.fn(async (id: string) =>
+    id === 'old'
+      ? (oldSnapshots.shift() ?? { state: { processState: 'exited' } })
+      : (sessionSnapshots.shift() ?? { state: { processState: 'exited' } }),
+  );
+  const supervisor = capacitySupervisor(peek);
+  mocks.call
+    .mockRejectedValueOnce(capacityError())
+    .mockResolvedValueOnce({ sessionId: 'session-1' });
+  const dispose = vi.fn();
+  mocks.watch.mockResolvedValue({ dispose });
+  mocks.runPicker.mockResolvedValueOnce({
+    kind: 'stop',
+    sessionId: 'old',
+    title: 'Old task',
+  });
+  mocks.attach.mockImplementation(
+    async (
+      _socket: string,
+      _id: string,
+      options: { onAttached(): void; detachSignal: AbortSignal },
+    ) => {
+      options.onAttached();
+      return new Promise((resolve) =>
+        options.detachSignal.addEventListener(
+          'abort',
+          () => resolve({ reason: 'detached' }),
+          { once: true },
+        ),
+      );
+    },
+  );
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  try {
+    await expect(runAgentSessionForeground()).resolves.toBe('managed');
+  } finally {
+    stderr.mockRestore();
+  }
+
+  expect(mocks.runPicker).toHaveBeenCalledWith(
+    [
+      expect.objectContaining({
+        sessionId: 'old',
+        title: 'Old task',
+        openElsewhere: true,
+      }),
+    ],
+    expect.objectContaining({ allowDirect: true, limit: 3 }),
+  );
+  expect(supervisor.stop).toHaveBeenCalledWith('old');
+  expect(peek).toHaveBeenCalledWith('old');
+  expect(mocks.call).toHaveBeenCalledTimes(2);
+  // The retry runs under a fresh owner lease; both leases are released.
+  expect(mocks.watch).toHaveBeenCalledTimes(2);
+  const owners = mocks.call.mock.calls.map(
+    (call) => (call[2] as { ownerId: string }).ownerId,
+  );
+  expect(owners[0]).not.toBe(owners[1]);
+  expect(mocks.watch.mock.calls[1]?.[1]).toBe(owners[1]);
+  expect(dispose).toHaveBeenCalledTimes(2);
+});
+
+it('reports a failed retry instead of falling back to a direct session', async () => {
+  const peek = vi.fn().mockResolvedValue({ state: { processState: 'exited' } });
+  capacitySupervisor(peek);
+  mocks.call
+    .mockRejectedValueOnce(capacityError())
+    .mockRejectedValueOnce(new Error('Foreground owner is disconnected.'));
+  mocks.watch.mockResolvedValue({ dispose: vi.fn() });
+  mocks.runPicker.mockResolvedValueOnce({
+    kind: 'stop',
+    sessionId: 'old',
+    title: 'Old task',
+  });
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+  try {
+    const error = await runAgentSessionForeground().catch((caught) => caught);
+    expect(error).toBeInstanceOf(AgentSessionCapacityError);
+    expect((error as Error).message).toContain('owner is disconnected');
+  } finally {
+    stderr.mockRestore();
+  }
+});
+
+it('retries once without asking when no session holds a slot anymore', async () => {
+  const supervisor = capacitySupervisor();
+  supervisor.list.mockResolvedValue([]);
+  mocks.call
+    .mockRejectedValueOnce(capacityError())
+    .mockRejectedValueOnce(capacityError());
+  mocks.watch.mockResolvedValue({ dispose: vi.fn() });
+  mocks.runPicker.mockResolvedValueOnce({ kind: 'cancel' });
+
+  await expect(runAgentSessionForeground()).rejects.toBeInstanceOf(
+    AgentSessionCapacityError,
+  );
+  expect(mocks.call).toHaveBeenCalledTimes(2);
+  expect(mocks.runPicker).toHaveBeenCalledOnce();
+});
+
+it('returns a direct session only when the user picks it', async () => {
+  const supervisor = capacitySupervisor();
+  mocks.call.mockRejectedValueOnce(capacityError());
+  const dispose = vi.fn();
+  mocks.watch.mockResolvedValue({ dispose });
+  mocks.runPicker.mockResolvedValueOnce({ kind: 'direct' });
+
+  await expect(runAgentSessionForeground()).resolves.toBe('direct');
+  expect(supervisor.stop).not.toHaveBeenCalled();
+  expect(mocks.call).toHaveBeenCalledOnce();
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
+it('does not offer a direct session when the caller cannot start one', async () => {
+  capacitySupervisor();
+  mocks.call.mockRejectedValueOnce(capacityError());
+  mocks.watch.mockResolvedValue({ dispose: vi.fn() });
+  mocks.runPicker.mockResolvedValueOnce({ kind: 'cancel' });
+
+  await expect(
+    runAgentSessionForeground(() => {}, { allowDirect: false }),
+  ).rejects.toBeInstanceOf(AgentSessionCapacityError);
+  expect(mocks.runPicker).toHaveBeenCalledWith(
+    expect.any(Array),
+    expect.objectContaining({ allowDirect: false }),
+  );
+  expect(mocks.call).toHaveBeenCalledWith(
+    'socket',
+    'dispatch',
+    expect.not.objectContaining({ allowDirect: expect.anything() }),
+    expect.anything(),
+  );
+});
+
+it('rejects with a clear capacity message when the user cancels', async () => {
+  const supervisor = capacitySupervisor();
+  mocks.call.mockRejectedValueOnce(capacityError());
+  const dispose = vi.fn();
+  mocks.watch.mockResolvedValue({ dispose });
+  mocks.runPicker.mockResolvedValueOnce({ kind: 'cancel' });
+
+  const error = await runAgentSessionForeground().catch((caught) => caught);
+  expect(error).toBeInstanceOf(AgentSessionCapacityError);
+  expect(error).toMatchObject({ code: 'capacity_reached' });
+  expect((error as Error).message).toContain('limit of 3 managed sessions');
+  expect((error as Error).message).toContain('O1CODE_MAX_MANAGED_SESSIONS');
+  expect(supervisor.stop).not.toHaveBeenCalled();
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
+it('rejects without a picker when the terminal is not interactive', async () => {
+  capacitySupervisor();
+  mocks.call.mockRejectedValueOnce(capacityError());
+  mocks.watch.mockResolvedValue({ dispose: vi.fn() });
+  mocks.canRunPicker.mockReturnValue(false);
+
+  await expect(runAgentSessionForeground()).rejects.toBeInstanceOf(
+    AgentSessionCapacityError,
+  );
+  expect(mocks.runPicker).not.toHaveBeenCalled();
+});

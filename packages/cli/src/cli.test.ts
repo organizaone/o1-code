@@ -888,12 +888,17 @@ describe('runCliEntry', () => {
       value: true,
     });
     mocks.runAgentSessionForeground.mockRejectedValueOnce(
-      Object.assign(new Error('Agent session capacity reached'), {
+      Object.assign(new Error('Session limit reached. Close one.'), {
         code: 'capacity_reached',
       }),
     );
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('capacity-exit');
+    });
     try {
-      await expect(runCliEntry([])).rejects.toThrow('capacity reached');
+      await expect(runCliEntry([])).rejects.toThrow('capacity-exit');
+      expect(exit).toHaveBeenCalledWith(1);
+      expect(stderr).toContain('Session limit reached. Close one.\n');
       expect(mocks.main).not.toHaveBeenCalled();
     } finally {
       if (stdinDescriptor)
@@ -903,6 +908,60 @@ describe('runCliEntry', () => {
         Object.defineProperty(process.stdout, 'isTTY', stdoutDescriptor);
       else Reflect.deleteProperty(process.stdout, 'isTTY');
     }
+  });
+
+  it('opens a direct session when the user picks it at capacity', async () => {
+    const stdinDescriptor = Object.getOwnPropertyDescriptor(
+      process.stdin,
+      'isTTY',
+    );
+    const stdoutDescriptor = Object.getOwnPropertyDescriptor(
+      process.stdout,
+      'isTTY',
+    );
+    Object.defineProperty(process.stdin, 'isTTY', {
+      configurable: true,
+      value: true,
+    });
+    Object.defineProperty(process.stdout, 'isTTY', {
+      configurable: true,
+      value: true,
+    });
+    mocks.runAgentSessionForeground.mockResolvedValueOnce('direct');
+    const exit = vi.spyOn(process, 'exit');
+    try {
+      await runCliEntry([]);
+      expect(mocks.main).toHaveBeenCalledOnce();
+      expect(exit).not.toHaveBeenCalled();
+    } finally {
+      if (stdinDescriptor)
+        Object.defineProperty(process.stdin, 'isTTY', stdinDescriptor);
+      else Reflect.deleteProperty(process.stdin, 'isTTY');
+      if (stdoutDescriptor)
+        Object.defineProperty(process.stdout, 'isTTY', stdoutDescriptor);
+      else Reflect.deleteProperty(process.stdout, 'isTTY');
+    }
+  });
+
+  it('exits the foreground controller at capacity without a stack', async () => {
+    mocks.runAgentSessionForeground.mockRejectedValueOnce(
+      Object.assign(new Error('Session limit reached. Close one.'), {
+        code: 'capacity_reached',
+      }),
+    );
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('controller-capacity-exit');
+    });
+    await expect(
+      runCliEntry(['--internal-agent-view-controller']),
+    ).rejects.toThrow('controller-capacity-exit');
+    expect(mocks.runAgentSessionForeground).toHaveBeenCalledWith(
+      expect.any(Function),
+      { allowDirect: false },
+    );
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(stderr).toContain('Session limit reached. Close one.\n');
+    expect(mocks.main).not.toHaveBeenCalled();
   });
 
   it('routes a PTY host with its launch and socket paths', async () => {
