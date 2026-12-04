@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-04
+
 ### Added
 
 - Picking a session in `/resume`, or naming one with `/resume <title>`, shows it opening: a panel
