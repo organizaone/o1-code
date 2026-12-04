@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-03
+
 ### Changed
 
 - The footer's Copilot AI Credits read as a short unit with three decimals and the interface
