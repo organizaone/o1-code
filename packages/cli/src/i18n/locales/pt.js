@@ -1044,6 +1044,7 @@ export default {
   high: 'alto',
   online: 'online',
   checking: 'checando',
+  standby: 'em espera',
   '↑↓ navigate · tab complete · enter select · esc close':
     '↑↓ navegar · tab completar · enter selecionar · esc fechar',
   '↑↓ navigate · enter select · esc close':

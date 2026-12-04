@@ -2293,6 +2293,7 @@ export default {
   high: 'high',
   online: 'online',
   checking: 'checking',
+  standby: 'standby',
   '↑↓ navigate · tab complete · enter select · esc close':
     '↑↓ navigate · tab complete · enter select · esc close',
   '↑↓ navigate · enter select · esc close':

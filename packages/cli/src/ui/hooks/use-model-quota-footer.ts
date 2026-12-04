@@ -71,6 +71,8 @@ export function useModelQuotaFooter(
   enabled: boolean,
   config: Pick<Config, 'getContentGeneratorConfig' | 'getCliVersion'>,
   onWeeklyLow: (window: ModelQuotaWindow) => void,
+  /** Keeps the last quota on screen and stops refreshing it; false refreshes at once. */
+  paused = false,
 ): ModelQuotaFooterState | undefined {
   const generator = config.getContentGeneratorConfig();
   const baseUrl = generator?.baseUrl;
@@ -85,6 +87,7 @@ export function useModelQuotaFooter(
       setQuota(undefined);
       return;
     }
+    if (paused) return;
 
     const controller = new AbortController();
     let disposed = false;
@@ -114,7 +117,16 @@ export function useModelQuotaFooter(
       controller.abort();
       clearInterval(interval);
     };
-  }, [apiKey, baseUrl, config, connection, enabled, model, onWeeklyLow]);
+  }, [
+    apiKey,
+    baseUrl,
+    config,
+    connection,
+    enabled,
+    model,
+    onWeeklyLow,
+    paused,
+  ]);
 
   return quota;
 }

@@ -493,6 +493,64 @@ describe('useProviderConnectionStatus', () => {
     });
   });
 
+  it('stops checking in standby and checks again at once when it ends', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { result, rerender, unmount } = renderHook(
+      ({ standby }) =>
+        useProviderConnectionStatus(
+          'https://provider.example/v1',
+          vi.fn(),
+          false,
+          standby,
+        ),
+      { initialProps: { standby: false } },
+    );
+
+    await act(async () => {});
+    expect(result.current).toBe('online');
+    rerender({ standby: true });
+    await act(async () => {});
+    expect(result.current).toBe('standby');
+    await act(async () => vi.advanceTimersByTimeAsync(10 * 60_000));
+    expect(fetchMock).toHaveBeenCalledOnce();
+
+    rerender({ standby: false });
+    expect(result.current).toBe('checking');
+    await act(async () => {});
+    expect(result.current).toBe('online');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it('does not report an outage again when it outlasts a standby', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', fetchMock);
+    const onFailure = vi.fn();
+    const { result, rerender, unmount } = renderHook(
+      ({ standby }) =>
+        useProviderConnectionStatus(
+          'https://provider.example/v1',
+          onFailure,
+          false,
+          standby,
+        ),
+      { initialProps: { standby: false } },
+    );
+
+    await act(async () => {});
+    expect(onFailure).toHaveBeenCalledOnce();
+    rerender({ standby: true });
+    await act(async () => {});
+    rerender({ standby: false });
+    await act(async () => {});
+    expect(result.current).toBe('failed');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onFailure).toHaveBeenCalledOnce();
+    unmount();
+  });
+
   it('cancels the credential-free provider check when the footer closes', () => {
     let signal!: AbortSignal;
     let requestUrl = '';

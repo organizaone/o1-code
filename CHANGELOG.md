@@ -7,6 +7,21 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- After 15 minutes with no key, no click and no answer running, the footer stops checking the
+  provider and shows `○ standby` (`em espera` in Portuguese), and the model quota stops refreshing;
+  the next key or click checks again at once. An idle terminal, or one left on an approval
+  prompt, no longer sends a request every 30 seconds.
+
+### Fixed
+
+- A session run under the agent supervisor no longer closes with "Timed out waiting for Agent View
+  supervisor response" after a long idle spell, a machine sleep or a slow disk: the foreground
+  reads the session only when the supervisor announces a change, instead of every 150 ms, and a
+  read that fails, there or while opening and leaving the session list, is retried without ending
+  the session.
+
 ## [0.35.0] - 2026-12-03
 
 ### Changed

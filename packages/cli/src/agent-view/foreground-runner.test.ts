@@ -57,7 +57,11 @@ it('starts an empty managed worker and attaches it without a model request', asy
         attachState: 'detached',
       },
     });
-  mocks.ensure.mockResolvedValue({ socketPath: 'socket', peek });
+  mocks.ensure.mockResolvedValue({
+    socketPath: 'socket',
+    peek,
+    subscribe: changingAfterEachPeek(peek),
+  });
   mocks.readSupervisor.mockResolvedValue({ authToken: 'secret' });
   mocks.call.mockResolvedValue({ sessionId: 'session-1' });
   const dispose = vi.fn();
@@ -108,6 +112,7 @@ it('stops its new worker when startup fails before terminal attachment', async (
     peek: vi.fn().mockResolvedValue({
       state: { sessionState: 'failed', processState: 'exited' },
     }),
+    subscribe: () => ({ dispose: () => {} }),
     stop,
   });
   mocks.readSupervisor.mockResolvedValueOnce({ authToken: 'secret' });
@@ -119,3 +124,97 @@ it('stops its new worker when startup fails before terminal attachment', async (
   expect(stop).toHaveBeenCalledWith('failed-session');
   expect(dispose).toHaveBeenCalledOnce();
 });
+
+const alive = {
+  state: { sessionState: 'idle', processState: 'alive', ownership: 'managed' },
+};
+const exited = {
+  state: {
+    sessionState: 'idle',
+    processState: 'exited',
+    attachState: 'detached',
+  },
+};
+
+it('sends no reads while the session is idle and ends with its terminal stream', async () => {
+  const peek = vi.fn().mockResolvedValue(alive);
+  mocks.ensure.mockResolvedValueOnce({
+    socketPath: 'socket',
+    peek,
+    subscribe: () => ({ dispose: () => {} }),
+  });
+  mocks.readSupervisor.mockResolvedValueOnce({ authToken: 'secret' });
+  mocks.call.mockResolvedValueOnce({ sessionId: 'session-1' });
+  mocks.watch.mockResolvedValueOnce({ dispose: vi.fn() });
+  let endStream = () => {};
+  mocks.attach.mockImplementationOnce(
+    async (_socket: string, _id: string, options: { onAttached(): void }) => {
+      options.onAttached();
+      return new Promise((resolve) => {
+        endStream = () => resolve({ reason: 'stdin-ended' });
+      });
+    },
+  );
+
+  const run = runAgentSessionForeground();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  // One read to attach, one for the change pending at start; none after.
+  expect(peek).toHaveBeenCalledTimes(2);
+  endStream();
+  await expect(run).resolves.toBeUndefined();
+});
+
+it('keeps the session when a read times out', async () => {
+  const peek = vi
+    .fn()
+    .mockResolvedValueOnce(alive)
+    .mockRejectedValueOnce(
+      Object.assign(
+        new Error('Timed out waiting for Agent View supervisor response.'),
+        { code: 'timeout' },
+      ),
+    )
+    .mockResolvedValue(exited);
+  mocks.ensure.mockResolvedValueOnce({
+    socketPath: 'socket',
+    peek,
+    subscribe: changingAfterEachPeek(peek),
+  });
+  mocks.readSupervisor.mockResolvedValueOnce({ authToken: 'secret' });
+  mocks.call.mockResolvedValueOnce({ sessionId: 'session-1' });
+  mocks.watch.mockResolvedValueOnce({ dispose: vi.fn() });
+  mocks.attach.mockImplementationOnce(
+    async (
+      _socket: string,
+      _id: string,
+      options: { onAttached(): void; detachSignal: AbortSignal },
+    ) => {
+      options.onAttached();
+      return new Promise((resolve) =>
+        options.detachSignal.addEventListener(
+          'abort',
+          () => resolve({ reason: 'detached' }),
+          { once: true },
+        ),
+      );
+    },
+  );
+
+  await expect(runAgentSessionForeground()).resolves.toBeUndefined();
+  expect(peek.mock.calls.length).toBeGreaterThanOrEqual(3);
+});
+
+/** A supervisor that announces a change after every read of a session. */
+function changingAfterEachPeek(peek: ReturnType<typeof vi.fn>) {
+  return (onEvent: () => void) => {
+    let calls = 0;
+    const announce = () => {
+      if (peek.mock.calls.length > calls) {
+        calls = peek.mock.calls.length;
+        setTimeout(onEvent, 0);
+      }
+    };
+    const timer = setInterval(announce, 5);
+    return { dispose: () => clearInterval(timer) };
+  };
+}

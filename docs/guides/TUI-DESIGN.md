@@ -339,9 +339,12 @@ Three zones spread across the width (`footer-zones.tsx`):
 2. **Git:** `⎇ main` in accent, `+31` green `-6` red: the working-tree diff. A worktree shows its
    own branch. The folder is not repeated here; it is in the header.
 3. **Usage:** 6-cell context bar in brand, `81% ctx`, `12.4k tok` (this turn's tokens), the turn
-   time, and `○ checking` (muted), `● online` (green), `● failed` (red) or
+   time, and `○ checking` (muted), `● online` (green), `● failed` (red), `○ standby` (muted) or
    `○ no provider` (muted). The selected provider is checked on startup and every 30 seconds after
    each completed check, with a three-second timeout and no credentials or prompt content sent.
+   After 15 minutes with no key, no click and no answer running (an approval prompt counts as
+   idle) the checks stop, the model quota stops refreshing, and the status shows `standby`; the
+   next key or click checks again at once.
    HTTP 2xx and most 4xx responses confirm reachability; redirects, HTTP 407, transport errors
    and 5xx responses show `failed`. Vertex AI uses the regional endpoint selected by
    `GOOGLE_CLOUD_LOCATION`, or the global endpoint when no region is set or in express mode.
@@ -374,7 +377,7 @@ and `sideMargin(tier)`. Components read it through `hooks/use-layout-tier.ts`; `
 | `full`    | ≥ 120   | nothing                                                                                                                                                                      |
 | `medium`  | 100–119 | context bar; `ctrl+c quit` hint                                                                                                                                              |
 | `compact` | 80–99   | footer git zone; active skill; memory bar; `@ files` hint; `reasoning high` becomes `high`; approval options stack vertically                                                |
-| `minimal` | < 80    | logo becomes the wordmark; hints; memory row; reasoning; `summary`; tokens; inactive chip labels; `checking`/`online`/`failed`/`no provider` text (dot stays); side margin 1 |
+| `minimal` | < 80    | logo becomes the wordmark; hints; memory row; reasoning; `summary`; tokens; inactive chip labels; `checking`/`online`/`failed`/`standby`/`no provider` text (dot stays); side margin 1 |
 
 Side margin is 2 columns, 1 under 80. Under 80 the header is three rows: wordmark and version,
 notices (shortened to `↑ v… · /update` and `● MCP · /mcp`), and the path right-aligned. The path

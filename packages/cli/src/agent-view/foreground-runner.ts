@@ -15,6 +15,11 @@ import { AgentSessionForegroundController } from './foreground-controller.js';
 import { createSupervisorForegroundTransport } from './supervisor-foreground-transport.js';
 import { loadAgentSessionCatalog } from './session-catalog.js';
 import { runAgentSessionDashboard } from './session-dashboard.js';
+import { watchSupervisorChanges } from './foreground-change-watch.js';
+
+const PEEK_RETRY_BASE_MS = 1_000;
+const PEEK_RETRY_MAX_MS = 30_000;
+const RESUME_RETRIES = 7;
 
 export async function runAgentSessionForeground(
   onReady: () => void = () => {},
@@ -53,6 +58,7 @@ export async function runAgentSessionForeground(
       peek: (id) => supervisor.peek(id),
     }),
   );
+  const changes = watchSupervisorChanges(supervisor);
   let attached = false;
   try {
     await controller.select(sessionId);
@@ -60,15 +66,62 @@ export async function runAgentSessionForeground(
     onReady();
     let activeId = sessionId;
     let lastDashboardRequestId: string | undefined;
+    // After a switch whose first read failed, the next read only learns the
+    // target's current request, which must not reopen the dashboard.
+    let adoptNextRequestId = false;
+    let peekFailures = 0;
     while (controller.activeSessionId) {
-      await delay(150);
-      const snapshot = await supervisor.peek(activeId);
+      // Wait for a change the supervisor announces, not a timer: an idle
+      // session sends no requests. A failed read is retried with a growing
+      // delay and never ends the session; the terminal stream is what does.
+      const turn = new AbortController();
+      try {
+        await Promise.race([
+          changes.next(turn.signal),
+          controller.whenInactive(turn.signal),
+          ...(peekFailures > 0
+            ? [
+                delay(
+                  Math.min(
+                    PEEK_RETRY_MAX_MS,
+                    PEEK_RETRY_BASE_MS * 2 ** (peekFailures - 1),
+                  ),
+                  undefined,
+                  { ref: false, signal: turn.signal },
+                ).catch(() => {}),
+              ]
+            : []),
+        ]);
+      } finally {
+        turn.abort();
+      }
+      if (!controller.activeSessionId) break;
+      let snapshot: unknown;
+      try {
+        snapshot = await supervisor.peek(activeId);
+        peekFailures = 0;
+      } catch {
+        peekFailures += 1;
+        continue;
+      }
       const state = readState(snapshot);
       if (state?.['processState'] === 'exited') break;
       const requestId = readDashboardRequestId(snapshot);
+      if (adoptNextRequestId) {
+        adoptNextRequestId = false;
+        lastDashboardRequestId = requestId;
+        continue;
+      }
       if (!requestId || requestId === lastDashboardRequestId) continue;
+      try {
+        await controller.suspend();
+      } catch {
+        // The request stays unanswered: the change the reattach announces
+        // brings the loop back to it.
+        await resumeWithRetry(controller);
+        continue;
+      }
       lastDashboardRequestId = requestId;
-      await controller.suspend();
       try {
         const loadRows = () =>
           loadAgentSessionCatalog(process.cwd(), activeId, () =>
@@ -110,14 +163,18 @@ export async function runAgentSessionForeground(
           }
           await controller.select(target);
           activeId = target;
-          lastDashboardRequestId = readDashboardRequestId(
-            await supervisor.peek(target),
-          );
+          try {
+            lastDashboardRequestId = readDashboardRequestId(
+              await supervisor.peek(target),
+            );
+          } catch {
+            adoptNextRequestId = true;
+          }
         } else {
           await controller.resume();
         }
       } catch (error) {
-        await controller.resume();
+        await resumeWithRetry(controller);
         process.stderr.write(
           `Could not switch agent session: ${error instanceof Error ? error.message : String(error)}\n`,
         );
@@ -127,12 +184,55 @@ export async function runAgentSessionForeground(
     if (!attached) await supervisor.stop(sessionId).catch(() => {});
     throw error;
   } finally {
+    changes.dispose();
     try {
-      await controller.suspend();
+      // The session is ending: a slow detach must not become its last word.
+      await controller.suspend().catch(() => {});
     } finally {
       lease.dispose();
     }
   }
+}
+
+/**
+ * Brings the terminal back after the dashboard. A supervisor slow to answer
+ * right after a machine wakes is retried for about two minutes; any other
+ * failure, such as a session that is gone, ends the session at once.
+ */
+async function resumeWithRetry(
+  controller: AgentSessionForegroundController,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await controller.resume();
+      return;
+    } catch (error) {
+      if (attempt >= RESUME_RETRIES || !isTransientSupervisorError(error)) {
+        throw error;
+      }
+      await delay(
+        Math.min(PEEK_RETRY_MAX_MS, PEEK_RETRY_BASE_MS * 2 ** attempt),
+      );
+    }
+  }
+}
+
+const TRANSIENT_ERROR_CODES = new Set([
+  'timeout',
+  'closed',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOENT',
+  'EPIPE',
+]);
+
+function isTransientSupervisorError(error: unknown): boolean {
+  if (error instanceof AggregateError) {
+    return error.errors.every(isTransientSupervisorError);
+  }
+  const code = isRecord(error) ? error['code'] : undefined;
+  if (typeof code === 'string' && TRANSIENT_ERROR_CODES.has(code)) return true;
+  return error instanceof Error && /did not detach in time/.test(error.message);
 }
 
 function readDashboardRequestId(snapshot: unknown): string | undefined {

@@ -182,7 +182,7 @@ export const UsageZone: React.FC<{
    */
   tokens?: number;
   turnStartedAt?: number;
-  status: 'checking' | 'online' | 'failed' | 'none';
+  status: 'checking' | 'online' | 'failed' | 'standby' | 'none';
   modelQuota?: ModelQuotaFooterState;
   /**
    * The session's GitHub Copilot AI Credits, when the gateway reported any:
@@ -209,6 +209,10 @@ export const UsageZone: React.FC<{
     ) : status === 'checking' ? (
       <Text color={extendedTheme.text.muted}>
         {`${glyphs().hollow}${wide ? ` ${t('checking')}` : ''}`}
+      </Text>
+    ) : status === 'standby' ? (
+      <Text color={extendedTheme.text.muted}>
+        {`${glyphs().hollow}${wide ? ` ${t('standby')}` : ''}`}
       </Text>
     ) : status === 'none' ? (
       <Text color={extendedTheme.text.muted}>
