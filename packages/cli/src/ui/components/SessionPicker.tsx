@@ -22,7 +22,8 @@ import { SessionPreview } from './SessionPreview.js';
 
 export interface SessionPickerProps {
   sessionService: SessionService | null;
-  onSelect: (sessionId: string) => void;
+  /** Also receives the listed session, when the picker has it. */
+  onSelect: (sessionId: string, session?: SessionData) => void;
   onCancel: () => void;
   currentBranch?: string;
 
@@ -294,7 +295,7 @@ export function SessionPicker(props: SessionPickerProps) {
         mtime={previewed?.mtime}
         gitBranch={previewed?.gitBranch}
         onExit={picker.exitPreview}
-        onResume={onSelect}
+        onResume={(sessionId) => onSelect(sessionId, previewed)}
       />
     );
   }

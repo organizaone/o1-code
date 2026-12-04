@@ -616,6 +616,8 @@ export const MainContent = ({
       uiState.isThemeDialogOpen ||
       uiState.isStatsDialogOpen ||
       uiState.isResumeDialogOpen ||
+      // The outgoing transcript would only repaint before being replaced.
+      Boolean(uiState.openingSession) ||
       uiState.isDeleteDialogOpen ||
       uiState.isRewindSelectorOpen ||
       uiState.isDiffDialogOpen ||

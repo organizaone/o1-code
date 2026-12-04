@@ -25,6 +25,7 @@ import {
 } from '../utils/backgroundWorkUtils.js';
 import type { LoadedSettings } from '../../config/settings.js';
 import { waitForGoalRuntime } from '../utils/goal-runtime.js';
+import { t } from '../../i18n/index.js';
 
 export interface UseResumeCommandOptions {
   config: Config | null;
@@ -46,8 +47,17 @@ export interface UseResumeCommandOptions {
   remount?: () => void;
 }
 
+/** A session the user chose that is still being loaded. */
+export interface OpeningSession {
+  sessionId: string;
+  /** The name the picker showed, when the caller had one. */
+  title?: string;
+}
+
 export interface UseResumeCommandResult {
   isResumeDialogOpen: boolean;
+  /** Set from the moment a session is chosen until it is shown or fails. */
+  openingSession: OpeningSession | null;
   /** Pre-filtered sessions for the picker (when multiple title matches). */
   resumeMatchedSessions: SessionListItem[] | undefined;
   openResumeDialog: (matchedSessions?: SessionListItem[]) => void;
@@ -58,7 +68,24 @@ export interface UseResumeCommandResult {
    * fire-and-forget callers (the resume dialog's `onSelect`) can ignore the
    * promise.
    */
-  handleResume: (sessionId: string) => Promise<void>;
+  handleResume: (
+    sessionId: string,
+    session?: ResumeSessionLabel,
+  ) => Promise<void>;
+}
+
+/** The fields of a listed session that name it, as the picker shows it. */
+export type ResumeSessionLabel = Partial<
+  Pick<SessionListItem, 'customTitle' | 'prompt' | 'goalObjective'>
+>;
+
+function openingSessionTitle(
+  session: ResumeSessionLabel | undefined,
+): string | undefined {
+  const title =
+    session?.customTitle || session?.prompt || session?.goalObjective;
+  // A first prompt can span lines; the indicator has one row for it.
+  return title?.replace(/\s+/g, ' ').trim() || undefined;
 }
 
 const BACKGROUND_WORK_SWITCH_BLOCKED_MESSAGE =
@@ -71,6 +98,9 @@ export function useResumeCommand(
   const [resumeMatchedSessions, setResumeMatchedSessions] = useState<
     SessionListItem[] | undefined
   >();
+  const [openingSession, setOpeningSession] = useState<OpeningSession | null>(
+    null,
+  );
 
   const openResumeDialog = useCallback(
     (matchedSessions?: SessionListItem[]) => {
@@ -99,7 +129,7 @@ export function useResumeCommand(
   const { addItem, clearItems } = historyManager;
   const loadHistory = loadHistoryOverride ?? historyManager.loadHistory;
   const handleResume = useCallback(
-    async (sessionId: string) => {
+    async (sessionId: string, session?: ResumeSessionLabel) => {
       if (!config) {
         return;
       }
@@ -145,6 +175,12 @@ export function useResumeCommand(
       }
       swapOpened = true;
 
+      // Loading a long session can take seconds on a slow machine; the
+      // indicator takes the picker's place until the swap settles. The swap
+      // slot taken above admits one attempt at a time, so the attempt that
+      // sets it is the one that clears it.
+      setOpeningSession({ sessionId, title: openingSessionTitle(session) });
+
       // Capture the outgoing session under the latch: before this point a
       // concurrent picker swap could still roll back and change the session
       // the user is on, and rolling back against that stale id would land
@@ -164,6 +200,16 @@ export function useResumeCommand(
           // Forgetting this would leave the single slot occupied and every
           // later swap rejected.
           config.getLlmClient()?.commitTelemetrySwap?.();
+          // The indicator named this session; say why it did not open.
+          addItem(
+            {
+              type: MessageType.ERROR,
+              text: t(
+                'The session could not be opened: its transcript is no longer available.',
+              ),
+            },
+            Date.now(),
+          );
           return;
         }
 
@@ -336,6 +382,8 @@ export function useResumeCommand(
         );
         closeResumeDialog();
         remount?.();
+      } finally {
+        setOpeningSession(null);
       }
     },
     [
@@ -355,6 +403,7 @@ export function useResumeCommand(
 
   return {
     isResumeDialogOpen,
+    openingSession,
     resumeMatchedSessions,
     openResumeDialog,
     closeResumeDialog,

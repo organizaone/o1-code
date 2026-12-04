@@ -17,6 +17,7 @@ import { type PartListUnion } from '@google/genai';
 import process from 'node:process';
 import type { UseHistoryManagerReturn } from './useHistoryManager.js';
 import type { ArenaDialogType } from './useArenaCommand.js';
+import type { ResumeSessionLabel } from './useResumeCommand.js';
 import { usePeerMessaging } from '../../peerMessaging/PeerMessagingContext.js';
 import { useRemoteController } from '../../remote/RemoteControllerContext.js';
 import {
@@ -193,7 +194,10 @@ export interface SlashCommandProcessorActions {
   openEffortDialog: () => void;
   openOutputStyleDialog: () => void;
   openResumeDialog: (matchedSessions?: SessionListItem[]) => void;
-  handleResume: (sessionId: string) => Promise<void>;
+  handleResume: (
+    sessionId: string,
+    session?: ResumeSessionLabel,
+  ) => Promise<void>;
   handleBranch: (name?: string) => Promise<void>;
   openDeleteDialog: () => void;
   handleDeleteMany: (sessionIds: string[]) => void;
@@ -1317,7 +1321,13 @@ export const useSlashCommandProcessor = (
                       return { type: 'handled' };
                     case 'resume':
                       if (result.sessionId) {
-                        await actions.handleResume(result.sessionId);
+                        const sessionId = result.sessionId;
+                        await actions.handleResume(
+                          sessionId,
+                          result.matchedSessions?.find(
+                            (session) => session.sessionId === sessionId,
+                          ),
+                        );
                       } else {
                         actions.openResumeDialog(result.matchedSessions);
                       }

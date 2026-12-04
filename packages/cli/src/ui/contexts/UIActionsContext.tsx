@@ -18,6 +18,7 @@ import type { HistoryItem } from '../types.js';
 import type { RestoreOption } from '../components/RewindSelector.js';
 import { type ArenaDialogType } from '../hooks/useArenaCommand.js';
 import type { StatusLinePresetConfig } from '../statusLinePresets.js';
+import type { ResumeSessionLabel } from '../hooks/useResumeCommand.js';
 
 export type HelpTab = 'general' | 'commands' | 'custom-commands';
 
@@ -126,7 +127,10 @@ export interface UIActions {
   // Resume session dialog
   openResumeDialog: () => void;
   closeResumeDialog: () => void;
-  handleResume: (sessionId: string) => Promise<void>;
+  handleResume: (
+    sessionId: string,
+    session?: ResumeSessionLabel,
+  ) => Promise<void>;
   // Branch (fork) session
   handleBranch: (name?: string) => Promise<void>;
   // Delete session dialog

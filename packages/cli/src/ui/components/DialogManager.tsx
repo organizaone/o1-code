@@ -52,6 +52,7 @@ import { MCPManagementDialog } from './mcp/MCPManagementDialog.js';
 import { HooksManagementDialog } from './hooks/HooksManagementDialog.js';
 import { StatsDialog } from './StatsDialog.js';
 import { SessionPicker } from './SessionPicker.js';
+import { SessionOpeningIndicator } from './SessionOpeningIndicator.js';
 import { RewindSelector } from './RewindSelector.js';
 import { DiffDialog } from './DiffDialog.js';
 import { MemoryDialog } from './MemoryDialog.js';
@@ -542,6 +543,16 @@ export const DialogManager = ({
   }
   if (uiState.isMcpDialogOpen) {
     return <MCPManagementDialog onClose={uiActions.closeMcpDialog} />;
+  }
+
+  if (uiState.openingSession) {
+    return (
+      <SessionOpeningIndicator
+        sessionId={uiState.openingSession.sessionId}
+        title={uiState.openingSession.title}
+        width={mainAreaWidth}
+      />
+    );
   }
 
   if (uiState.isResumeDialogOpen) {

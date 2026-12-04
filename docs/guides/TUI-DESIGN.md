@@ -639,6 +639,15 @@ never leaves; it only shortens from the start.
   Summary with one line each, and from 100 columns a preview of the highlighted mode built from the
   same row components. Enter saves the mode for the user and applies it; Esc closes without saving,
   so the step returns on the next connection.
+- **Opening a session** (`components/SessionOpeningIndicator.tsx`): once `/resume` picks a
+  session, the picker closes at once and a panel with one row of content takes the input's place
+  until the session is shown or the resume fails: `rule` border (it asks nothing), a brand spinner
+  (left out in screen-reader mode, where the label says it), `Opening session · <name>` with the
+  label in secondary, `·` in separator and the name in bold primary, truncated at the end
+  (`Opening session…` when the caller has no name), and the elapsed time in muted on the right. In
+  full-screen mode the outgoing transcript is hidden meanwhile, as under the picker. The input stays
+  hidden, so nothing typed reaches the outgoing session. If the transcript is gone by then, an
+  error in the conversation says so.
 - **Start screen** (`components/WelcomeScreen.tsx`, hidden by `ui.hideTips`): welcome line, one
   sentence on what the agent does, `GETTING STARTED` and `RECENT SESSIONS` (up to three, then
   `/resume to continue a session`). Section titles use brand colour, bold, upper case;

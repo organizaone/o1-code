@@ -227,7 +227,10 @@ describe('useSessionPicker multi-select state', () => {
 
     pressKey({ name: 'return', sequence: '\r' });
 
-    expect(onSelect).toHaveBeenCalledWith('s1');
+    expect(onSelect).toHaveBeenCalledWith(
+      's1',
+      expect.objectContaining({ sessionId: 's1' }),
+    );
     expect(onConfirmMulti).not.toHaveBeenCalled();
   });
 

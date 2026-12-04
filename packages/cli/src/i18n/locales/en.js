@@ -2579,6 +2579,10 @@ export default {
   plan: 'plan',
   'thinking…': 'thinking…',
   'esc to cancel': 'esc to cancel',
+  'Opening session': 'Opening session',
+  'Opening session…': 'Opening session…',
+  'The session could not be opened: its transcript is no longer available.':
+    'The session could not be opened: its transcript is no longer available.',
   '{{count}} lines above': '{{count}} lines above',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} lines · enter sends · shift+enter new line',

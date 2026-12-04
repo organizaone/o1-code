@@ -1350,7 +1350,10 @@ describe('useSlashCommandProcessor', () => {
         });
 
       await waitFor(() => {
-        expect(actions.handleResume).toHaveBeenCalledWith('session-123');
+        expect(actions.handleResume).toHaveBeenCalledWith(
+          'session-123',
+          undefined,
+        );
       });
       expect(settled).toBe(false);
 

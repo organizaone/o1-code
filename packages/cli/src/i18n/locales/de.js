@@ -3019,6 +3019,10 @@ export default {
   plan: 'Plan',
   'thinking…': 'denkt nach…',
   'esc to cancel': 'esc zum Abbrechen',
+  'Opening session': 'Sitzung wird geöffnet',
+  'Opening session…': 'Sitzung wird geöffnet…',
+  'The session could not be opened: its transcript is no longer available.':
+    'Die Sitzung konnte nicht geöffnet werden: Ihr Verlauf ist nicht mehr verfügbar.',
   '{{count}} lines above': '{{count}} Zeilen darüber',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} Zeilen · enter sendet · shift+enter neue Zeile',

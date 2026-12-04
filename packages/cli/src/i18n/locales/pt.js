@@ -1330,6 +1330,10 @@ export default {
   plan: 'plano',
   'thinking…': 'pensando…',
   'esc to cancel': 'esc para cancelar',
+  'Opening session': 'Abrindo sessão',
+  'Opening session…': 'Abrindo sessão…',
+  'The session could not be opened: its transcript is no longer available.':
+    'Não foi possível abrir a sessão: a transcrição não está mais disponível.',
   '{{count}} lines above': '{{count}} linhas acima',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} linhas · enter envia · shift+enter nova linha',

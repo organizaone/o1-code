@@ -121,6 +121,7 @@ describe('resumeCommand', () => {
       type: 'dialog',
       dialog: 'resume',
       sessionId: matchedSessionId,
+      matchedSessions: [{ sessionId: matchedSessionId }],
     });
   });
 

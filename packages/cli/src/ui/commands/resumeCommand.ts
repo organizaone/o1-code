@@ -57,6 +57,8 @@ export const resumeCommand: SlashCommand = {
         type: 'dialog',
         dialog: 'resume',
         sessionId: matches[0].sessionId,
+        // Lets the session be named while it opens.
+        matchedSessions: matches,
       };
     }
 

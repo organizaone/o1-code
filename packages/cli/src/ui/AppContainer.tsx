@@ -1917,6 +1917,7 @@ export const AppContainer = (props: AppContainerProps) => {
 
   const {
     isResumeDialogOpen,
+    openingSession,
     resumeMatchedSessions,
     openResumeDialog,
     closeResumeDialog,
@@ -4266,7 +4267,9 @@ export const AppContainer = (props: AppContainerProps) => {
     sessionStats,
   });
   const gatewayTransferQuestion = useGatewayTransferConfirmation(config);
-  const otherDialogsVisible =
+  // Every dialog that asks the user something; opening a session takes the
+  // dialog area too, but asks nothing.
+  const askingDialogsVisible =
     !!gatewayTransferQuestion ||
     showWelcomeBackDialog ||
     shouldShowIdePrompt ||
@@ -4312,6 +4315,7 @@ export const AppContainer = (props: AppContainerProps) => {
     bgTasksDialogOpen ||
     showWorktreeExitDialog ||
     !!(settings.corruptedPath && !settings.corruptionDialogDismissed);
+  const otherDialogsVisible = askingDialogsVisible || openingSession !== null;
   const updateHasTranscriptRef = useRef(false);
   const verifyApplicationUpdate = useCallback(
     async (version: string) => {
@@ -4399,14 +4403,17 @@ export const AppContainer = (props: AppContainerProps) => {
     (historyManager.history.at(-1)?.type === 'error' ||
       pendingLlmHistoryItems.some((item) => item.type === 'error'));
   const agentSessionIsWorking =
-    isProcessing || hasExecutingTool || Boolean(activePtyId);
+    isProcessing ||
+    hasExecutingTool ||
+    Boolean(activePtyId) ||
+    openingSession !== null;
   useEffect(() => {
     if (!isAgentViewWorkerEnv()) return;
     void reportAgentViewWorkerState({
       sessionState: deriveAgentSessionWorkerState({
         initialized: isConfigInitialized,
         failed: Boolean(initError),
-        needsInput: dialogsVisible,
+        needsInput: askingDialogsVisible || applicationUpdateFlow.visible,
         isProcessing: agentSessionIsWorking,
         streamingState,
       }),
@@ -4425,7 +4432,8 @@ export const AppContainer = (props: AppContainerProps) => {
     agentSessionIsWorking,
     config,
     currentModel,
-    dialogsVisible,
+    askingDialogsVisible,
+    applicationUpdateFlow.visible,
     isConfigInitialized,
     initError,
     streamingState,
@@ -5522,6 +5530,7 @@ export const AppContainer = (props: AppContainerProps) => {
       isOutputStyleDialogOpen,
       outputStyleChoices,
       isResumeDialogOpen,
+      openingSession,
       resumeMatchedSessions,
       isDeleteDialogOpen,
       isHelpDialogOpen,
@@ -5675,6 +5684,7 @@ export const AppContainer = (props: AppContainerProps) => {
       isOutputStyleDialogOpen,
       outputStyleChoices,
       isResumeDialogOpen,
+      openingSession,
       resumeMatchedSessions,
       isDeleteDialogOpen,
       isHelpDialogOpen,

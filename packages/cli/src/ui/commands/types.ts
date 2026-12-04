@@ -218,7 +218,10 @@ export interface OpenDialogActionReturn {
   /** Optional session ID to pass directly to the dialog handler (e.g., for /resume <id>). */
   sessionId?: string;
 
-  /** Pre-filtered sessions for the picker (e.g., multiple title matches from /resume <title>). */
+  /**
+   * Pre-filtered sessions for the picker (e.g., multiple title matches from
+   * /resume <title>). With `sessionId`, the listed entry of that session.
+   */
   matchedSessions?: SessionListItem[];
 
   /** Optional session name for /branch — passed through to handleBranch. */
