@@ -2983,6 +2983,8 @@ export default {
   'esc to cancel': 'esc для отмены',
   'Opening session': 'Открытие сеанса',
   'Opening session…': 'Открытие сеанса…',
+  'The session could not be opened: its transcript is no longer available.':
+    'Не удалось открыть сеанс: его журнал больше недоступен.',
   '{{count}} lines above': '{{count}} строк(и) выше',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} строк(и) · enter отправить · shift+enter новая строка',

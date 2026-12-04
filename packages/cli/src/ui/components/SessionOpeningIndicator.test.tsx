@@ -19,7 +19,7 @@ describe('SessionOpeningIndicator', () => {
       />,
     );
     const frame = stripAnsi(lastFrame() ?? '');
-    expect(frame).toContain('Opening session Fix the login flow');
+    expect(frame).toContain('Opening session · Fix the login flow');
     expect(frame).toContain('0s');
     unmount();
   });

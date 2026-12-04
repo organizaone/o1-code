@@ -5,7 +5,7 @@
  */
 
 import type React from 'react';
-import { Box, Text } from 'ink';
+import { Box, Text, useIsScreenReaderEnabled } from 'ink';
 import { theme, extendedTheme } from '../semantic-colors.js';
 import { t } from '../../i18n/index.js';
 import { glyphs } from '../glyphs.js';
@@ -28,6 +28,8 @@ export const SessionOpeningIndicator: React.FC<
   SessionOpeningIndicatorProps
 > = ({ sessionId, title, width }) => {
   const elapsedSeconds = useTimer(true, sessionId);
+  // The spinner's screen-reader text would repeat the label.
+  const isScreenReaderEnabled = useIsScreenReaderEnabled();
   const label = title ? t('Opening session') : t('Opening session…');
   return (
     <Box
@@ -36,17 +38,21 @@ export const SessionOpeningIndicator: React.FC<
       paddingX={1}
       width={width}
     >
-      <Box marginRight={1} flexShrink={0}>
-        <Spinner
-          color={extendedTheme.ui.brand}
-          altText={t('Opening session…')}
-        />
-      </Box>
+      {!isScreenReaderEnabled && (
+        <Box marginRight={1} flexShrink={0}>
+          <Spinner color={extendedTheme.ui.brand} />
+        </Box>
+      )}
       <Box flexGrow={1} flexShrink={1}>
         <Text wrap="truncate-end">
           <Text color={theme.text.secondary}>{label}</Text>
           {title ? (
-            <Text color={theme.text.primary} bold>{` ${title}`}</Text>
+            <>
+              <Text color={extendedTheme.ui.separator}>{' · '}</Text>
+              <Text color={theme.text.primary} bold>
+                {title}
+              </Text>
+            </>
           ) : null}
         </Text>
       </Box>

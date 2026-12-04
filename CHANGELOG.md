@@ -9,10 +9,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Picking a session in `/resume` shows it opening: the picker closes at once and a one-row panel
-  with a spinner, `Opening session` and the session's name, and the time so far stands in the
-  input's place until the session appears. On a slow machine the load used to leave the screen
-  unchanged for seconds, as if the choice had been lost.
+- Picking a session in `/resume`, or naming one with `/resume <title>`, shows it opening: a panel
+  with a spinner, `Opening session · <name>` and the time so far stands in the input's place until
+  the session appears. On a slow machine the load used to leave the screen unchanged for seconds,
+  as if the choice had been lost. A session whose transcript disappeared in the meantime now says
+  so instead of leaving the screen as it was.
 
 ### Changed
 

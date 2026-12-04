@@ -2723,6 +2723,8 @@ export default {
   'esc to cancel': 'esc 取消',
   'Opening session': '正在開啟工作階段',
   'Opening session…': '正在開啟工作階段…',
+  'The session could not be opened: its transcript is no longer available.':
+    '無法開啟工作階段：其記錄已無法使用。',
   '{{count}} lines above': '上方 {{count}} 行',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} 行 · enter 發送 · shift+enter 換行',

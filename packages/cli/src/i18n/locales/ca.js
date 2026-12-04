@@ -3145,6 +3145,8 @@ export default {
   'esc to cancel': 'esc per cancel·lar',
   'Opening session': 'Obrint la sessió',
   'Opening session…': 'Obrint la sessió…',
+  'The session could not be opened: its transcript is no longer available.':
+    "No s'ha pogut obrir la sessió: la transcripció ja no està disponible.",
   '{{count}} lines above': '{{count}} línies amunt',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} línies · enter envia · shift+enter línia nova',

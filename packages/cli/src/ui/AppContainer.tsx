@@ -4267,7 +4267,9 @@ export const AppContainer = (props: AppContainerProps) => {
     sessionStats,
   });
   const gatewayTransferQuestion = useGatewayTransferConfirmation(config);
-  const otherDialogsVisible =
+  // Every dialog that asks the user something; opening a session takes the
+  // dialog area too, but asks nothing.
+  const askingDialogsVisible =
     !!gatewayTransferQuestion ||
     showWelcomeBackDialog ||
     shouldShowIdePrompt ||
@@ -4304,7 +4306,6 @@ export const AppContainer = (props: AppContainerProps) => {
     isEffortDialogOpen ||
     isOutputStyleDialogOpen ||
     isResumeDialogOpen ||
-    openingSession !== null ||
     isDeleteDialogOpen ||
     isHelpDialogOpen ||
     isExtensionsManagerDialogOpen ||
@@ -4314,6 +4315,7 @@ export const AppContainer = (props: AppContainerProps) => {
     bgTasksDialogOpen ||
     showWorktreeExitDialog ||
     !!(settings.corruptedPath && !settings.corruptionDialogDismissed);
+  const otherDialogsVisible = askingDialogsVisible || openingSession !== null;
   const updateHasTranscriptRef = useRef(false);
   const verifyApplicationUpdate = useCallback(
     async (version: string) => {
@@ -4411,8 +4413,7 @@ export const AppContainer = (props: AppContainerProps) => {
       sessionState: deriveAgentSessionWorkerState({
         initialized: isConfigInitialized,
         failed: Boolean(initError),
-        // Opening a session takes the dialog area but asks nothing.
-        needsInput: dialogsVisible && openingSession === null,
+        needsInput: askingDialogsVisible || applicationUpdateFlow.visible,
         isProcessing: agentSessionIsWorking,
         streamingState,
       }),
@@ -4431,8 +4432,8 @@ export const AppContainer = (props: AppContainerProps) => {
     agentSessionIsWorking,
     config,
     currentModel,
-    dialogsVisible,
-    openingSession,
+    askingDialogsVisible,
+    applicationUpdateFlow.visible,
     isConfigInitialized,
     initError,
     streamingState,

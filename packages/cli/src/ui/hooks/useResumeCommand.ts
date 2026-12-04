@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
 import {
   SessionService,
   buildSessionRecoveryPlan,
@@ -25,6 +25,7 @@ import {
 } from '../utils/backgroundWorkUtils.js';
 import type { LoadedSettings } from '../../config/settings.js';
 import { waitForGoalRuntime } from '../utils/goal-runtime.js';
+import { t } from '../../i18n/index.js';
 
 export interface UseResumeCommandOptions {
   config: Config | null;
@@ -74,9 +75,8 @@ export interface UseResumeCommandResult {
 }
 
 /** The fields of a listed session that name it, as the picker shows it. */
-export type ResumeSessionLabel = Pick<
-  SessionListItem,
-  'customTitle' | 'prompt' | 'goalObjective'
+export type ResumeSessionLabel = Partial<
+  Pick<SessionListItem, 'customTitle' | 'prompt' | 'goalObjective'>
 >;
 
 function openingSessionTitle(
@@ -101,8 +101,6 @@ export function useResumeCommand(
   const [openingSession, setOpeningSession] = useState<OpeningSession | null>(
     null,
   );
-  // Only the attempt that showed the indicator may clear it.
-  const openingAttemptRef = useRef(0);
 
   const openResumeDialog = useCallback(
     (matchedSessions?: SessionListItem[]) => {
@@ -178,8 +176,9 @@ export function useResumeCommand(
       swapOpened = true;
 
       // Loading a long session can take seconds on a slow machine; the
-      // indicator takes the picker's place until the swap settles.
-      const openingAttempt = ++openingAttemptRef.current;
+      // indicator takes the picker's place until the swap settles. The swap
+      // slot taken above admits one attempt at a time, so the attempt that
+      // sets it is the one that clears it.
       setOpeningSession({ sessionId, title: openingSessionTitle(session) });
 
       // Capture the outgoing session under the latch: before this point a
@@ -201,6 +200,16 @@ export function useResumeCommand(
           // Forgetting this would leave the single slot occupied and every
           // later swap rejected.
           config.getLlmClient()?.commitTelemetrySwap?.();
+          // The indicator named this session; say why it did not open.
+          addItem(
+            {
+              type: MessageType.ERROR,
+              text: t(
+                'The session could not be opened: its transcript is no longer available.',
+              ),
+            },
+            Date.now(),
+          );
           return;
         }
 
@@ -374,9 +383,7 @@ export function useResumeCommand(
         closeResumeDialog();
         remount?.();
       } finally {
-        if (openingAttemptRef.current === openingAttempt) {
-          setOpeningSession(null);
-        }
+        setOpeningSession(null);
       }
     },
     [

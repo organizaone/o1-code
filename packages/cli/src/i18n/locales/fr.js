@@ -3018,6 +3018,8 @@ export default {
   'esc to cancel': 'esc pour annuler',
   'Opening session': 'Ouverture de la session',
   'Opening session…': 'Ouverture de la session…',
+  'The session could not be opened: its transcript is no longer available.':
+    "La session n'a pas pu être ouverte : sa transcription n'est plus disponible.",
   '{{count}} lines above': '{{count}} lignes au-dessus',
   '{{count}} lines · enter sends · shift+enter new line':
     '{{count}} lignes · enter envoie · shift+enter nouvelle ligne',

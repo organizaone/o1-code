@@ -1168,6 +1168,51 @@ describe('useResumeCommand', () => {
     );
   });
 
+  it('says why a chosen session did not open when its transcript is gone', async () => {
+    resumeMocks.reset();
+    resumeMocks.createPendingLoadSession();
+
+    const llmClient = makeSwapSlotClient();
+    const config = makeSwapSlotConfig(llmClient);
+    const historyManager = {
+      addItem: vi.fn(),
+      clearItems: vi.fn(),
+      loadHistory: vi.fn(),
+    };
+
+    const { result } = renderHook(() =>
+      useResumeCommand({
+        config,
+        settings: mockSettings,
+        historyManager,
+        startNewSession: vi.fn(),
+      }),
+    );
+
+    let resumePromise: Promise<void> | undefined;
+    act(() => {
+      resumePromise = result.current.handleResume('session-2', {
+        customTitle: 'Gone',
+      });
+    });
+    expect(result.current.openingSession?.title).toBe('Gone');
+    await act(async () => {
+      resumeMocks.resolvePendingLoadSession(undefined);
+      await resumePromise;
+    });
+
+    expect(result.current.openingSession).toBeNull();
+    expect(config.startNewSession).not.toHaveBeenCalled();
+    expect(historyManager.addItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        text: 'The session could not be opened: its transcript is no longer available.',
+      }),
+      expect.any(Number),
+    );
+    expect(llmClient.commitTelemetrySwap).toHaveBeenCalledTimes(1);
+  });
+
   it('settles the swap slot when resume fails after the UI commit', async () => {
     // Once the UI swap commits, a later failure (here: loadHistory) must
     // not roll core back or abort the committed replay — the catch settles
