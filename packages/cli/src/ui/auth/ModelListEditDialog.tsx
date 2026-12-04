@@ -29,6 +29,7 @@ import { useConfig } from '../contexts/ConfigContext.js';
 import { useSettings } from '../contexts/SettingsContext.js';
 import { UIStateContext } from '../contexts/UIStateContext.js';
 import { useKeypress } from '../hooks/useKeypress.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 import { extendedTheme, theme } from '../semantic-colors.js';
 import { glyphs } from '../glyphs.js';
 import { t } from '../../i18n/index.js';
@@ -242,13 +243,29 @@ export function ModelListEditDialog({
     { isActive: true },
   );
 
+  const paddingY = uiState && uiState.terminalHeight <= 24 ? 0 : 1;
+  const shownError = flow.state.apiKeyError || errorMessage;
+  // The steps get what the dialog's rows leave after this frame (border,
+  // padding, title) and the error below them.
+  const stepsHeight =
+    uiState && (uiState.useTerminalBuffer || uiState.constrainHeight)
+      ? Math.max(
+          1,
+          getDialogHeight(uiState) -
+            2 -
+            paddingY * 2 -
+            1 -
+            (shownError ? 2 : 0),
+        )
+      : undefined;
+
   return (
     <Box
       borderStyle={glyphs().borderStyle}
       borderColor={extendedTheme.ui.brand}
       flexDirection="column"
       paddingX={1}
-      paddingY={uiState && uiState.terminalHeight <= 24 ? 0 : 1}
+      paddingY={paddingY}
       width="100%"
     >
       <Box flexDirection="row">
@@ -274,12 +291,11 @@ export function ModelListEditDialog({
         onKeyStatusChange={setIsKeyValid}
         minVisibleModelRows={MODEL_CATALOG_MIN_VISIBLE_ROWS}
         customInputAfterList
+        availableHeight={stepsHeight}
       />
-      {(flow.state.apiKeyError || errorMessage) && (
+      {shownError && (
         <Box marginTop={1}>
-          <Text color={theme.status.error}>
-            {flow.state.apiKeyError || errorMessage}
-          </Text>
+          <Text color={theme.status.error}>{shownError}</Text>
         </Box>
       )}
     </Box>

@@ -27,6 +27,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- In full-screen mode the dialogs that take the conversation's place, such as `/resume`,
+  `/delete`, `/model` and `/settings`, fill the screen under the header. They were held to the
+  inline dialog budget, which reserves rows for a transcript these dialogs hide, so five rows stayed
+  blank at the bottom. The `/resume` and `/delete` list was also sized for the whole terminal and
+  lost the gaps between sessions to fit; it now follows the rows it gets in every mode, so its
+  footer is no longer cut either. The update prompt takes the same rows, `/model` stretches its
+  frame and lists more models to reach the bottom, and `/rewind` no longer loses its footer and
+  bottom border under the header.
 - A session run under the agent supervisor no longer closes with "Timed out waiting for Agent View
   supervisor response" after a long idle spell, a machine sleep or a slow disk: the foreground
   reads the session only when the supervisor announces a change, instead of every 150 ms, and a

@@ -465,6 +465,39 @@ describe('DefaultAppLayout', () => {
     },
   );
 
+  it.each([
+    ['resume', { isResumeDialogOpen: true }, false, 18],
+    ['delete', { isDeleteDialogOpen: true }, false, 18],
+    ['resume', { isResumeDialogOpen: true }, true, 16],
+    ['model', { isModelDialogOpen: true }, false, 18],
+    ['settings', { isSettingsDialogOpen: true }, false, 18],
+    ['transcript-keeping', {}, false, 13],
+  ] as const)(
+    'sizes a %s dialog in full-screen mode (Ctrl+C pressed: %s)',
+    (_name, pickerState, ctrlCPressedOnce, visibleRows) => {
+      mockedUseAgentViewState.mockReturnValue({
+        activeView: 'main',
+        agents: new Map(),
+      });
+      dialogManagerMockState.lineCount = 18;
+      dialogManagerMockState.authChrome = true;
+      const { lastFrame } = renderLayout({
+        ...baseUIState,
+        ...pickerState,
+        dialogsVisible: true,
+        terminalHeight: 24,
+        staticExtraHeight: 3,
+        useTerminalBuffer: true,
+        ctrlCPressedOnce,
+      });
+      const frame = lastFrame() ?? '';
+      expect(frame).toContain(`DialogManager ${visibleRows}`);
+      if (visibleRows < 18)
+        expect(frame).not.toContain(`DialogManager ${visibleRows + 1}`);
+      expect(frameHeight(frame)).toBeLessThanOrEqual(24);
+    },
+  );
+
   it('does not cap a tall dialog when height constraints are disabled', () => {
     mockedUseAgentViewState.mockReturnValue({
       activeView: 'main',

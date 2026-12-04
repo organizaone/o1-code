@@ -8,7 +8,10 @@ import { describe, expect, it } from 'vitest';
 import {
   calculatePromptWidths,
   clampDialogHeight,
+  getDialogBudget,
   getDialogMaxHeight,
+  getExitWarningHeight,
+  getFullScreenDialogMaxHeight,
   getInputViewportHeight,
 } from './layoutUtils.js';
 
@@ -43,6 +46,21 @@ describe('layoutUtils', () => {
   it('keeps at least one row for dialog height', () => {
     expect(getDialogMaxHeight(4, 10)).toBe(1);
     expect(getDialogMaxHeight(24, 3, 5)).toBe(14);
+  });
+
+  it('gives a full-screen dialog every row under the header but the exit warnings', () => {
+    expect(getExitWarningHeight(false, false)).toBe(0);
+    expect(getExitWarningHeight(true, true)).toBe(4);
+    expect(getFullScreenDialogMaxHeight(24, 6, 0)).toBe(18);
+    expect(getFullScreenDialogMaxHeight(24, 6, 2)).toBe(16);
+    expect(getFullScreenDialogMaxHeight(4, 6, 2)).toBe(1);
+  });
+
+  it('gives the full screen only to a dialog that replaces the transcript', () => {
+    expect(getDialogBudget(24, 3, 6, 2, true)).toBe(16);
+    expect(getDialogBudget(24, 3, 6, 2, false)).toBe(
+      getDialogMaxHeight(24, 3, 6),
+    );
   });
 
   it('clamps optional dialog heights to whole positive rows', () => {

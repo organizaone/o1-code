@@ -62,11 +62,7 @@ import { Help } from './Help.js';
 import { BackgroundTasksDialog } from './background-view/BackgroundTasksDialog.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
 import { t } from '../../i18n/index.js';
-import {
-  getApplicationUpdateDialogMaxHeight,
-  getDialogMaxHeight,
-} from '../utils/layoutUtils.js';
-import { getFixedHeaderHeight } from './Header.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { getReasoningEffortsForConfig } from '../../acp-integration/model-configuration.js';
 
@@ -86,13 +82,9 @@ export const DialogManager = ({
   const uiState = useUIState();
   const uiActions = useUIActions();
   const { dialogOpen: bgTasksDialogOpen } = useBackgroundTaskViewState();
-  const { constrainHeight, terminalHeight, staticExtraHeight, mainAreaWidth } =
-    uiState;
-  const dialogMaxHeight = getDialogMaxHeight(
-    terminalHeight,
-    staticExtraHeight,
-    uiState.useTerminalBuffer ? getFixedHeaderHeight(uiState.terminalWidth) : 0,
-  );
+  const { constrainHeight, mainAreaWidth } = uiState;
+  // The same height as the layout's dialog box.
+  const dialogMaxHeight = getDialogHeight(uiState);
   const constrainedDialogHeight = constrainHeight ? dialogMaxHeight : undefined;
   // Long list-style dialogs use this finite budget for their own internal
   // virtualization even when the outer app layout is not height-constrained.
@@ -209,15 +201,7 @@ export const DialogManager = ({
     return (
       <ApplicationUpdateDialog
         state={uiState.applicationUpdate.state}
-        availableHeight={getApplicationUpdateDialogMaxHeight(
-          terminalHeight,
-          staticExtraHeight,
-          uiState.useTerminalBuffer
-            ? getFixedHeaderHeight(uiState.terminalWidth)
-            : 0,
-          (uiState.ctrlCPressedOnce ? 2 : 0) +
-            (uiState.ctrlDPressedOnce ? 2 : 0),
-        )}
+        availableHeight={dialogMaxHeight}
         onApply={() => {
           void uiState.applicationUpdate?.apply();
         }}
@@ -313,6 +297,7 @@ export const DialogManager = ({
         isImageModelMode={uiState.isImageModelMode}
         persistScope={uiState.modelDialogPersistScope}
         availableTerminalHeight={listDialogHeight}
+        fillHeight={uiState.useTerminalBuffer}
       />
     );
   }
@@ -563,6 +548,7 @@ export const DialogManager = ({
         onSelect={uiActions.handleResume}
         onCancel={uiActions.closeResumeDialog}
         initialSessions={uiState.resumeMatchedSessions}
+        availableHeight={listDialogHeight}
         enablePreview
         keepSessionIds={[config.getSessionId()]}
       />
@@ -578,6 +564,7 @@ export const DialogManager = ({
         onSelect={uiActions.handleDelete}
         onCancel={uiActions.closeDeleteDialog}
         title={t('Delete Session')}
+        availableHeight={listDialogHeight}
         enableMultiSelect
         onConfirmMulti={uiActions.handleDeleteMany}
         disabledIds={currentSessionId ? [currentSessionId] : undefined}
@@ -594,6 +581,7 @@ export const DialogManager = ({
         onCancel={uiActions.closeRewindSelector}
         fileCheckpointingEnabled={config.getFileCheckpointingEnabled()}
         fileHistoryService={config.getFileHistoryService()}
+        availableHeight={listDialogHeight}
       />
     );
   }
@@ -606,6 +594,7 @@ export const DialogManager = ({
         fileHistoryService={config.getFileHistoryService()}
         fileCheckpointingEnabled={config.getFileCheckpointingEnabled()}
         onClose={uiActions.closeDiffDialog}
+        availableHeight={listDialogHeight}
       />
     );
   }

@@ -163,6 +163,15 @@ optional survey reserves or releases its rows before the conversation settles. W
 asks Ink to invalidate its incremental cache and render the current tree over a clean viewport;
 replaying captured terminal writes cannot reconstruct a frame from partial row updates.
 
+A dialog that hides the conversation in full-screen mode (`utils/transcript-dialogs.ts`: model,
+settings, session pickers, authentication and the others listed there) takes every row under the
+pinned header, less the exit warnings; MainContent, the layout's dialog box and DialogManager read
+that one list, so the box and what is drawn in it agree. Other dialogs keep the inline reservation.
+Dialogs drawn with a fixed frame (settings, extensions, session pickers, rewind, and `/model` in
+full-screen mode) take their height from that budget, never from the terminal's rows. The budget
+has one source, `getDialogHeight` in `utils/dialog-height.ts`: the layouts' dialog box, DialogManager
+and every dialog that sizes itself read it instead of repeating the arithmetic.
+
 Height budgets include the pinned header, frame, notices and controls before allocating scrollable
 content. Re-measure when an optional control appears or disappears. A pending question brings itself
 into view and owns keyboard and wheel scrolling until answered; the surrounding transcript must
@@ -655,6 +664,10 @@ never leaves; it only shortens from the start.
   Summary with one line each, and from 100 columns a preview of the highlighted mode built from the
   same row components. Enter saves the mode for the user and applies it; Esc closes without saving,
   so the step returns on the next connection.
+- **Session pickers** (`components/SessionPicker.tsx`, `/resume` and `/delete`): in full-screen
+  mode they replace the conversation and take every row under the header. The list is sized from
+  the rows the layout gives the picker, never from the terminal's, so the spacing between sessions
+  holds.
 - **Opening a session** (`components/SessionOpeningIndicator.tsx`): once `/resume` picks a
   session, the picker closes at once and a panel with one row of content takes the input's place
   until the session is shown or the resume fails: `rule` border (it asks nothing), a brand spinner

@@ -19,9 +19,9 @@ import { useUIState } from '../contexts/UIStateContext.js';
 import { StreamingState } from '../types.js';
 import { getStickyTodoMaxVisibleItemsForMode } from '../utils/todoSnapshot.js';
 import {
-  getApplicationUpdateDialogMaxHeight,
-  getDialogMaxHeight,
-} from '../utils/layoutUtils.js';
+  getDialogHeight,
+  isCompactApplicationUpdate,
+} from '../utils/dialog-height.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
 
@@ -34,22 +34,10 @@ export const ScreenReaderAppLayout: React.FC = () => {
     uiState.terminalHeight,
     uiState.useTerminalBuffer,
   );
-  const inlineDialogMaxHeight = getDialogMaxHeight(
-    uiState.terminalHeight,
-    uiState.staticExtraHeight,
-  );
-  const updateDialogMaxHeight = getApplicationUpdateDialogMaxHeight(
-    uiState.terminalHeight,
-    uiState.staticExtraHeight,
-    0,
-    (uiState.ctrlCPressedOnce ? 2 : 0) + (uiState.ctrlDPressedOnce ? 2 : 0),
-  );
-  const isCompactUpdate =
-    uiState.applicationUpdate?.visible &&
-    updateDialogMaxHeight > inlineDialogMaxHeight;
-  const dialogMaxHeight = isCompactUpdate
-    ? updateDialogMaxHeight
-    : inlineDialogMaxHeight;
+  // Screen-reader mode never pins the header (no terminal buffer), so this
+  // is the inline budget.
+  const dialogMaxHeight = getDialogHeight(uiState);
+  const isCompactUpdate = isCompactApplicationUpdate(uiState);
   const dialogHeight = uiState.constrainHeight ? dialogMaxHeight : undefined;
   const shouldShowStickyTodos =
     uiState.stickyTodos !== null &&

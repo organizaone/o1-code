@@ -33,6 +33,13 @@ export interface SessionPickerProps {
   title?: string;
 
   /**
+   * Rows the picker takes, frame included. Defaults to the terminal's rows
+   * minus one, the standalone picker's whole screen; a dialog passes the
+   * rows its layout gives it, so the list is sized to what is shown.
+   */
+  availableHeight?: number;
+
+  /**
    * Scroll mode. When true, keep selection centered (fullscreen-style).
    * Defaults to true so dialog + standalone behave identically.
    */
@@ -238,23 +245,26 @@ export function SessionPicker(props: SessionPickerProps) {
     onConfirmMulti,
     disabledIds,
     keepSessionIds,
+    availableHeight,
   } = props;
 
-  const { columns: width, rows: height } = useTerminalSize();
+  const { columns: width, rows: terminalRows } = useTerminalSize();
 
   // Calculate box width (marginX={2})
   const boxWidth = width - 4;
+  const height = Math.max(1, availableHeight ?? terminalRows - 1);
   // Calculate visible items.
   // Reserved space: header (1), search row (1), footer (1), separators (2),
   // borders (2). The search row is rendered as a thin "Press / to search"
   // hint in list mode and a live query in search mode — same height in
   // both, so the visible-item count doesn't shift between modes.
   const reservedLines = 7;
-  // Each item takes 2 lines (prompt + metadata) + 1 line margin between items
+  // Each item takes 2 lines (prompt + metadata) + 1 line margin between
+  // items; the last item has no margin, hence the extra row.
   const itemHeight = 3;
   const maxVisibleItems = Math.max(
     1,
-    Math.floor((height - reservedLines) / itemHeight),
+    Math.floor((height - reservedLines + 1) / itemHeight),
   );
 
   const picker = useSessionPicker({
@@ -304,7 +314,7 @@ export function SessionPicker(props: SessionPickerProps) {
     <Box
       flexDirection="column"
       width={boxWidth}
-      height={height - 1}
+      height={height}
       overflow="hidden"
     >
       <Box
@@ -312,7 +322,7 @@ export function SessionPicker(props: SessionPickerProps) {
         borderStyle="round"
         borderColor={theme.border.default}
         width={boxWidth}
-        height={height - 1}
+        height={height}
         overflow="hidden"
       >
         {/* Header row */}

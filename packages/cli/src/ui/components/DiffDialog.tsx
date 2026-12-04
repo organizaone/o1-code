@@ -32,7 +32,14 @@ export interface DiffDialogProps {
   fileHistoryService: FileHistoryService | undefined;
   fileCheckpointingEnabled: boolean;
   onClose: () => void;
+  /** The dialog's rows; defaults to the terminal's less the inline reservation. */
+  availableHeight?: number;
 }
+
+/** Rows around the diff in the detail view, frame and headings included. */
+const DETAIL_CHROME_ROWS = 7;
+// What the inline dialog budget reserves from the terminal's rows.
+const INLINE_RESERVED_ROWS = 5;
 
 type UnifiedFile = {
   /** Raw repo-relative path. Used as a stable map key against
@@ -73,6 +80,7 @@ export function DiffDialog({
   fileHistoryService,
   fileCheckpointingEnabled,
   onClose,
+  availableHeight,
 }: DiffDialogProps): React.JSX.Element {
   const current = useDiffData(cwd);
   const { turns, loading: turnsLoading } = useTurnDiffs(
@@ -242,7 +250,10 @@ export function DiffDialog({
   // 110 cap exceeded that container, so on wide terminals the dialog overflowed
   // and its right border/edge was clipped off-screen.
   const dialogWidth = Math.min(columns - 4, 100);
-  const detailHeight = Math.max(8, rows - 12);
+  const detailHeight = Math.max(
+    8,
+    (availableHeight ?? rows - INLINE_RESERVED_ROWS) - DETAIL_CHROME_ROWS,
+  );
 
   const headerTitle =
     activeSource?.kind === 'turn'

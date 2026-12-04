@@ -81,8 +81,7 @@ import { FEEDBACK_DIALOG_KEYS } from '../FeedbackDialog.js';
 import { BaseTextInput } from './BaseTextInput.js';
 import { isSlashMenuQuery, SlashCommandMenu } from './SlashCommandMenu.js';
 import { CommandKind } from '../commands/types.js';
-import { getDialogMaxHeight } from '../utils/layoutUtils.js';
-import { getFixedHeaderHeight } from './Header.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 import type { RenderLineOptions } from './BaseTextInput.js';
 import { getApprovalModePromptStyle } from './approvalModeVisuals.js';
 import {
@@ -2637,13 +2636,12 @@ export const InputPrompt: React.FC<InputPromptProps> = ({
           query={buffer.text.slice(1)}
           commands={slashCommands}
           recentCommands={recentSlashCommands}
-          availableTerminalHeight={getDialogMaxHeight(
-            uiState.terminalHeight ?? 24,
-            uiState.staticExtraHeight ?? 0,
-            uiState.useTerminalBuffer
-              ? getFixedHeaderHeight(uiState.terminalWidth ?? 80)
-              : 0,
-          )}
+          availableTerminalHeight={getDialogHeight({
+            ...uiState,
+            terminalHeight: uiState.terminalHeight ?? 24,
+            staticExtraHeight: uiState.staticExtraHeight ?? 0,
+            terminalWidth: uiState.terminalWidth ?? 80,
+          })}
           onPanelChange={setSlashMenuPanelOpen}
           onHeightChange={setSlashMenuHeight}
           onDismiss={() => {

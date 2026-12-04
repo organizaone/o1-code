@@ -82,6 +82,47 @@ export const getDialogMaxHeight = (
       pinnedHeaderHeight,
   );
 
+/** Rows the "Press Ctrl+C/D again to exit" warnings take under a dialog. */
+export const getExitWarningHeight = (
+  ctrlCPressedOnce: boolean,
+  ctrlDPressedOnce: boolean,
+): number => (ctrlCPressedOnce ? 2 : 0) + (ctrlDPressedOnce ? 2 : 0);
+
+/**
+ * Returns the row budget for a full-screen dialog that replaces the
+ * conversation: every row under the pinned header except the exit warnings.
+ * The inline reservation of {@link getDialogMaxHeight} exists for transcript
+ * rows that such a dialog hides, so keeping it would only leave blank rows
+ * at the bottom of the screen.
+ */
+export const getFullScreenDialogMaxHeight = (
+  terminalHeight: number,
+  pinnedHeaderHeight: number,
+  exitWarningHeight: number,
+): number =>
+  Math.max(1, terminalHeight - pinnedHeaderHeight - exitWarningHeight);
+
+/**
+ * Rows of a dialog in the input/control area. A dialog that takes the
+ * transcript's place in full-screen mode gets the full-screen budget; any
+ * other keeps the inline one. The layout's dialog box and the dialogs inside
+ * it both read this, so a list is sized to the box it is drawn in.
+ */
+export const getDialogBudget = (
+  terminalHeight: number,
+  staticExtraHeight: number,
+  pinnedHeaderHeight: number,
+  exitWarningHeight: number,
+  replacesTranscript: boolean,
+): number =>
+  replacesTranscript
+    ? getFullScreenDialogMaxHeight(
+        terminalHeight,
+        pinnedHeaderHeight,
+        exitWarningHeight,
+      )
+    : getDialogMaxHeight(terminalHeight, staticExtraHeight, pinnedHeaderHeight);
+
 export const getApplicationUpdateDialogMaxHeight = (
   terminalHeight: number,
   staticExtraHeight: number,
@@ -96,6 +137,10 @@ export const getApplicationUpdateDialogMaxHeight = (
   // A version, two choices and their frame need six rows. Give a compact
   // update the transcript's rows instead of clipping its primary actions.
   return inlineHeight < 6
-    ? Math.max(1, terminalHeight - pinnedHeaderHeight - exitWarningHeight)
+    ? getFullScreenDialogMaxHeight(
+        terminalHeight,
+        pinnedHeaderHeight,
+        exitWarningHeight,
+      )
     : inlineHeight;
 };

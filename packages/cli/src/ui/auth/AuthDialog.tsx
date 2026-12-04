@@ -19,8 +19,7 @@ import Link from 'ink-link';
 import wrapAnsi from 'wrap-ansi';
 import { extendedTheme, theme } from '../semantic-colors.js';
 import { glyphs } from '../glyphs.js';
-import { getDialogMaxHeight } from '../utils/layoutUtils.js';
-import { getFixedHeaderHeight } from '../components/Header.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 import { getAuthStepPosition } from './auth-step-position.js';
 import { useKeypress } from '../hooks/useKeypress.js';
 import {
@@ -715,17 +714,7 @@ export function AuthDialog(): React.JSX.Element {
       : subMenus[viewLevel];
 
   const constrained = uiState.useTerminalBuffer || uiState.constrainHeight;
-  const dialogHeight = constrained
-    ? uiState.useTerminalBuffer
-      ? Math.max(
-          1,
-          uiState.terminalHeight -
-            getFixedHeaderHeight(uiState.terminalWidth) -
-            (uiState.ctrlCPressedOnce ? 2 : 0) -
-            (uiState.ctrlDPressedOnce ? 2 : 0),
-        )
-      : getDialogMaxHeight(uiState.terminalHeight, uiState.staticExtraHeight)
-    : undefined;
+  const dialogHeight = constrained ? getDialogHeight(uiState) : undefined;
   const contentWidth = Math.max(1, uiState.mainAreaWidth - 4);
   const isMenu = viewLevel !== 'provider-setup';
   const compactFrame =

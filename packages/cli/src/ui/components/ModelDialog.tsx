@@ -155,6 +155,12 @@ interface ModelDialogProps {
   /** Override which settings scope to persist the selection to. */
   persistScope?: 'workspace' | 'user';
   availableTerminalHeight?: number;
+  /**
+   * Stretch the frame to `availableTerminalHeight` and let the list use those
+   * rows past the usual cap. Full-screen mode sets it: the dialog takes the
+   * conversation's place, and a shorter frame leaves the screen's bottom bare.
+   */
+  fillHeight?: boolean;
 }
 
 const MAX_MODEL_ITEMS_TO_SHOW = 10;
@@ -168,6 +174,10 @@ const MAX_MODEL_ITEMS_TO_SHOW = 10;
 // sits in the list. Adjust this whenever the surrounding layout changes, and
 // re-verify with an E2E height sweep rather than guessing.
 const MODEL_DIALOG_FIXED_ROWS = 14;
+// Rows a full-height frame keeps free besides those: the Effort row and its
+// gap, which come and go as the cursor moves, and one for a wrapped hint. The
+// list no longer stops at ten there, so without them the frame overflows.
+const MODEL_DIALOG_FILL_SPARE_ROWS = 3;
 const MODEL_OPTION_ROW_HEIGHT = 1;
 const MODEL_OPTION_ROW_HEIGHT_WITH_DESCRIPTION = 2;
 
@@ -322,7 +332,12 @@ export function ModelDialog({
   isImageModelMode,
   persistScope,
   availableTerminalHeight,
+  fillHeight = false,
 }: ModelDialogProps): React.JSX.Element {
+  const frameHeight =
+    fillHeight && availableTerminalHeight !== undefined
+      ? availableTerminalHeight
+      : undefined;
   const config = useContext(ConfigContext);
   const uiState = useContext(UIStateContext);
   const currentUIState = useRef(uiState);
@@ -499,10 +514,11 @@ export function ModelDialog({
       : Math.max(
           1,
           Math.min(
-            MAX_MODEL_ITEMS_TO_SHOW,
+            frameHeight === undefined ? MAX_MODEL_ITEMS_TO_SHOW : Infinity,
             Math.floor(
               (availableTerminalHeight -
                 MODEL_DIALOG_FIXED_ROWS -
+                (frameHeight === undefined ? 0 : MODEL_DIALOG_FILL_SPARE_ROWS) -
                 gatewayDetailRows -
                 errorMessageRows) /
                 modelOptionRowHeight,
@@ -1230,6 +1246,8 @@ export function ModelDialog({
       flexDirection="column"
       padding={1}
       width="100%"
+      height={frameHeight}
+      overflow={frameHeight === undefined ? undefined : 'hidden'}
     >
       <Box>
         <Text bold>

@@ -18,6 +18,7 @@ import {
 } from 'react';
 import type { HistoryItem, HistoryItemWithoutId } from '../types.js';
 import { getLiveTurn } from '../utils/turn-marker.js';
+import { dialogReplacesTranscript } from '../utils/transcript-dialogs.js';
 import {
   isHistoryItemVisibleAfterRestore,
   StreamingState,
@@ -607,28 +608,7 @@ export const MainContent = ({
     ],
   );
 
-  if (
-    useVirtualScroll &&
-    (uiState.isExtensionsManagerDialogOpen ||
-      uiState.isAgentsManagerDialogOpen ||
-      uiState.isSettingsDialogOpen ||
-      uiState.isModelDialogOpen ||
-      uiState.isThemeDialogOpen ||
-      uiState.isStatsDialogOpen ||
-      uiState.isResumeDialogOpen ||
-      // The outgoing transcript would only repaint before being replaced.
-      Boolean(uiState.openingSession) ||
-      uiState.isDeleteDialogOpen ||
-      uiState.isRewindSelectorOpen ||
-      uiState.isDiffDialogOpen ||
-      uiState.isRemoteDialogOpen ||
-      // A command's confirmation stands on its own: the rows of transcript
-      // left above it, thinking line included, read as part of the dialog.
-      Boolean(uiState.confirmationRequest) ||
-      uiState.auth.isAuthDialogOpen ||
-      uiState.auth.isAuthenticating ||
-      uiState.auth.authError)
-  ) {
+  if (useVirtualScroll && dialogReplacesTranscript(uiState)) {
     return null;
   }
 

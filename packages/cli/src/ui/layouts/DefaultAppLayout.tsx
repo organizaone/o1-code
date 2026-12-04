@@ -13,7 +13,6 @@ import {
   type ScrollActions,
 } from '../contexts/ScrollContext.js';
 import { AppHeader } from '../components/AppHeader.js';
-import { getFixedHeaderHeight } from '../components/Header.js';
 import { UpdateNotification } from '../components/UpdateNotification.js';
 import { DialogManager } from '../components/DialogManager.js';
 import { Composer } from '../components/Composer.js';
@@ -33,10 +32,7 @@ import { useAgentViewState } from '../contexts/AgentViewContext.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { StreamingState } from '../types.js';
 import { getStickyTodoMaxVisibleItemsForMode } from '../utils/todoSnapshot.js';
-import {
-  getApplicationUpdateDialogMaxHeight,
-  getDialogMaxHeight,
-} from '../utils/layoutUtils.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
 import { theme } from '../semantic-colors.js';
@@ -74,34 +70,7 @@ export const DefaultAppLayout: React.FC = () => {
     uiState.terminalHeight,
     uiState.useTerminalBuffer,
   );
-  const isFullScreenAuth =
-    uiState.useTerminalBuffer &&
-    Boolean(uiState.auth?.isAuthDialogOpen || uiState.auth?.authError);
-  const inlineDialogMaxHeight = getDialogMaxHeight(
-    uiState.terminalHeight,
-    uiState.staticExtraHeight,
-    uiState.useTerminalBuffer ? getFixedHeaderHeight(terminalWidth) : 0,
-  );
-  const updateDialogMaxHeight = getApplicationUpdateDialogMaxHeight(
-    uiState.terminalHeight,
-    uiState.staticExtraHeight,
-    uiState.useTerminalBuffer ? getFixedHeaderHeight(terminalWidth) : 0,
-    (uiState.ctrlCPressedOnce ? 2 : 0) + (uiState.ctrlDPressedOnce ? 2 : 0),
-  );
-  const isCompactUpdate =
-    uiState.applicationUpdate?.visible &&
-    updateDialogMaxHeight > inlineDialogMaxHeight;
-  const dialogMaxHeight = isFullScreenAuth
-    ? Math.max(
-        1,
-        uiState.terminalHeight -
-          getFixedHeaderHeight(terminalWidth) -
-          (uiState.ctrlCPressedOnce ? 2 : 0) -
-          (uiState.ctrlDPressedOnce ? 2 : 0),
-      )
-    : isCompactUpdate
-      ? updateDialogMaxHeight
-      : inlineDialogMaxHeight;
+  const dialogMaxHeight = getDialogHeight(uiState);
   const dialogHeight = uiState.constrainHeight ? dialogMaxHeight : undefined;
   const shouldShowStickyTodos =
     uiState.stickyTodos !== null &&
