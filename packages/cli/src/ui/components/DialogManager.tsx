@@ -65,6 +65,8 @@ import { t } from '../../i18n/index.js';
 import {
   getApplicationUpdateDialogMaxHeight,
   getDialogMaxHeight,
+  getExitWarningHeight,
+  getFullScreenDialogMaxHeight,
 } from '../utils/layoutUtils.js';
 import { getFixedHeaderHeight } from './Header.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
@@ -97,6 +99,18 @@ export const DialogManager = ({
   // Long list-style dialogs use this finite budget for their own internal
   // virtualization even when the outer app layout is not height-constrained.
   const listDialogHeight = dialogMaxHeight;
+  // Matches DefaultAppLayout: in full-screen mode the session pickers take
+  // every row under the header, since the transcript is hidden behind them.
+  const sessionPickerHeight = uiState.useTerminalBuffer
+    ? getFullScreenDialogMaxHeight(
+        terminalHeight,
+        getFixedHeaderHeight(uiState.terminalWidth),
+        getExitWarningHeight(
+          uiState.ctrlCPressedOnce,
+          uiState.ctrlDPressedOnce,
+        ),
+      )
+    : listDialogHeight;
 
   if (uiState.showWelcomeBackDialog && uiState.welcomeBackInfo?.hasHistory) {
     return (
@@ -563,6 +577,7 @@ export const DialogManager = ({
         onSelect={uiActions.handleResume}
         onCancel={uiActions.closeResumeDialog}
         initialSessions={uiState.resumeMatchedSessions}
+        availableHeight={sessionPickerHeight}
         enablePreview
         keepSessionIds={[config.getSessionId()]}
       />
@@ -578,6 +593,7 @@ export const DialogManager = ({
         onSelect={uiActions.handleDelete}
         onCancel={uiActions.closeDeleteDialog}
         title={t('Delete Session')}
+        availableHeight={sessionPickerHeight}
         enableMultiSelect
         onConfirmMulti={uiActions.handleDeleteMany}
         disabledIds={currentSessionId ? [currentSessionId] : undefined}

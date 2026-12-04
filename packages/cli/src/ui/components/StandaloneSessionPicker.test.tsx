@@ -489,6 +489,41 @@ describe('SessionPicker', () => {
   });
 
   describe('Display', () => {
+    it.each([
+      [undefined, 23, 5],
+      [13, 13, 2],
+    ])(
+      'sizes the frame and the list to availableHeight %s',
+      async (availableHeight, frameRows, visibleItems) => {
+        const sessions = Array.from({ length: 8 }, (_, i) =>
+          createMockSession({
+            sessionId: `s${i}`,
+            prompt: `Session ${String.fromCharCode(65 + i)}`,
+          }),
+        );
+        const { lastFrame } = render(
+          <KeypressProvider kittyProtocolEnabled={false}>
+            <SessionPicker
+              sessionService={createMockSessionService(sessions) as never}
+              onSelect={vi.fn()}
+              onCancel={vi.fn()}
+              availableHeight={availableHeight}
+            />
+          </KeypressProvider>,
+        );
+
+        await flush();
+
+        const lines = (lastFrame() ?? '').split('\n');
+        expect(lines).toHaveLength(frameRows);
+        expect(lines.at(-1)).toContain('╰');
+        const shown = sessions.filter((s) =>
+          lines.some((line) => line.includes(s.prompt)),
+        );
+        expect(shown).toHaveLength(visibleItems);
+      },
+    );
+
     it('falls back to the Goal objective when the session has no title or prompt', async () => {
       const sessions = [
         createMockSession({
