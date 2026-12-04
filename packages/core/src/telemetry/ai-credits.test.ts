@@ -93,13 +93,13 @@ describe('AI Credits', () => {
 
   it('formats credits for the footer with three decimals in the locale', () => {
     expect(formatAiCredits(0, 'en')).toBe('0.000');
-    expect(formatAiCredits(5, 'en')).toBe('<0.001');
-    expect(formatAiCredits(499_999, 'en')).toBe('<0.001');
+    expect(formatAiCredits(5, 'en')).toBe('0.000');
+    expect(formatAiCredits(499_999, 'en')).toBe('0.000');
     expect(formatAiCredits(639_000, 'en')).toBe('0.001');
     expect(formatAiCredits(420_000_000, 'en')).toBe('0.420');
     expect(formatAiCredits(22_697_535_000, 'en')).toBe('22.698');
     expect(formatAiCredits(1_500_400_000_000, 'en')).toBe('1500.400');
-    expect(formatAiCredits(5, 'pt')).toBe('<0,001');
+    expect(formatAiCredits(5, 'pt')).toBe('0,000');
     expect(formatAiCredits(22_697_535_000, 'pt')).toBe('22,698');
     expect(formatAiCredits(1_500_400_000_000, 'pt')).toBe('1500,400');
   });

@@ -186,9 +186,9 @@ export const UsageZone: React.FC<{
   modelQuota?: ModelQuotaFooterState;
   /**
    * The session's GitHub Copilot AI Credits, when the gateway reported any:
-   * shown in place of the tokens, `≥` when the total misses a response.
+   * shown in place of the tokens.
    */
-  aiCredits?: { nano: number; partial: boolean };
+  aiCredits?: { nano: number };
 }> = ({
   tier,
   contextPercent,
@@ -243,7 +243,7 @@ export const UsageZone: React.FC<{
           {aiCredits ? (
             <>
               <Text color={theme.text.primary}>
-                {`${aiCredits.partial ? '≥' : ''}${formatAiCredits(aiCredits.nano, getCurrentLanguage())}`}
+                {formatAiCredits(aiCredits.nano, getCurrentLanguage())}
               </Text>
               {' AIC'}
             </>

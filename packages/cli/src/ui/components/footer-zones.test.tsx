@@ -201,7 +201,7 @@ describe('footer zones', () => {
     ).toBe('42% ctx · 5h 75% · ! Weekly 16% remaining · — tok · — · ● online');
   });
 
-  it("shows the session's Copilot AI Credits in place of the tokens, marked when partial, with the locale's decimal separator", async () => {
+  it("shows the session's Copilot AI Credits in place of the tokens, unmarked, with the locale's decimal separator", async () => {
     expect(
       text(
         <UsageZone
@@ -209,7 +209,7 @@ describe('footer zones', () => {
           contextPercent={10}
           tokens={12_400}
           status="online"
-          aiCredits={{ nano: 420_000_000, partial: false }}
+          aiCredits={{ nano: 420_000_000 }}
         />,
       ),
     ).toBe('10% ctx · 0.420 AIC · — · ● online');
@@ -219,10 +219,10 @@ describe('footer zones', () => {
           tier="medium"
           contextPercent={10}
           status="online"
-          aiCredits={{ nano: 1_234_567_890, partial: true }}
+          aiCredits={{ nano: 1_234_567_890 }}
         />,
       ),
-    ).toBe('10% ctx · ≥1.235 AIC · — · ● online');
+    ).toBe('10% ctx · 1.235 AIC · — · ● online');
     await setLanguageAsync('pt');
     try {
       expect(
@@ -231,10 +231,10 @@ describe('footer zones', () => {
             tier="medium"
             contextPercent={10}
             status="online"
-            aiCredits={{ nano: 22_697_535_000, partial: true }}
+            aiCredits={{ nano: 22_697_535_000 }}
           />,
         ),
-      ).toBe('10% ctx · ≥22,698 AIC · — · ● online');
+      ).toBe('10% ctx · 22,698 AIC · — · ● online');
     } finally {
       await setLanguageAsync('en');
     }
@@ -244,7 +244,7 @@ describe('footer zones', () => {
           tier="minimal"
           contextPercent={10}
           status="online"
-          aiCredits={{ nano: 420_000_000, partial: false }}
+          aiCredits={{ nano: 420_000_000 }}
         />,
       ),
     ).toBe('10% ctx · — · ●');

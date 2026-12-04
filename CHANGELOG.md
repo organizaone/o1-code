@@ -17,6 +17,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The footer's AI Credits show the number alone, with no comparison sign: no `≥` when the total
+  misses a response, and an amount under half a thousandth reads `0.000 AIC` instead of
+  `<0.001 AIC`.
 - After 15 minutes with no key, no click and no answer running, the footer stops checking the
   provider and shows `○ standby` (`em espera` in Portuguese), and the model quota stops refreshing;
   the next key or click checks again at once. An idle terminal, or one left on an approval
