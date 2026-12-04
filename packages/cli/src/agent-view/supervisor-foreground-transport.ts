@@ -18,6 +18,8 @@ export interface SupervisorForegroundTransportOptions {
   detachTimeoutMs?: number;
 }
 
+const DETACH_READ_TRIES = 3;
+
 export function createSupervisorForegroundTransport(
   options: SupervisorForegroundTransportOptions,
 ): AgentSessionForegroundTransport {
@@ -41,13 +43,21 @@ export function createSupervisorForegroundTransport(
     },
     async waitDetached(sessionId) {
       const deadline = Date.now() + (options.detachTimeoutMs ?? 3000);
+      let failedReads = 0;
+      let lastReadFailed = false;
       do {
+        lastReadFailed = false;
         let snapshot: unknown;
         try {
           snapshot = await options.peek(sessionId);
         } catch (error) {
-          // A slow answer is retried until the deadline, not taken as final.
-          if (Date.now() >= deadline) throw error;
+          // A slow answer is retried, not taken as final: one read can
+          // outlast the deadline on its own, so a few tries come first.
+          failedReads += 1;
+          if (Date.now() >= deadline && failedReads >= DETACH_READ_TRIES) {
+            throw error;
+          }
+          lastReadFailed = true;
           await delay(options.detachPollMs ?? 50);
           continue;
         }
@@ -55,7 +65,7 @@ export function createSupervisorForegroundTransport(
         if (state?.['attachState'] === 'detached') return;
         if (!state || state['processState'] === 'exited') return;
         await delay(options.detachPollMs ?? 50);
-      } while (Date.now() < deadline);
+      } while (Date.now() < deadline || lastReadFailed);
       throw new Error(`Session ${sessionId} did not detach in time.`);
     },
     attach(sessionId, detachSignal, onAttached) {

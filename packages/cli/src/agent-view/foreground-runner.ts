@@ -19,7 +19,7 @@ import { watchSupervisorChanges } from './foreground-change-watch.js';
 
 const PEEK_RETRY_BASE_MS = 1_000;
 const PEEK_RETRY_MAX_MS = 30_000;
-const RESUME_RETRIES = 4;
+const RESUME_RETRIES = 7;
 
 export async function runAgentSessionForeground(
   onReady: () => void = () => {},
@@ -113,9 +113,16 @@ export async function runAgentSessionForeground(
         continue;
       }
       if (!requestId || requestId === lastDashboardRequestId) continue;
-      lastDashboardRequestId = requestId;
       try {
         await controller.suspend();
+      } catch {
+        // The request stays unanswered: the change the reattach announces
+        // brings the loop back to it.
+        await resumeWithRetry(controller);
+        continue;
+      }
+      lastDashboardRequestId = requestId;
+      try {
         const loadRows = () =>
           loadAgentSessionCatalog(process.cwd(), activeId, () =>
             supervisor.list(),
@@ -179,7 +186,8 @@ export async function runAgentSessionForeground(
   } finally {
     changes.dispose();
     try {
-      await controller.suspend();
+      // The session is ending: a slow detach must not become its last word.
+      await controller.suspend().catch(() => {});
     } finally {
       lease.dispose();
     }
@@ -188,7 +196,8 @@ export async function runAgentSessionForeground(
 
 /**
  * Brings the terminal back after the dashboard. A supervisor slow to answer
- * right after a machine wakes gets a few tries before the session gives up.
+ * right after a machine wakes is retried for about two minutes; any other
+ * failure, such as a session that is gone, ends the session at once.
  */
 async function resumeWithRetry(
   controller: AgentSessionForegroundController,
@@ -198,10 +207,32 @@ async function resumeWithRetry(
       await controller.resume();
       return;
     } catch (error) {
-      if (attempt >= RESUME_RETRIES) throw error;
-      await delay(PEEK_RETRY_BASE_MS * 2 ** attempt);
+      if (attempt >= RESUME_RETRIES || !isTransientSupervisorError(error)) {
+        throw error;
+      }
+      await delay(
+        Math.min(PEEK_RETRY_MAX_MS, PEEK_RETRY_BASE_MS * 2 ** attempt),
+      );
     }
   }
+}
+
+const TRANSIENT_ERROR_CODES = new Set([
+  'timeout',
+  'closed',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOENT',
+  'EPIPE',
+]);
+
+function isTransientSupervisorError(error: unknown): boolean {
+  if (error instanceof AggregateError) {
+    return error.errors.every(isTransientSupervisorError);
+  }
+  const code = isRecord(error) ? error['code'] : undefined;
+  if (typeof code === 'string' && TRANSIENT_ERROR_CODES.has(code)) return true;
+  return error instanceof Error && /did not detach in time/.test(error.message);
 }
 
 function readDashboardRequestId(snapshot: unknown): string | undefined {

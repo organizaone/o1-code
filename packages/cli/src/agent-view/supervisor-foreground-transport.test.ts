@@ -103,6 +103,27 @@ describe('createSupervisorForegroundTransport', () => {
     expect(peek).toHaveBeenCalledTimes(2);
   });
 
+  it('retries a read that times out after the deadline has passed', async () => {
+    const peek = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) =>
+            setTimeout(() => reject(new Error('Timed out')), 30),
+          ),
+      )
+      .mockResolvedValueOnce({ state: { attachState: 'detached' } });
+    const transport = createSupervisorForegroundTransport({
+      socketPath: 'socket',
+      authToken: 'secret',
+      peek,
+      detachPollMs: 1,
+      detachTimeoutMs: 10,
+    });
+    await transport.waitDetached?.('session');
+    expect(peek).toHaveBeenCalledTimes(2);
+  });
+
   it('gives up once the deadline passes while reads keep failing', async () => {
     const peek = vi.fn().mockRejectedValue(new Error('Timed out'));
     const transport = createSupervisorForegroundTransport({
@@ -113,7 +134,8 @@ describe('createSupervisorForegroundTransport', () => {
       detachTimeoutMs: 10,
     });
     await expect(transport.waitDetached?.('session')).rejects.toThrow(
-      /Timed out|did not detach in time/,
+      'Timed out',
     );
+    expect(peek.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
 });
