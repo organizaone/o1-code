@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-import readline from 'node:readline';
 import stringWidth from 'string-width';
 import { t } from '../i18n/index.js';
 import { COMPAT_GLYPHS, FULL_GLYPHS, resolveGlyphMode } from '../ui/glyphs.js';
@@ -72,17 +71,19 @@ export function toCapacityRows(list: unknown): CapacitySessionRow[] {
     );
     rows.push({
       sessionId,
-      title:
+      title: printable(
         (roster && stringField(roster, 'displayName')) ||
-        (activity && stringField(activity, 'summary')) ||
-        (launch && stringField(launch, 'initialPrompt')?.split('\n')[0]) ||
-        '',
+          (activity && stringField(activity, 'summary')) ||
+          (launch && stringField(launch, 'initialPrompt')) ||
+          '',
+      ),
       state: stateLabel(processState, stringField(state, 'sessionState')),
       updatedAt: Number.isFinite(updated) ? updated : Date.now(),
-      folder:
+      folder: printable(
         stringField(state, 'activeCwd') ??
-        stringField(state, 'projectCwd') ??
-        '',
+          stringField(state, 'projectCwd') ??
+          '',
+      ),
       openElsewhere: state['attachState'] === 'attached',
     });
   }
@@ -150,14 +151,15 @@ export function renderCapacityPicker(
   const limit = view.limit ?? sessions.length;
   const stateWidth = Math.min(18, Math.max(8, Math.floor(inner * 0.18)));
   const ageWidth = 5;
-  const titleWidth = Math.max(
-    8,
-    Math.floor((inner - stateWidth - ageWidth) * 0.45),
-  );
-  const folderWidth = Math.max(
-    4,
-    inner - 4 - titleWidth - stateWidth - ageWidth - 3,
-  );
+  const elsewhere = t('open in another window');
+  // The mark gets its own column: it is the cue that closing the row ends a
+  // session the user is looking at, so a long folder must not push it out.
+  const markWidth = sessions.some((row) => row.openElsewhere)
+    ? Math.min(stringWidth(elsewhere), Math.floor(inner * 0.3))
+    : 0;
+  const fixed = 2 + stateWidth + ageWidth + markWidth + (markWidth ? 4 : 3);
+  const titleWidth = Math.max(6, Math.floor((inner - fixed) * 0.55));
+  const folderWidth = Math.max(4, inner - fixed - titleWidth);
   const lines: string[] = [
     `${color.bold}${t('Session limit reached ({{limit}} open sessions)', { limit: String(limit) })}${color.reset}`,
     '',
@@ -171,16 +173,20 @@ export function renderCapacityPicker(
     ).map((line) => `${color.muted}${line}${color.reset}`),
     '',
   ];
+  const firstRowLine = lines.length;
   sessions.forEach((row, index) => {
     const active = index === selected;
     const marker = active ? arrow : ' ';
-    const title = row.title || t('Untitled session');
-    const note = row.openElsewhere ? ` · ${t('open in another window')}` : '';
-    const text = `${marker} ${fit(title, titleWidth)} ${fit(row.state, stateWidth)} ${fit(age(row.updatedAt, now), ageWidth)} ${fit(`${row.folder}${note}`, folderWidth)}`;
+    const title = fit(row.title || t('Untitled session'), titleWidth);
+    const facts = `${fit(row.state, stateWidth)} ${fit(age(row.updatedAt, now), ageWidth)}`;
+    const mark = markWidth
+      ? ` ${fit(row.openElsewhere ? elsewhere : '', markWidth)}`
+      : '';
+    const folder = fitStart(row.folder, folderWidth);
     lines.push(
       active
-        ? `${color.selected}${color.bold}${text}${color.reset}`
-        : `${color.bold}${fit(`${marker} ${title}`, titleWidth + 2)}${color.reset} ${color.muted}${fit(row.state, stateWidth)} ${fit(age(row.updatedAt, now), ageWidth)}${color.reset} ${color.meta}${fit(`${row.folder}${note}`, folderWidth)}${color.reset}`,
+        ? `${color.selected}${color.bold}${marker} ${title} ${facts}${mark} ${folder}${color.reset}`
+        : `${color.bold}${marker} ${title}${color.reset} ${color.muted}${facts}${color.reset}${color.accent}${mark}${color.reset} ${color.meta}${folder}${color.reset}`,
     );
   });
   if (view.allowDirect) {
@@ -199,7 +205,14 @@ export function renderCapacityPicker(
     view.message ?? '',
     inner,
   );
-  const body = lines.slice(0, bodyHeight);
+  // Keep the selection in view when the terminal is shorter than the list.
+  const selectedLine =
+    selected < sessions.length ? firstRowLine + selected : lines.length - 1;
+  const offset = Math.max(
+    0,
+    Math.min(lines.length - bodyHeight, selectedLine - bodyHeight + 1),
+  );
+  const body = lines.slice(offset, offset + bodyHeight);
   while (body.length < bodyHeight) body.push('');
   return (
     color.base +
@@ -244,48 +257,108 @@ export async function runCapacityPicker(
       )}`,
     );
   };
-  readline.emitKeypressEvents(stdin);
-  stdin.setRawMode(true);
-  stdin.resume();
-  stdout.write(`${CSI}?1049h${CSI}?25l`);
-  render();
-  return new Promise<CapacityPickerChoice>((resolve) => {
-    const close = (choice: CapacityPickerChoice) => {
-      stdout.off('resize', render);
-      stdin.off('keypress', onKey);
+  return new Promise<CapacityPickerChoice>((resolve, reject) => {
+    let finished = false;
+    const restore = () => {
+      stdout.off('resize', onResize);
+      stdin.off('data', onData);
       stdin.setRawMode?.(false);
       stdin.pause();
       stdout.write(
         `${dashboardColors(options.theme ?? 'dark', options.themeName).terminalReset}${CSI}?25h${CSI}?1049l`,
       );
+    };
+    const close = (choice: CapacityPickerChoice) => {
+      if (finished) return;
+      finished = true;
+      restore();
       resolve(choice);
     };
-    const onKey = (character: string, key: readline.Key) => {
-      message = undefined;
-      if ((key.ctrl && key.name === 'c') || key.name === 'escape') {
-        return close({ kind: 'cancel' });
-      }
-      if (key.name === 'up' || character === 'k') {
-        selected = Math.max(0, selected - 1);
-      } else if (key.name === 'down' || character === 'j') {
-        selected = Math.min(optionCount - 1, selected + 1);
-      } else if (key.name === 'return') {
-        const row = sessions[selected];
-        return close(
-          row
-            ? {
-                kind: 'stop',
-                sessionId: row.sessionId,
-                title: row.title || t('Untitled session'),
-              }
-            : { kind: 'direct' },
-        );
-      }
-      render();
+    const fail = (error: unknown) => {
+      if (finished) return;
+      finished = true;
+      restore();
+      reject(error);
     };
-    stdout.on('resize', render);
-    stdin.on('keypress', onKey);
+    const onResize = () => {
+      try {
+        render();
+      } catch (error) {
+        fail(error);
+      }
+    };
+    // Raw bytes, not readline's keypress decoder: that decoder cannot be
+    // removed from stdin, and a direct session starts Ink on the same stdin
+    // right after this picker closes.
+    const onData = (data: Buffer | string) => {
+      try {
+        for (const key of decodeKeys(data.toString())) {
+          message = undefined;
+          if (key === 'cancel') return close({ kind: 'cancel' });
+          if (key === 'up') selected = Math.max(0, selected - 1);
+          else if (key === 'down')
+            selected = Math.min(optionCount - 1, selected + 1);
+          else if (key === 'enter') {
+            const row = sessions[selected];
+            return close(
+              row
+                ? {
+                    kind: 'stop',
+                    sessionId: row.sessionId,
+                    title: row.title || t('Untitled session'),
+                  }
+                : { kind: 'direct' },
+            );
+          }
+        }
+        render();
+      } catch (error) {
+        fail(error);
+      }
+    };
+    try {
+      stdin.setRawMode(true);
+      stdin.resume();
+      stdout.write(`${CSI}?1049h${CSI}?25l`);
+      stdout.on('resize', onResize);
+      stdin.on('data', onData);
+      render();
+    } catch (error) {
+      fail(error);
+    }
   });
+}
+
+type PickerKey = 'up' | 'down' | 'enter' | 'cancel';
+
+const ARROW_KEY = new RegExp(String.raw`^\x1b(?:\[|O)([AB])`, 'u');
+const OTHER_SEQUENCE = new RegExp(String.raw`^\x1b\[[0-9;]*[~A-Za-z]`, 'u');
+
+/** Decodes the keys the picker uses from a raw terminal chunk. */
+export function decodeKeys(chunk: string): PickerKey[] {
+  const keys: PickerKey[] = [];
+  let index = 0;
+  while (index < chunk.length) {
+    const rest = chunk.slice(index);
+    const arrow = ARROW_KEY.exec(rest);
+    if (arrow) {
+      keys.push(arrow[1] === 'A' ? 'up' : 'down');
+      index += arrow[0].length;
+      continue;
+    }
+    const other = OTHER_SEQUENCE.exec(rest);
+    if (other) {
+      index += other[0].length;
+      continue;
+    }
+    const character = chunk[index];
+    if (character === '\x1b' || character === '\x03') keys.push('cancel');
+    else if (character === '\r' || character === '\n') keys.push('enter');
+    else if (character === 'k') keys.push('up');
+    else if (character === 'j') keys.push('down');
+    index += 1;
+  }
+  return keys;
 }
 
 function stateLabel(processState: string, sessionState: string | undefined) {
@@ -354,6 +427,29 @@ function wrap(value: string, width: number): string[] {
   }
   if (line) result.push(line);
   return result;
+}
+
+const CONTROL_CHARACTERS = new RegExp(
+  String.raw`[\u0000-\u001f\u007f-\u009f]+`,
+  'gu',
+);
+
+/** Session text is written raw to the terminal: drop control characters. */
+function printable(value: string): string {
+  return value.replace(CONTROL_CHARACTERS, ' ').replace(/\s+/gu, ' ').trim();
+}
+
+/** Like fit, but drops the start: the end of a path names the folder. */
+function fitStart(value: string, width: number): string {
+  if (width <= 0) return '';
+  if (stringWidth(value) <= width) return fit(value, width);
+  const characters = [...value];
+  let result = '';
+  for (let index = characters.length - 1; index >= 0; index--) {
+    if (stringWidth(characters[index] + result) >= width) break;
+    result = characters[index] + result;
+  }
+  return fit(`…${result}`, width);
 }
 
 function stringField(

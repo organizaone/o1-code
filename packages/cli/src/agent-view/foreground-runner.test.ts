@@ -343,7 +343,30 @@ it('closes the chosen session at capacity and dispatches again', async () => {
   expect(supervisor.stop).toHaveBeenCalledWith('old');
   expect(peek).toHaveBeenCalledWith('old');
   expect(mocks.call).toHaveBeenCalledTimes(2);
-  expect(dispose).toHaveBeenCalledOnce();
+  // The retry runs under a fresh owner lease; both leases are released.
+  expect(mocks.watch).toHaveBeenCalledTimes(2);
+  const owners = mocks.call.mock.calls.map(
+    (call) => (call[2] as { ownerId: string }).ownerId,
+  );
+  expect(owners[0]).not.toBe(owners[1]);
+  expect(mocks.watch.mock.calls[1]?.[1]).toBe(owners[1]);
+  expect(dispose).toHaveBeenCalledTimes(2);
+});
+
+it('retries once without asking when no session holds a slot anymore', async () => {
+  const supervisor = capacitySupervisor();
+  supervisor.list.mockResolvedValue([]);
+  mocks.call
+    .mockRejectedValueOnce(capacityError())
+    .mockRejectedValueOnce(capacityError());
+  mocks.watch.mockResolvedValue({ dispose: vi.fn() });
+  mocks.runPicker.mockResolvedValueOnce({ kind: 'cancel' });
+
+  await expect(runAgentSessionForeground()).rejects.toBeInstanceOf(
+    AgentSessionCapacityError,
+  );
+  expect(mocks.call).toHaveBeenCalledTimes(2);
+  expect(mocks.runPicker).toHaveBeenCalledOnce();
 });
 
 it('returns a direct session only when the user picks it', async () => {

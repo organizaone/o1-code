@@ -4,12 +4,51 @@
  */
 
 import stringWidth from 'string-width';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  decodeKeys,
   readCapacityLimit,
   renderCapacityPicker,
+  runCapacityPicker,
   toCapacityRows,
 } from './capacity-picker.js';
+
+function stripAnsi(value: string): string {
+  return value.replace(
+    new RegExp(String.raw`\x1b\[[0-9;?]*[A-Za-z]`, 'gu'),
+    '',
+  );
+}
+
+function fakeTty(): () => void {
+  const stdin = process.stdin as NodeJS.ReadStream;
+  const saved = {
+    stdinTty: Object.getOwnPropertyDescriptor(stdin, 'isTTY'),
+    stdoutTty: Object.getOwnPropertyDescriptor(process.stdout, 'isTTY'),
+    setRawMode: Object.getOwnPropertyDescriptor(stdin, 'setRawMode'),
+  };
+  Object.defineProperty(stdin, 'isTTY', { configurable: true, value: true });
+  Object.defineProperty(process.stdout, 'isTTY', {
+    configurable: true,
+    value: true,
+  });
+  Object.defineProperty(stdin, 'setRawMode', {
+    configurable: true,
+    value: () => stdin,
+  });
+  vi.spyOn(stdin, 'resume').mockReturnValue(stdin);
+  vi.spyOn(stdin, 'pause').mockReturnValue(stdin);
+  return () => {
+    for (const [target, key, descriptor] of [
+      [stdin, 'isTTY', saved.stdinTty],
+      [process.stdout, 'isTTY', saved.stdoutTty],
+      [stdin, 'setRawMode', saved.setRawMode],
+    ] as const) {
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+      else Reflect.deleteProperty(target, key);
+    }
+  };
+}
 
 const list = [
   {
@@ -72,6 +111,109 @@ describe('capacity picker', () => {
       ),
     ).toBe(3);
     expect(readCapacityLimit(new Error('other'))).toBeUndefined();
+  });
+
+  it('decodes arrows, enter and cancel from raw terminal bytes', () => {
+    expect(decodeKeys('\x1b[A\x1bOB\r')).toEqual(['up', 'down', 'enter']);
+    expect(decodeKeys('jk\n')).toEqual(['down', 'up', 'enter']);
+    expect(decodeKeys('\x1b')).toEqual(['cancel']);
+    expect(decodeKeys('\x03')).toEqual(['cancel']);
+    expect(decodeKeys('\x1b[5~x')).toEqual([]);
+  });
+
+  it('strips control characters from session text', () => {
+    const [row] = toCapacityRows([
+      {
+        ...list[0],
+        rosterEntry: { displayName: 'Fix\nthe \x1b]0;evil\x07 parser' },
+      },
+    ]);
+    expect([...(row?.title ?? '')].some((c) => c.charCodeAt(0) < 0x20)).toBe(
+      false,
+    );
+    expect(row?.title.startsWith('Fix the')).toBe(true);
+  });
+
+  it('keeps the open-elsewhere mark visible next to a long path at 80 columns', () => {
+    const rows = toCapacityRows([
+      {
+        ...list[0],
+        state: {
+          ...list[0]!.state,
+          activeCwd:
+            'C:\\Users\\someone\\Workspace\\organization\\a-very-long-project-name',
+        },
+      },
+    ]);
+    const plain = stripAnsi(
+      renderCapacityPicker(rows, {
+        columns: 80,
+        rows: 16,
+        selected: 0,
+        allowDirect: true,
+      }),
+    );
+    expect(plain).toContain('open in another window');
+    // The path loses its start, never the folder name at its end.
+    expect(plain).toContain('project-name');
+    expect(plain).not.toContain('C:\\Users');
+  });
+
+  it('scrolls to keep the selected option visible in a short terminal', () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({
+      sessionId: `s${index}`,
+      title: `Task ${index}`,
+      state: 'Idle',
+      updatedAt: 0,
+      folder: '/work',
+      openElsewhere: false,
+    }));
+    const plain = stripAnsi(
+      renderCapacityPicker(many, {
+        columns: 80,
+        rows: 10,
+        selected: 8,
+        allowDirect: true,
+      }),
+    );
+    expect(plain).toContain('Open a direct session');
+  });
+
+  it('restores the terminal when drawing fails', async () => {
+    const restoreTty = fakeTty();
+    const writes: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      const text = String(chunk);
+      writes.push(text);
+      if (text.includes('2J')) throw new Error('draw failed');
+      return true;
+    });
+    try {
+      await expect(
+        runCapacityPicker(toCapacityRows(list), { allowDirect: true }),
+      ).rejects.toThrow('draw failed');
+      expect(writes.at(-1)).toContain('?1049l');
+      expect(process.stdin.listenerCount('data')).toBe(0);
+    } finally {
+      vi.restoreAllMocks();
+      restoreTty();
+    }
+  });
+
+  it('returns the chosen option from raw input', async () => {
+    const restoreTty = fakeTty();
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    try {
+      const choice = runCapacityPicker(toCapacityRows(list), {
+        allowDirect: true,
+      });
+      process.stdin.emit('data', Buffer.from('\x1b[B\r'));
+      await expect(choice).resolves.toEqual({ kind: 'direct' });
+      expect(process.stdin.listenerCount('data')).toBe(0);
+    } finally {
+      vi.restoreAllMocks();
+      restoreTty();
+    }
   });
 
   it.each([40, 80, 120])('keeps every row within %i columns', (columns) => {

@@ -34,7 +34,8 @@ export interface AgentSessionForegroundOptions {
   allowDirect?: boolean;
 }
 
-const SLOT_RELEASE_TIMEOUT_MS = 15_000;
+// A stubborn worker gets a 10 s graceful stop and 10 s more to exit.
+const SLOT_RELEASE_TIMEOUT_MS = 25_000;
 const SLOT_RELEASE_POLL_MS = 250;
 
 export async function runAgentSessionForeground(
@@ -47,19 +48,21 @@ export async function runAgentSessionForeground(
   if (!record?.authToken) {
     throw new Error('Agent session supervisor authentication is unavailable.');
   }
-  const ownerId = randomUUID();
-  const lease = await watchAgentViewOwner(supervisor.socketPath, ownerId, {
-    authToken: record.authToken,
+  const authToken = record.authToken;
+  let ownerId = randomUUID();
+  let lease = await watchAgentViewOwner(supervisor.socketPath, ownerId, {
+    authToken,
   });
   let created: unknown;
   let notice: string | undefined;
+  let emptyRetried = false;
   for (;;) {
     try {
       created = await callAgentViewSupervisor(
         supervisor.socketPath,
         'dispatch',
         { cwd: process.cwd(), interactive: true, ownerId, ...dispatchOptions },
-        { authToken: record.authToken, timeoutMs: 30_000 },
+        { authToken, timeoutMs: 30_000 },
       );
       break;
     } catch (error) {
@@ -71,6 +74,7 @@ export async function runAgentSessionForeground(
       try {
         resolution = await resolveCapacity(supervisor, error, {
           allowDirect,
+          retryWhenEmpty: !emptyRetried,
           ...(notice ? { notice } : {}),
         });
       } catch (pickerError) {
@@ -79,6 +83,14 @@ export async function runAgentSessionForeground(
       }
       if (resolution.kind === 'retry') {
         notice = resolution.notice;
+        if (resolution.empty) emptyRetried = true;
+        // The picker may have been open for minutes: a fresh owner lease
+        // keeps a dropped one from failing the retried dispatch.
+        lease.dispose();
+        ownerId = randomUUID();
+        lease = await watchAgentViewOwner(supervisor.socketPath, ownerId, {
+          authToken,
+        });
         continue;
       }
       lease.dispose();
@@ -94,7 +106,7 @@ export async function runAgentSessionForeground(
   const controller = new AgentSessionForegroundController(
     createSupervisorForegroundTransport({
       socketPath: supervisor.socketPath,
-      authToken: record.authToken,
+      authToken,
       peek: (id) => supervisor.peek(id),
     }),
   );
@@ -198,7 +210,7 @@ export async function runAgentSessionForeground(
               supervisor.socketPath,
               'claimOwner',
               { ownerId, sessionId: target },
-              { authToken: record.authToken },
+              { authToken },
             );
           }
           await controller.select(target);
@@ -237,11 +249,12 @@ export async function runAgentSessionForeground(
 
 /** A capacity refusal the user has seen, carrying a message ready to print. */
 export class AgentSessionCapacityError extends Error {
+  override readonly name = 'AgentSessionCapacityError';
   readonly code = 'capacity_reached';
 }
 
 type CapacityResolution =
-  | { kind: 'retry'; notice?: string }
+  | { kind: 'retry'; notice?: string; empty?: boolean }
   | { kind: 'direct' }
   | { kind: 'cancel'; error: AgentSessionCapacityError };
 
@@ -254,11 +267,12 @@ interface CapacitySupervisor {
 async function resolveCapacity(
   supervisor: CapacitySupervisor,
   error: unknown,
-  options: { allowDirect: boolean; notice?: string },
+  options: { allowDirect: boolean; retryWhenEmpty: boolean; notice?: string },
 ): Promise<CapacityResolution> {
   const picker = await import('./capacity-picker.js');
   const limit = picker.readCapacityLimit(error);
-  const list = await supervisor.list().catch(() => []);
+  const interactive = picker.canRunCapacityPicker();
+  const list = interactive ? await supervisor.list().catch(() => []) : [];
   const look = picker.readCapacityTheme(list);
   const { initializeI18n, resolveLanguageSetting, t } = await import(
     '../i18n/index.js'
@@ -272,8 +286,14 @@ async function resolveCapacity(
     kind: 'cancel',
     error: new AgentSessionCapacityError(picker.capacityReachedMessage(limit)),
   });
-  if (!picker.canRunCapacityPicker()) return cancel();
-  const choice = await picker.runCapacityPicker(picker.toCapacityRows(list), {
+  if (!interactive) return cancel();
+  const rows = picker.toCapacityRows(list);
+  // The listing heals dead records too, so an empty one usually means the
+  // slot freed in the meantime: try once more before asking.
+  if (rows.length === 0 && options.retryWhenEmpty) {
+    return { kind: 'retry', empty: true };
+  }
+  const choice = await picker.runCapacityPicker(rows, {
     allowDirect: options.allowDirect,
     theme: look.theme,
     ...(look.themeName ? { themeName: look.themeName } : {}),

@@ -312,8 +312,8 @@ class AgentViewSupervisorProcessHandler
       const healed = await this.workers
         .refreshMissingWorkerState(state)
         .catch(() => state);
-      if (healed !== state) changed = true;
       if (isResident(healed)) resident += 1;
+      else changed = true;
     }
     if (changed) {
       this.notifyChanged();
