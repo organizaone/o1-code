@@ -2713,7 +2713,6 @@ export default {
   canceled: '已取消',
   failed: '失敗',
   'no provider': '無提供商',
-  'AI credits': 'AI 點數',
   info: '資訊',
   reading: '讀取中',
   writing: '寫入中',

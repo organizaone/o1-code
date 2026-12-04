@@ -617,10 +617,13 @@ export class UiTelemetryService extends EventEmitter {
       bucket.tokens.cached += event.cached_content_token_count;
       bucket.tokens.thoughts += event.thoughts_token_count;
     };
+    // A response without tokens made no model call (the gateway handing over a
+    // tool already queued), so it cannot be missing any credits.
     const aiCredits = addAiCredits(
       metrics.aiCredits,
       event.ai_credits_nano,
-      isCopilotGatewayModel(event.model),
+      isCopilotGatewayModel(event.model) &&
+        (event.input_token_count > 0 || event.output_token_count > 0),
     );
     if (aiCredits) metrics.aiCredits = aiCredits;
     accumulate(modelMetrics, event.input_token_count, event.total_token_count);

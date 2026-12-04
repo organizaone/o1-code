@@ -7,6 +7,17 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The footer's Copilot AI Credits read as a short unit with three decimals and the interface
+  language's decimal separator: `22.698 AIC` in English, `22,698 AIC` in Portuguese (`≥` in front
+  when partial, `<0.001 AIC` for an amount that rounds to nothing).
+
+### Fixed
+
+- A Copilot response with no tokens and no credits (the gateway handing over a tool the model had
+  already asked for) no longer marks the session's AI Credits as partial.
+
 ## [0.34.0] - 2026-12-03
 
 ### Added

@@ -10,7 +10,7 @@ import { ApprovalMode } from '@organizaone/o1-code-core/config/approval-mode.js'
 import { formatAiCredits } from '@organizaone/o1-code-core/telemetry/ai-credits.js';
 import { extendedTheme, theme } from '../semantic-colors.js';
 import { glyphs } from '../glyphs.js';
-import { t } from '../../i18n/index.js';
+import { getCurrentLanguage, t } from '../../i18n/index.js';
 import { atLeast, type LayoutTier } from '../utils/layout-tier.js';
 import type { WorkingTreeDiff } from '../hooks/use-working-tree-diff.js';
 import { useSecondsSince } from '../hooks/use-turn-clock.js';
@@ -206,9 +206,9 @@ export const UsageZone: React.FC<{
           {aiCredits ? (
             <>
               <Text color={theme.text.primary}>
-                {`${aiCredits.partial ? '≥' : ''}${formatAiCredits(aiCredits.nano)}`}
+                {`${aiCredits.partial ? '≥' : ''}${formatAiCredits(aiCredits.nano, getCurrentLanguage())}`}
               </Text>
-              {` ${t('AI credits')}`}
+              {' AIC'}
             </>
           ) : tokens === undefined ? (
             '— tok'
