@@ -65,8 +65,7 @@ export function addAiCredits(
 /**
  * Credits for the footer's `AIC` unit: always three decimals, so the number
  * keeps its width as it grows, with the locale's decimal separator and no
- * grouping (the footer is compact); an amount that rounds to nothing but is
- * not zero reads `<0.001`.
+ * grouping (the footer is compact).
  */
 export function formatAiCredits(nano: number, locale?: string): string {
   const credits = nano / NANO_AIU_PER_CREDIT;
@@ -75,6 +74,5 @@ export function formatAiCredits(nano: number, locale?: string): string {
     maximumFractionDigits: 3,
     useGrouping: false,
   });
-  if (credits > 0 && credits < 0.0005) return `<${format.format(0.001)}`;
   return format.format(credits);
 }
