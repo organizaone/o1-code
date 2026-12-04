@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-03
+
 ### Added
 
 - With a GitHub Copilot model through the OrganizaOne gateway, the footer shows the AI Credits the
