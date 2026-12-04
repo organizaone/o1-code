@@ -8,11 +8,11 @@ import { describe, expect, it } from 'vitest';
 import {
   calculatePromptWidths,
   clampDialogHeight,
+  getDialogBudget,
   getDialogMaxHeight,
   getExitWarningHeight,
   getFullScreenDialogMaxHeight,
   getInputViewportHeight,
-  getSessionPickerHeight,
 } from './layoutUtils.js';
 
 describe('layoutUtils', () => {
@@ -56,10 +56,10 @@ describe('layoutUtils', () => {
     expect(getFullScreenDialogMaxHeight(4, 6, 2)).toBe(1);
   });
 
-  it('gives the session pickers the full screen only in full-screen mode', () => {
-    expect(getSessionPickerHeight(24, 3, 6, 2)).toBe(16);
-    expect(getSessionPickerHeight(24, 3, undefined, 2)).toBe(
-      getDialogMaxHeight(24, 3),
+  it('gives the full screen only to a dialog that replaces the transcript', () => {
+    expect(getDialogBudget(24, 3, 6, 2, true)).toBe(16);
+    expect(getDialogBudget(24, 3, 6, 2, false)).toBe(
+      getDialogMaxHeight(24, 3, 6),
     );
   });
 

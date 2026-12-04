@@ -163,6 +163,11 @@ optional survey reserves or releases its rows before the conversation settles. W
 asks Ink to invalidate its incremental cache and render the current tree over a clean viewport;
 replaying captured terminal writes cannot reconstruct a frame from partial row updates.
 
+A dialog that hides the conversation in full-screen mode (`utils/transcript-dialogs.ts`: model,
+settings, session pickers, authentication and the others listed there) takes every row under the
+pinned header, less the exit warnings; MainContent, the layout's dialog box and DialogManager read
+that one list, so the box and what is drawn in it agree. Other dialogs keep the inline reservation.
+
 Height budgets include the pinned header, frame, notices and controls before allocating scrollable
 content. Re-measure when an optional control appears or disappears. A pending question brings itself
 into view and owns keyboard and wheel scrolling until answered; the surrounding transcript must
@@ -656,9 +661,9 @@ never leaves; it only shortens from the start.
   same row components. Enter saves the mode for the user and applies it; Esc closes without saving,
   so the step returns on the next connection.
 - **Session pickers** (`components/SessionPicker.tsx`, `/resume` and `/delete`): in full-screen
-  mode the transcript is hidden and the picker takes every row under the pinned header, less the
-  exit warnings; the inline dialog reservation applies only in the other modes. The list is sized from the rows the
-  layout gives the picker, never from the terminal's, so the spacing between sessions holds.
+  mode they replace the conversation and take every row under the header. The list is sized from
+  the rows the layout gives the picker, never from the terminal's, so the spacing between sessions
+  holds.
 - **Opening a session** (`components/SessionOpeningIndicator.tsx`): once `/resume` picks a
   session, the picker closes at once and a panel with one row of content takes the input's place
   until the session is shown or the resume fails: `rule` border (it asks nothing), a brand spinner

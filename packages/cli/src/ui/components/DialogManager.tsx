@@ -64,10 +64,10 @@ import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContex
 import { t } from '../../i18n/index.js';
 import {
   getApplicationUpdateDialogMaxHeight,
-  getDialogMaxHeight,
+  getDialogBudget,
   getExitWarningHeight,
-  getSessionPickerHeight,
 } from '../utils/layoutUtils.js';
+import { dialogReplacesTranscript } from '../utils/transcript-dialogs.js';
 import { getFixedHeaderHeight } from './Header.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { getReasoningEffortsForConfig } from '../../acp-integration/model-configuration.js';
@@ -90,23 +90,18 @@ export const DialogManager = ({
   const { dialogOpen: bgTasksDialogOpen } = useBackgroundTaskViewState();
   const { constrainHeight, terminalHeight, staticExtraHeight, mainAreaWidth } =
     uiState;
-  const dialogMaxHeight = getDialogMaxHeight(
+  // The same budget as the layout's dialog box (DefaultAppLayout).
+  const dialogMaxHeight = getDialogBudget(
     terminalHeight,
     staticExtraHeight,
     uiState.useTerminalBuffer ? getFixedHeaderHeight(uiState.terminalWidth) : 0,
+    getExitWarningHeight(uiState.ctrlCPressedOnce, uiState.ctrlDPressedOnce),
+    uiState.useTerminalBuffer && dialogReplacesTranscript(uiState),
   );
   const constrainedDialogHeight = constrainHeight ? dialogMaxHeight : undefined;
   // Long list-style dialogs use this finite budget for their own internal
   // virtualization even when the outer app layout is not height-constrained.
   const listDialogHeight = dialogMaxHeight;
-  const sessionPickerHeight = getSessionPickerHeight(
-    terminalHeight,
-    staticExtraHeight,
-    uiState.useTerminalBuffer
-      ? getFixedHeaderHeight(uiState.terminalWidth)
-      : undefined,
-    getExitWarningHeight(uiState.ctrlCPressedOnce, uiState.ctrlDPressedOnce),
-  );
 
   if (uiState.showWelcomeBackDialog && uiState.welcomeBackInfo?.hasHistory) {
     return (
@@ -573,7 +568,7 @@ export const DialogManager = ({
         onSelect={uiActions.handleResume}
         onCancel={uiActions.closeResumeDialog}
         initialSessions={uiState.resumeMatchedSessions}
-        availableHeight={sessionPickerHeight}
+        availableHeight={listDialogHeight}
         enablePreview
         keepSessionIds={[config.getSessionId()]}
       />
@@ -589,7 +584,7 @@ export const DialogManager = ({
         onSelect={uiActions.handleDelete}
         onCancel={uiActions.closeDeleteDialog}
         title={t('Delete Session')}
-        availableHeight={sessionPickerHeight}
+        availableHeight={listDialogHeight}
         enableMultiSelect
         onConfirmMulti={uiActions.handleDeleteMany}
         disabledIds={currentSessionId ? [currentSessionId] : undefined}

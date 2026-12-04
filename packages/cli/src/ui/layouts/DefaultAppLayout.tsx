@@ -35,11 +35,10 @@ import { StreamingState } from '../types.js';
 import { getStickyTodoMaxVisibleItemsForMode } from '../utils/todoSnapshot.js';
 import {
   getApplicationUpdateDialogMaxHeight,
-  getDialogMaxHeight,
+  getDialogBudget,
   getExitWarningHeight,
-  getFullScreenDialogMaxHeight,
-  getSessionPickerHeight,
 } from '../utils/layoutUtils.js';
+import { dialogReplacesTranscript } from '../utils/transcript-dialogs.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
 import { theme } from '../semantic-colors.js';
@@ -77,19 +76,16 @@ export const DefaultAppLayout: React.FC = () => {
     uiState.terminalHeight,
     uiState.useTerminalBuffer,
   );
-  const isFullScreenAuth =
-    uiState.useTerminalBuffer &&
-    Boolean(uiState.auth?.isAuthDialogOpen || uiState.auth?.authError);
-  const isSessionPickerOpen =
-    uiState.isResumeDialogOpen || uiState.isDeleteDialogOpen;
   const exitWarningHeight = getExitWarningHeight(
     uiState.ctrlCPressedOnce,
     uiState.ctrlDPressedOnce,
   );
-  const inlineDialogMaxHeight = getDialogMaxHeight(
+  const dialogBudget = getDialogBudget(
     uiState.terminalHeight,
     uiState.staticExtraHeight,
     uiState.useTerminalBuffer ? getFixedHeaderHeight(terminalWidth) : 0,
+    exitWarningHeight,
+    uiState.useTerminalBuffer && dialogReplacesTranscript(uiState),
   );
   const updateDialogMaxHeight = getApplicationUpdateDialogMaxHeight(
     uiState.terminalHeight,
@@ -98,26 +94,10 @@ export const DefaultAppLayout: React.FC = () => {
     exitWarningHeight,
   );
   const isCompactUpdate =
-    uiState.applicationUpdate?.visible &&
-    updateDialogMaxHeight > inlineDialogMaxHeight;
-  const dialogMaxHeight = isFullScreenAuth
-    ? getFullScreenDialogMaxHeight(
-        uiState.terminalHeight,
-        getFixedHeaderHeight(terminalWidth),
-        exitWarningHeight,
-      )
-    : isSessionPickerOpen
-      ? getSessionPickerHeight(
-          uiState.terminalHeight,
-          uiState.staticExtraHeight,
-          uiState.useTerminalBuffer
-            ? getFixedHeaderHeight(terminalWidth)
-            : undefined,
-          exitWarningHeight,
-        )
-      : isCompactUpdate
-        ? updateDialogMaxHeight
-        : inlineDialogMaxHeight;
+    uiState.applicationUpdate?.visible && updateDialogMaxHeight > dialogBudget;
+  const dialogMaxHeight = isCompactUpdate
+    ? updateDialogMaxHeight
+    : dialogBudget;
   const dialogHeight = uiState.constrainHeight ? dialogMaxHeight : undefined;
   const shouldShowStickyTodos =
     uiState.stickyTodos !== null &&
