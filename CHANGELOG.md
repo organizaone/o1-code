@@ -12,6 +12,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The footer's Copilot AI Credits read as a short unit with three decimals and the interface
   language's decimal separator: `22.698 AIC` in English, `22,698 AIC` in Portuguese (`≥` in front
   when partial, `<0.001 AIC` for an amount that rounds to nothing).
+- The footer's `tok` is the session's total, the same base the gateway counts: every prompt (cache
+  included) and every output of every model, subagents too, as the provider reported them. It
+  shows in and out of a turn (`— tok` before the first report); it used to be the running turn's
+  output alone, which read as a session that had used a few thousand tokens. The output of the
+  turn in progress stays in the loading line.
+- Token counts in the footer read with the interface language's separator and a suffix past a
+  thousand: `422.58M` in English, `422,58 Mi` in Portuguese (`mil`, `Mi`, `Bi`).
 
 ### Fixed
 

@@ -2933,4 +2933,8 @@ export default {
   'Opening agent sessions…': '正在打开智能体会话…',
   'Could not open agent sessions: {{error}}': '无法打开智能体会话：{{error}}',
   'Session switching is unavailable in this terminal.': '此终端无法切换会话。',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}}K',
+  '{{value}}M': '{{value}}M',
+  '{{value}}B': '{{value}}B',
 };

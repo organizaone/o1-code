@@ -2731,4 +2731,8 @@ export default {
   'Opening agent sessions…': '正在開啟代理對話…',
   'Could not open agent sessions: {{error}}': '無法開啟代理對話：{{error}}',
   'Session switching is unavailable in this terminal.': '此終端無法切換對話。',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}}K',
+  '{{value}}M': '{{value}}M',
+  '{{value}}B': '{{value}}B',
 };

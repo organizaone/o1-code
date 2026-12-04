@@ -137,9 +137,11 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
       ? (promptTokenCount / contextWindowSize) * 100
       : 0;
   const inTurn = uiState.streamingState !== StreamingState.Idle;
-  const turnTokens =
-    (uiState.responseCandidateTokens ?? 0) +
-    Math.round((uiState.streamingResponseLengthRef?.current ?? 0) / 4);
+  // The whole session, as the provider reported it: the sum of every model's
+  // prompt (cache included) and output, the same base the gateway counts.
+  const sessionTokens = Object.values(
+    uiState.sessionStats.metrics?.models ?? {},
+  ).reduce((sum, model) => sum + model.tokens.total, 0);
   const requestStatus = !generationConfig
     ? 'none'
     : !uiState.isReceivingContent &&
@@ -269,9 +271,9 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
           <UsageZone
             tier={tier}
             contextPercent={contextPercent}
-            tokens={inTurn ? turnTokens : undefined}
-            // The whole turn, approvals included, on the same base as its
-            // tokens; the loading timer starts over after each approval.
+            tokens={sessionTokens > 0 ? sessionTokens : undefined}
+            // The whole turn, approvals included; the loading timer starts
+            // over after each approval.
             turnStartedAt={inTurn ? uiState.turnStartedAt : undefined}
             status={requestStatus}
             modelQuota={modelQuota}

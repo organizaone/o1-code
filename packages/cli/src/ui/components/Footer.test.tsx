@@ -601,6 +601,34 @@ describe('<Footer />', () => {
     expect(lastFrame()).toContain('% ctx');
   });
 
+  it("shows the session's tokens, every model summed, in and out of a turn", () => {
+    const base = createMockUIState();
+    const model = (total: number) =>
+      ({
+        tokens: { total },
+      }) as UIState['sessionStats']['metrics']['models'][string];
+    const withTokens = (streamingState: StreamingState) =>
+      createMockUIState({
+        streamingState,
+        sessionStats: {
+          ...base.sessionStats,
+          metrics: {
+            ...base.sessionStats.metrics,
+            models: {
+              'glm-5.3': model(400_000_000),
+              'glm-5.3-air': model(22_582_412),
+            },
+          },
+        },
+      });
+    for (const state of [StreamingState.Idle, StreamingState.Responding]) {
+      const { lastFrame, unmount } = renderWithWidth(120, withTokens(state));
+      expect(lastFrame()).toContain('422.58M tok');
+      unmount();
+    }
+    expect(renderWithWidth(120, base).lastFrame()).toContain('— tok');
+  });
+
   it('displays the abbreviated context percentage on narrow terminal', () => {
     const { lastFrame } = renderWithWidth(99, createMockUIState());
     expect(lastFrame()).toMatch(/\d+%/);

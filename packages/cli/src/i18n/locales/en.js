@@ -3720,4 +3720,8 @@ export default {
     'Could not open agent sessions: {{error}}',
   'Session switching is unavailable in this terminal.':
     'Session switching is unavailable in this terminal.',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}}K',
+  '{{value}}M': '{{value}}M',
+  '{{value}}B': '{{value}}B',
 };

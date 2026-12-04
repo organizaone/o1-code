@@ -2911,4 +2911,8 @@ export default {
     'エージェントセッションを開けませんでした: {{error}}',
   'Session switching is unavailable in this terminal.':
     'この端末ではセッションを切り替えられません。',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}}K',
+  '{{value}}M': '{{value}}M',
+  '{{value}}B': '{{value}}B',
 };

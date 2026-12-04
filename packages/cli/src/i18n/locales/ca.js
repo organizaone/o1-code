@@ -3165,4 +3165,8 @@ export default {
     "No s'han pogut obrir les sessions d'agents: {{error}}",
   'Session switching is unavailable in this terminal.':
     'El canvi de sessió no està disponible en aquest terminal.',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}} k',
+  '{{value}}M': '{{value}} M',
+  '{{value}}B': '{{value}} kM',
 };

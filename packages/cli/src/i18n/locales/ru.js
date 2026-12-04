@@ -3122,4 +3122,8 @@ export default {
     'Не удалось открыть сессии агента: {{error}}',
   'Session switching is unavailable in this terminal.':
     'Переключение сессий недоступно в этом терминале.',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}} тыс.',
+  '{{value}}M': '{{value}} млн',
+  '{{value}}B': '{{value}} млрд',
 };

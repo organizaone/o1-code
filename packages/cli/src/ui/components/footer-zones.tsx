@@ -29,8 +29,37 @@ export function formatTurnTime(seconds: number): string {
   return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
+const TOKEN_SCALES = [
+  { size: 1e9, template: '{{value}}B' },
+  { size: 1e6, template: '{{value}}M' },
+  { size: 1e3, template: '{{value}}K' },
+] as const;
+
+/**
+ * A token count short enough for the footer: whole below a thousand, then two
+ * decimals with the locale's own separator and its suffix for thousand,
+ * million or billion (`422,58 Mi` in Portuguese, `422.58M` in English).
+ */
 export function formatTokens(tokens: number): string {
-  return tokens < 1000 ? String(tokens) : `${(tokens / 1000).toFixed(1)}k`;
+  const count = Math.max(0, Math.round(tokens));
+  if (count < 1000) return String(count);
+  const language = getCurrentLanguage();
+  // The largest scale the rounded value reaches, so 999,995 reads 1.00M and
+  // never 1000.00K.
+  const chosen =
+    TOKEN_SCALES.find((s) => Math.round((count / s.size) * 100) >= 100) ??
+    TOKEN_SCALES[2];
+  let value: string;
+  try {
+    value = new Intl.NumberFormat(language, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      useGrouping: false,
+    }).format(count / chosen.size);
+  } catch {
+    value = (count / chosen.size).toFixed(2);
+  }
+  return t(chosen.template, { value });
 }
 
 export function modeLabel(mode: ApprovalMode): string {
@@ -147,6 +176,10 @@ const TurnTime: React.FC<{ startedAt?: number }> = ({ startedAt }) => {
 export const UsageZone: React.FC<{
   tier: LayoutTier;
   contextPercent: number;
+  /**
+   * The session's tokens as the provider reported them (every prompt, cache
+   * included, plus every output); undefined before the first report.
+   */
   tokens?: number;
   turnStartedAt?: number;
   status: 'checking' | 'online' | 'failed' | 'none';
