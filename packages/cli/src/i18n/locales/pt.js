@@ -4053,4 +4053,8 @@ export default {
     'Não foi possível abrir as sessões de agentes: {{error}}',
   'Session switching is unavailable in this terminal.':
     'A troca de sessões não está disponível neste terminal.',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}} mil',
+  '{{value}}M': '{{value}} Mi',
+  '{{value}}B': '{{value}} Bi',
 };

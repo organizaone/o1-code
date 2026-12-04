@@ -39,12 +39,34 @@ describe('footer zones', () => {
       '1m 00s',
       '3m 02s',
     ]);
-    expect([0, 950, 12_400, 1_200_000].map(formatTokens)).toEqual([
+    expect(
+      [0, 950, 999, 1000, 12_400, 999_995, 1_200_000, 422_582_412].map(
+        formatTokens,
+      ),
+    ).toEqual([
       '0',
       '950',
-      '12.4k',
-      '1200.0k',
+      '999',
+      '1.00K',
+      '12.40K',
+      '1.00M',
+      '1.20M',
+      '422.58M',
     ]);
+    expect(formatTokens(3_456_789_012)).toBe('3.46B');
+  });
+
+  it("writes token counts with the locale's separator and suffixes", async () => {
+    await setLanguageAsync('pt');
+    try {
+      expect([12_400, 422_582_412, 1_200_000_000].map(formatTokens)).toEqual([
+        '12,40 mil',
+        '422,58 Mi',
+        '1,20 Bi',
+      ]);
+    } finally {
+      await setLanguageAsync('en');
+    }
   });
 
   it('shows the effort without a label from the compact tier up', () => {
@@ -149,12 +171,12 @@ describe('footer zones', () => {
         <UsageZone
           tier="full"
           contextPercent={81}
-          tokens={12_400}
+          tokens={422_582_412}
           turnStartedAt={Date.now() - 182_000}
           status="online"
         />,
       ),
-    ).toBe('▰▰▰▰▰▱ 81% ctx · 12.4k tok · 3m 02s · ● online');
+    ).toBe('▰▰▰▰▰▱ 81% ctx · 422.58M tok · 3m 02s · ● online');
     expect(
       text(<UsageZone tier="medium" contextPercent={0} status="online" />),
     ).toBe('0% ctx · — tok · — · ● online');

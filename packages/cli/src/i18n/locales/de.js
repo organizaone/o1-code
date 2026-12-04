@@ -3162,4 +3162,8 @@ export default {
     'Agentensitzungen konnten nicht geöffnet werden: {{error}}',
   'Session switching is unavailable in this terminal.':
     'Der Sitzungswechsel ist in diesem Terminal nicht verfügbar.',
+  // Footer token counts: thousand, million and billion.
+  '{{value}}K': '{{value}} Tsd.',
+  '{{value}}M': '{{value}} Mio.',
+  '{{value}}B': '{{value}} Mrd.',
 };
