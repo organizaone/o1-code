@@ -471,9 +471,9 @@ describe('DefaultAppLayout', () => {
     ['resume', { isResumeDialogOpen: true }, true, 16],
     ['model', { isModelDialogOpen: true }, false, 18],
     ['settings', { isSettingsDialogOpen: true }, false, 18],
-    ['inline', {}, false, 13],
+    ['transcript-keeping', {}, false, 13],
   ] as const)(
-    'sizes the %s dialog in full-screen mode (Ctrl+C pressed: %s)',
+    'sizes a %s dialog in full-screen mode (Ctrl+C pressed: %s)',
     (_name, pickerState, ctrlCPressedOnce, visibleRows) => {
       mockedUseAgentViewState.mockReturnValue({
         activeView: 'main',

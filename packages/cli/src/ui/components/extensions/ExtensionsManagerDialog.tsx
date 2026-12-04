@@ -10,7 +10,11 @@ import { theme } from '../../semantic-colors.js';
 import { useKeypress } from '../../hooks/useKeypress.js';
 import { useUIState } from '../../contexts/UIStateContext.js';
 import { useTerminalSize } from '../../hooks/useTerminalSize.js';
-import { getDialogMaxHeight } from '../../utils/layoutUtils.js';
+import {
+  getDialogBudget,
+  getExitWarningHeight,
+} from '../../utils/layoutUtils.js';
+import { dialogReplacesTranscript } from '../../utils/transcript-dialogs.js';
 import { getFixedHeaderHeight } from '../Header.js';
 import { t } from '../../../i18n/index.js';
 import { stripUnsafeCharacters } from '../../utils/textUtils.js';
@@ -91,10 +95,15 @@ export function ExtensionsManagerDialog({
   const [tabLocked, setTabLocked] = useState(false);
   const [status, setStatus] = useState<StatusMessage | null>(null);
   const dialogHeight = uiState.constrainHeight
-    ? getDialogMaxHeight(
+    ? getDialogBudget(
         rows,
         uiState.staticExtraHeight,
         uiState.useTerminalBuffer ? getFixedHeaderHeight(columns) : 0,
+        getExitWarningHeight(
+          uiState.ctrlCPressedOnce,
+          uiState.ctrlDPressedOnce,
+        ),
+        uiState.useTerminalBuffer && dialogReplacesTranscript(uiState),
       )
     : undefined;
   const compactHeight = dialogHeight !== undefined && dialogHeight < 20;
