@@ -61,11 +61,16 @@ describe('watchSupervisorChanges', () => {
     watch.dispose();
   });
 
-  it('shares one pending wait between calls', async () => {
+  it('keeps a change for the next call when an earlier wait was withdrawn', async () => {
     const source = fakeSource();
     const watch = watchSupervisorChanges(source);
     await watch.next();
-    expect(watch.next()).toBe(watch.next());
+    const turn = new AbortController();
+    const withdrawn = watch.next(turn.signal);
+    turn.abort();
+    expect(await settled(withdrawn)).toBe(true);
+    source.subscriptions[0]!.onEvent();
+    expect(await settled(watch.next())).toBe(true);
     watch.dispose();
   });
 

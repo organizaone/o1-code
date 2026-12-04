@@ -19,6 +19,7 @@ import { watchSupervisorChanges } from './foreground-change-watch.js';
 
 const PEEK_RETRY_BASE_MS = 1_000;
 const PEEK_RETRY_MAX_MS = 30_000;
+const RESUME_RETRIES = 4;
 
 export async function runAgentSessionForeground(
   onReady: () => void = () => {},
@@ -65,27 +66,35 @@ export async function runAgentSessionForeground(
     onReady();
     let activeId = sessionId;
     let lastDashboardRequestId: string | undefined;
+    // After a switch whose first read failed, the next read only learns the
+    // target's current request, which must not reopen the dashboard.
+    let adoptNextRequestId = false;
     let peekFailures = 0;
     while (controller.activeSessionId) {
       // Wait for a change the supervisor announces, not a timer: an idle
       // session sends no requests. A failed read is retried with a growing
       // delay and never ends the session; the terminal stream is what does.
-      await Promise.race([
-        changes.next(),
-        controller.whenInactive(),
-        ...(peekFailures > 0
-          ? [
-              delay(
-                Math.min(
-                  PEEK_RETRY_MAX_MS,
-                  PEEK_RETRY_BASE_MS * 2 ** (peekFailures - 1),
-                ),
-                undefined,
-                { ref: false },
-              ),
-            ]
-          : []),
-      ]);
+      const turn = new AbortController();
+      try {
+        await Promise.race([
+          changes.next(turn.signal),
+          controller.whenInactive(turn.signal),
+          ...(peekFailures > 0
+            ? [
+                delay(
+                  Math.min(
+                    PEEK_RETRY_MAX_MS,
+                    PEEK_RETRY_BASE_MS * 2 ** (peekFailures - 1),
+                  ),
+                  undefined,
+                  { ref: false, signal: turn.signal },
+                ).catch(() => {}),
+              ]
+            : []),
+        ]);
+      } finally {
+        turn.abort();
+      }
       if (!controller.activeSessionId) break;
       let snapshot: unknown;
       try {
@@ -98,10 +107,15 @@ export async function runAgentSessionForeground(
       const state = readState(snapshot);
       if (state?.['processState'] === 'exited') break;
       const requestId = readDashboardRequestId(snapshot);
+      if (adoptNextRequestId) {
+        adoptNextRequestId = false;
+        lastDashboardRequestId = requestId;
+        continue;
+      }
       if (!requestId || requestId === lastDashboardRequestId) continue;
       lastDashboardRequestId = requestId;
-      await controller.suspend();
       try {
+        await controller.suspend();
         const loadRows = () =>
           loadAgentSessionCatalog(process.cwd(), activeId, () =>
             supervisor.list(),
@@ -142,14 +156,18 @@ export async function runAgentSessionForeground(
           }
           await controller.select(target);
           activeId = target;
-          lastDashboardRequestId = readDashboardRequestId(
-            await supervisor.peek(target).catch(() => undefined),
-          );
+          try {
+            lastDashboardRequestId = readDashboardRequestId(
+              await supervisor.peek(target),
+            );
+          } catch {
+            adoptNextRequestId = true;
+          }
         } else {
           await controller.resume();
         }
       } catch (error) {
-        await controller.resume();
+        await resumeWithRetry(controller);
         process.stderr.write(
           `Could not switch agent session: ${error instanceof Error ? error.message : String(error)}\n`,
         );
@@ -164,6 +182,24 @@ export async function runAgentSessionForeground(
       await controller.suspend();
     } finally {
       lease.dispose();
+    }
+  }
+}
+
+/**
+ * Brings the terminal back after the dashboard. A supervisor slow to answer
+ * right after a machine wakes gets a few tries before the session gives up.
+ */
+async function resumeWithRetry(
+  controller: AgentSessionForegroundController,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await controller.resume();
+      return;
+    } catch (error) {
+      if (attempt >= RESUME_RETRIES) throw error;
+      await delay(PEEK_RETRY_BASE_MS * 2 ** attempt);
     }
   }
 }

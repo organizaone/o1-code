@@ -17,6 +17,9 @@ interface ActiveAttachment {
   sessionId: string;
   abort: AbortController;
   outcome: Promise<{ error?: unknown }>;
+  ended: boolean;
+  /** Resolved once when `outcome` settles; withdrawn waits remove themselves. */
+  endWaiters: Set<() => void>;
 }
 
 export class AgentSessionForegroundController {
@@ -30,9 +33,28 @@ export class AgentSessionForegroundController {
     return this.active?.sessionId;
   }
 
-  /** Settles when the attachment active now ends; at once when there is none. */
-  whenInactive(): Promise<void> {
-    return this.active ? this.active.outcome.then(() => {}) : Promise.resolve();
+  /**
+   * Settles when the attachment active now ends, at once when there is none,
+   * or when `signal` aborts. A withdrawn wait leaves nothing on the
+   * attachment, so a loop may call this once per turn without piling up.
+   */
+  whenInactive(signal?: AbortSignal): Promise<void> {
+    const attachment = this.active;
+    if (!attachment || attachment.ended || signal?.aborted) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        signal?.removeEventListener('abort', withdraw);
+        resolve();
+      };
+      const withdraw = () => {
+        attachment.endWaiters.delete(done);
+        resolve();
+      };
+      attachment.endWaiters.add(done);
+      signal?.addEventListener('abort', withdraw, { once: true });
+    });
   }
 
   select(sessionId: string): Promise<void> {
@@ -89,10 +111,20 @@ export class AgentSessionForegroundController {
         () => ({ error: undefined }),
         (error: unknown) => ({ error }),
       );
-    const attachment: ActiveAttachment = { sessionId, abort, outcome };
+    const attachment: ActiveAttachment = {
+      sessionId,
+      abort,
+      outcome,
+      ended: false,
+      endWaiters: new Set(),
+    };
     this.active = attachment;
     void outcome.then(() => {
       if (this.active === attachment) this.active = undefined;
+      attachment.ended = true;
+      const waiters = [...attachment.endWaiters];
+      attachment.endWaiters.clear();
+      for (const resolve of waiters) resolve();
     });
     await Promise.race([
       attached,

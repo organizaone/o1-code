@@ -42,7 +42,15 @@ export function createSupervisorForegroundTransport(
     async waitDetached(sessionId) {
       const deadline = Date.now() + (options.detachTimeoutMs ?? 3000);
       do {
-        const snapshot = await options.peek(sessionId);
+        let snapshot: unknown;
+        try {
+          snapshot = await options.peek(sessionId);
+        } catch (error) {
+          // A slow answer is retried until the deadline, not taken as final.
+          if (Date.now() >= deadline) throw error;
+          await delay(options.detachPollMs ?? 50);
+          continue;
+        }
         const state = readState(snapshot);
         if (state?.['attachState'] === 'detached') return;
         if (!state || state['processState'] === 'exited') return;

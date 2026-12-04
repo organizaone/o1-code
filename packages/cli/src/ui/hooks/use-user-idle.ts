@@ -4,18 +4,24 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { useKeypressContext } from '../contexts/KeypressContext.js';
 import { useKeypress } from './useKeypress.js';
 
 /**
- * True once the user has pressed no key for `idleMs` while nothing was busy.
- * A key or a busy spell ends it at once. One timer, re-armed on activity: an
- * idle terminal schedules nothing after it turns idle.
+ * True once the user has pressed no key and used no mouse for `idleMs` while
+ * nothing was busy. Input or a busy spell ends it at once. One timer,
+ * re-armed on activity: an idle terminal schedules nothing after it turns
+ * idle.
  */
 export function useUserIdle(idleMs: number, busy: boolean): boolean {
   const [idle, setIdle] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const { subscribeMouse, unsubscribeMouse } = useKeypressContext();
 
-  const arm = () => {
+  const arm = useRef(() => {});
+  arm.current = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = undefined;
@@ -31,22 +37,26 @@ export function useUserIdle(idleMs: number, busy: boolean): boolean {
       setIdle(false);
       return;
     }
-    arm();
+    arm.current();
     return () => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = undefined;
     };
-    // `arm` reads only refs and the stable setter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy, idleMs]);
 
-  useKeypress(
-    () => {
-      setIdle(false);
-      if (!busy) arm();
-    },
-    { isActive: true },
-  );
+  const onActivity = useRef(() => {});
+  onActivity.current = () => {
+    setIdle(false);
+    if (!busyRef.current) arm.current();
+  };
+
+  useKeypress(() => onActivity.current(), { isActive: true });
+
+  useEffect(() => {
+    const handler = () => onActivity.current();
+    subscribeMouse(handler);
+    return () => unsubscribeMouse(handler);
+  }, [subscribeMouse, unsubscribeMouse]);
 
   return idle;
 }

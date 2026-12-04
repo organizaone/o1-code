@@ -342,8 +342,9 @@ Three zones spread across the width (`footer-zones.tsx`):
    time, and `○ checking` (muted), `● online` (green), `● failed` (red), `○ standby` (muted) or
    `○ no provider` (muted). The selected provider is checked on startup and every 30 seconds after
    each completed check, with a three-second timeout and no credentials or prompt content sent.
-   After 15 minutes with no key pressed and no turn running the checks stop and the status shows
-   `standby`; the next key checks again at once.
+   After 15 minutes with no key, no click and no answer running (an approval prompt counts as
+   idle) the checks stop, the model quota stops refreshing, and the status shows `standby`; the
+   next key or click checks again at once.
    HTTP 2xx and most 4xx responses confirm reachability; redirects, HTTP 407, transport errors
    and 5xx responses show `failed`. Vertex AI uses the regional endpoint selected by
    `GOOGLE_CLOUD_LOCATION`, or the global endpoint when no region is set or in express mode.

@@ -13,9 +13,10 @@ export interface SupervisorChangeSource {
 export interface SupervisorChangeWatch {
   /**
    * Settles on the next change the supervisor announces, or at once when one
-   * arrived since the previous call. Calls made while one is pending share it.
+   * arrived since the previous call. Aborting the signal withdraws the wait,
+   * so a change that comes later is kept for the next call.
    */
-  next(): Promise<void>;
+  next(signal?: AbortSignal): Promise<void>;
   dispose(): void;
 }
 
@@ -41,7 +42,7 @@ export function watchSupervisorChanges(
   const baseMs = options.retryBaseMs ?? RETRY_BASE_MS;
   const maxMs = options.retryMaxMs ?? RETRY_MAX_MS;
   let dirty = true;
-  let pending: { promise: Promise<void>; resolve: () => void } | undefined;
+  const waiters = new Set<() => void>();
   let subscription: { dispose(): void } | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
@@ -49,13 +50,13 @@ export function watchSupervisorChanges(
 
   const wake = () => {
     if (disposed) return;
-    if (pending) {
-      const { resolve } = pending;
-      pending = undefined;
-      resolve();
+    if (waiters.size === 0) {
+      dirty = true;
       return;
     }
-    dirty = true;
+    const woken = [...waiters];
+    waiters.clear();
+    for (const resolve of woken) resolve();
   };
 
   const open = () => {
@@ -84,27 +85,32 @@ export function watchSupervisorChanges(
   open();
 
   return {
-    next() {
-      if (dirty || disposed) {
-        dirty = false;
+    next(signal) {
+      if (dirty || disposed || signal?.aborted) {
+        if (!signal?.aborted) dirty = false;
         return Promise.resolve();
       }
-      if (!pending) {
-        let resolve = () => {};
-        const promise = new Promise<void>((done) => {
-          resolve = done;
-        });
-        pending = { promise, resolve };
-      }
-      return pending.promise;
+      return new Promise<void>((resolve) => {
+        const done = () => {
+          signal?.removeEventListener('abort', withdraw);
+          resolve();
+        };
+        const withdraw = () => {
+          waiters.delete(done);
+          resolve();
+        };
+        waiters.add(done);
+        signal?.addEventListener('abort', withdraw, { once: true });
+      });
     },
     dispose() {
       disposed = true;
       if (retryTimer) clearTimeout(retryTimer);
       subscription?.dispose();
       subscription = undefined;
-      pending?.resolve();
-      pending = undefined;
+      const woken = [...waiters];
+      waiters.clear();
+      for (const resolve of woken) resolve();
     },
   };
 }
