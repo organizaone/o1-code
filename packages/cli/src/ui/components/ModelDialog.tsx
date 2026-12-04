@@ -174,6 +174,10 @@ const MAX_MODEL_ITEMS_TO_SHOW = 10;
 // sits in the list. Adjust this whenever the surrounding layout changes, and
 // re-verify with an E2E height sweep rather than guessing.
 const MODEL_DIALOG_FIXED_ROWS = 14;
+// Rows a full-height frame keeps free besides those: the Effort row and its
+// gap, which come and go as the cursor moves, and one for a wrapped hint. The
+// list no longer stops at ten there, so without them the frame overflows.
+const MODEL_DIALOG_FILL_SPARE_ROWS = 3;
 const MODEL_OPTION_ROW_HEIGHT = 1;
 const MODEL_OPTION_ROW_HEIGHT_WITH_DESCRIPTION = 2;
 
@@ -514,6 +518,7 @@ export function ModelDialog({
             Math.floor(
               (availableTerminalHeight -
                 MODEL_DIALOG_FIXED_ROWS -
+                (frameHeight === undefined ? 0 : MODEL_DIALOG_FILL_SPARE_ROWS) -
                 gatewayDetailRows -
                 errorMessageRows) /
                 modelOptionRowHeight,

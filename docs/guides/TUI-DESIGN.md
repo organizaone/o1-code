@@ -168,7 +168,9 @@ settings, session pickers, authentication and the others listed there) takes eve
 pinned header, less the exit warnings; MainContent, the layout's dialog box and DialogManager read
 that one list, so the box and what is drawn in it agree. Other dialogs keep the inline reservation.
 Dialogs drawn with a fixed frame (settings, extensions, session pickers, rewind, and `/model` in
-full-screen mode) take their height from that budget, never from the terminal's rows.
+full-screen mode) take their height from that budget, never from the terminal's rows. The budget
+has one source, `getDialogHeight` in `utils/dialog-height.ts`: the layouts' dialog box, DialogManager
+and every dialog that sizes itself read it instead of repeating the arithmetic.
 
 Height budgets include the pinned header, frame, notices and controls before allocating scrollable
 content. Re-measure when an optional control appears or disappears. A pending question brings itself

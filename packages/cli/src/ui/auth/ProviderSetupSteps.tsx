@@ -44,8 +44,7 @@ import { ConnectionCodeStep } from './ConnectionCodeStep.js';
 import { normalizeModelIds } from './useAuth.js';
 import { AppContext } from '../contexts/AppContext.js';
 import { UIStateContext } from '../contexts/UIStateContext.js';
-import { getDialogMaxHeight } from '../utils/layoutUtils.js';
-import { getFixedHeaderHeight } from '../components/Header.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -447,13 +446,7 @@ function ModelIdsStep({
     (constrained && uiState
       ? Math.max(
           1,
-          getDialogMaxHeight(
-            uiState.terminalHeight,
-            uiState.staticExtraHeight,
-            uiState.useTerminalBuffer
-              ? getFixedHeaderHeight(uiState.terminalWidth)
-              : 0,
-          ) -
+          getDialogHeight(uiState) -
             5 -
             (uiState.auth.authError
               ? 1 +
@@ -996,16 +989,7 @@ function DiscoveringModelIdsStep({
   const compactNotices = Boolean(
     constrained &&
       uiState &&
-      getDialogMaxHeight(
-        uiState.terminalHeight,
-        uiState.staticExtraHeight,
-        uiState.useTerminalBuffer
-          ? getFixedHeaderHeight(uiState.terminalWidth)
-          : 0,
-      ) -
-        5 -
-        (uiState.auth.authError ? 2 : 0) <
-        12,
+      getDialogHeight(uiState) - 5 - (uiState.auth.authError ? 2 : 0) < 12,
   );
   const noticeGap = compactNotices ? 0 : 1;
   const keyCheck = flow.state.keyCheck;

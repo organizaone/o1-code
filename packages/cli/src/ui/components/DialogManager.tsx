@@ -62,13 +62,7 @@ import { Help } from './Help.js';
 import { BackgroundTasksDialog } from './background-view/BackgroundTasksDialog.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
 import { t } from '../../i18n/index.js';
-import {
-  getApplicationUpdateDialogMaxHeight,
-  getDialogBudget,
-  getExitWarningHeight,
-} from '../utils/layoutUtils.js';
-import { dialogReplacesTranscript } from '../utils/transcript-dialogs.js';
-import { getFixedHeaderHeight } from './Header.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { getReasoningEffortsForConfig } from '../../acp-integration/model-configuration.js';
 
@@ -88,16 +82,9 @@ export const DialogManager = ({
   const uiState = useUIState();
   const uiActions = useUIActions();
   const { dialogOpen: bgTasksDialogOpen } = useBackgroundTaskViewState();
-  const { constrainHeight, terminalHeight, staticExtraHeight, mainAreaWidth } =
-    uiState;
-  // The same budget as the layout's dialog box (DefaultAppLayout).
-  const dialogMaxHeight = getDialogBudget(
-    terminalHeight,
-    staticExtraHeight,
-    uiState.useTerminalBuffer ? getFixedHeaderHeight(uiState.terminalWidth) : 0,
-    getExitWarningHeight(uiState.ctrlCPressedOnce, uiState.ctrlDPressedOnce),
-    uiState.useTerminalBuffer && dialogReplacesTranscript(uiState),
-  );
+  const { constrainHeight, mainAreaWidth } = uiState;
+  // The same height as the layout's dialog box.
+  const dialogMaxHeight = getDialogHeight(uiState);
   const constrainedDialogHeight = constrainHeight ? dialogMaxHeight : undefined;
   // Long list-style dialogs use this finite budget for their own internal
   // virtualization even when the outer app layout is not height-constrained.
@@ -214,21 +201,7 @@ export const DialogManager = ({
     return (
       <ApplicationUpdateDialog
         state={uiState.applicationUpdate.state}
-        // The larger of the two, as DefaultAppLayout picks for its box.
-        availableHeight={Math.max(
-          dialogMaxHeight,
-          getApplicationUpdateDialogMaxHeight(
-            terminalHeight,
-            staticExtraHeight,
-            uiState.useTerminalBuffer
-              ? getFixedHeaderHeight(uiState.terminalWidth)
-              : 0,
-            getExitWarningHeight(
-              uiState.ctrlCPressedOnce,
-              uiState.ctrlDPressedOnce,
-            ),
-          ),
-        )}
+        availableHeight={dialogMaxHeight}
         onApply={() => {
           void uiState.applicationUpdate?.apply();
         }}

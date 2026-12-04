@@ -13,7 +13,6 @@ import {
   type ScrollActions,
 } from '../contexts/ScrollContext.js';
 import { AppHeader } from '../components/AppHeader.js';
-import { getFixedHeaderHeight } from '../components/Header.js';
 import { UpdateNotification } from '../components/UpdateNotification.js';
 import { DialogManager } from '../components/DialogManager.js';
 import { Composer } from '../components/Composer.js';
@@ -33,12 +32,7 @@ import { useAgentViewState } from '../contexts/AgentViewContext.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { StreamingState } from '../types.js';
 import { getStickyTodoMaxVisibleItemsForMode } from '../utils/todoSnapshot.js';
-import {
-  getApplicationUpdateDialogMaxHeight,
-  getDialogBudget,
-  getExitWarningHeight,
-} from '../utils/layoutUtils.js';
-import { dialogReplacesTranscript } from '../utils/transcript-dialogs.js';
+import { getDialogHeight } from '../utils/dialog-height.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
 import { theme } from '../semantic-colors.js';
@@ -76,28 +70,7 @@ export const DefaultAppLayout: React.FC = () => {
     uiState.terminalHeight,
     uiState.useTerminalBuffer,
   );
-  const exitWarningHeight = getExitWarningHeight(
-    uiState.ctrlCPressedOnce,
-    uiState.ctrlDPressedOnce,
-  );
-  const dialogBudget = getDialogBudget(
-    uiState.terminalHeight,
-    uiState.staticExtraHeight,
-    uiState.useTerminalBuffer ? getFixedHeaderHeight(terminalWidth) : 0,
-    exitWarningHeight,
-    uiState.useTerminalBuffer && dialogReplacesTranscript(uiState),
-  );
-  const updateDialogMaxHeight = getApplicationUpdateDialogMaxHeight(
-    uiState.terminalHeight,
-    uiState.staticExtraHeight,
-    uiState.useTerminalBuffer ? getFixedHeaderHeight(terminalWidth) : 0,
-    exitWarningHeight,
-  );
-  const isCompactUpdate =
-    uiState.applicationUpdate?.visible && updateDialogMaxHeight > dialogBudget;
-  const dialogMaxHeight = isCompactUpdate
-    ? updateDialogMaxHeight
-    : dialogBudget;
+  const dialogMaxHeight = getDialogHeight(uiState);
   const dialogHeight = uiState.constrainHeight ? dialogMaxHeight : undefined;
   const shouldShowStickyTodos =
     uiState.stickyTodos !== null &&

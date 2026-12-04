@@ -724,9 +724,9 @@ describe('<ModelDialog />', () => {
       },
     );
 
-    // floor((30 - 14) / 1) = 16 rows of budget, past the 10-item max.
+    // floor((30 - 14 - 3 spare) / 1) = 13 rows of budget, past the 10-item max.
     const props = mockedSelect.mock.calls[0][0];
-    expect(props.maxItemsToShow).toBe(16);
+    expect(props.maxItemsToShow).toBe(13);
   });
 
   it('shrinks visible model options to leave room for a displayed error message', async () => {
