@@ -15,6 +15,10 @@ import { AgentSessionForegroundController } from './foreground-controller.js';
 import { createSupervisorForegroundTransport } from './supervisor-foreground-transport.js';
 import { loadAgentSessionCatalog } from './session-catalog.js';
 import { runAgentSessionDashboard } from './session-dashboard.js';
+import { watchSupervisorChanges } from './foreground-change-watch.js';
+
+const PEEK_RETRY_BASE_MS = 1_000;
+const PEEK_RETRY_MAX_MS = 30_000;
 
 export async function runAgentSessionForeground(
   onReady: () => void = () => {},
@@ -53,6 +57,7 @@ export async function runAgentSessionForeground(
       peek: (id) => supervisor.peek(id),
     }),
   );
+  const changes = watchSupervisorChanges(supervisor);
   let attached = false;
   try {
     await controller.select(sessionId);
@@ -60,9 +65,36 @@ export async function runAgentSessionForeground(
     onReady();
     let activeId = sessionId;
     let lastDashboardRequestId: string | undefined;
+    let peekFailures = 0;
     while (controller.activeSessionId) {
-      await delay(150);
-      const snapshot = await supervisor.peek(activeId);
+      // Wait for a change the supervisor announces, not a timer: an idle
+      // session sends no requests. A failed read is retried with a growing
+      // delay and never ends the session; the terminal stream is what does.
+      await Promise.race([
+        changes.next(),
+        controller.whenInactive(),
+        ...(peekFailures > 0
+          ? [
+              delay(
+                Math.min(
+                  PEEK_RETRY_MAX_MS,
+                  PEEK_RETRY_BASE_MS * 2 ** (peekFailures - 1),
+                ),
+                undefined,
+                { ref: false },
+              ),
+            ]
+          : []),
+      ]);
+      if (!controller.activeSessionId) break;
+      let snapshot: unknown;
+      try {
+        snapshot = await supervisor.peek(activeId);
+        peekFailures = 0;
+      } catch {
+        peekFailures += 1;
+        continue;
+      }
       const state = readState(snapshot);
       if (state?.['processState'] === 'exited') break;
       const requestId = readDashboardRequestId(snapshot);
@@ -111,7 +143,7 @@ export async function runAgentSessionForeground(
           await controller.select(target);
           activeId = target;
           lastDashboardRequestId = readDashboardRequestId(
-            await supervisor.peek(target),
+            await supervisor.peek(target).catch(() => undefined),
           );
         } else {
           await controller.resume();
@@ -127,6 +159,7 @@ export async function runAgentSessionForeground(
     if (!attached) await supervisor.stop(sessionId).catch(() => {});
     throw error;
   } finally {
+    changes.dispose();
     try {
       await controller.suspend();
     } finally {

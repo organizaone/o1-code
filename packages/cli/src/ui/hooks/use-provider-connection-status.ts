@@ -10,7 +10,11 @@ import { getDefaultBaseUrlForProtocol } from '@organizaone/o1-code-core/provider
 import { AuthType } from '@organizaone/o1-code-core/utils/auth-type.js';
 import { t } from '../../i18n/index.js';
 
-export type ProviderConnectionStatus = 'checking' | 'online' | 'failed';
+export type ProviderConnectionStatus =
+  | 'checking'
+  | 'online'
+  | 'failed'
+  | 'standby';
 
 const CHECK_INTERVAL_MS = 30_000;
 const CHECK_TIMEOUT_MS = 3_000;
@@ -121,11 +125,14 @@ async function checkProvider(
  * Polls the selected provider without sending credentials or request content.
  * `gateway` says the provider is an o1-gateway, which is probed at its health
  * route and whose first 503 is held until the next check confirms it.
+ * `standby` stops the checks and reports `standby` until it turns false,
+ * which checks again at once.
  */
 export function useProviderConnectionStatus(
   baseUrl: string | undefined,
   onFailure: (reason: string) => void,
   gateway = false,
+  standby = false,
 ): ProviderConnectionStatus {
   const onFailureRef = useRef(onFailure);
   onFailureRef.current = onFailure;
@@ -133,12 +140,28 @@ export function useProviderConnectionStatus(
     baseUrl: string | undefined;
     status: ProviderConnectionStatus;
   }>({ baseUrl, status: 'checking' });
+  // The last checked outcome survives a standby, so an outage that is still
+  // there afterwards is not reported a second time.
+  const lastOutcome = useRef<{
+    baseUrl: string | undefined;
+    status: ProviderConnectionStatus;
+  }>({ baseUrl, status: 'checking' });
 
   useEffect(() => {
     if (!baseUrl) return;
+    if (standby) {
+      setResult({ baseUrl, status: 'standby' });
+      return;
+    }
+    setResult((current) =>
+      current.status === 'standby' ? { baseUrl, status: 'checking' } : current,
+    );
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let previous: ProviderConnectionStatus = 'checking';
+    let previous: ProviderConnectionStatus =
+      lastOutcome.current.baseUrl === baseUrl
+        ? lastOutcome.current.status
+        : 'checking';
     let heldRestart = false;
 
     const check = async () => {
@@ -161,6 +184,7 @@ export function useProviderConnectionStatus(
       setResult({ baseUrl, status: next });
       if (reason && previous !== 'failed') onFailureRef.current(reason);
       previous = next;
+      lastOutcome.current = { baseUrl, status: next };
     };
 
     void check();
@@ -168,7 +192,7 @@ export function useProviderConnectionStatus(
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [baseUrl, gateway]);
+  }, [baseUrl, gateway, standby]);
 
   if (!baseUrl) return 'failed';
   return result.baseUrl === baseUrl ? result.status : 'checking';

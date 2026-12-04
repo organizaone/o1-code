@@ -30,6 +30,11 @@ export class AgentSessionForegroundController {
     return this.active?.sessionId;
   }
 
+  /** Settles when the attachment active now ends; at once when there is none. */
+  whenInactive(): Promise<void> {
+    return this.active ? this.active.outcome.then(() => {}) : Promise.resolve();
+  }
+
   select(sessionId: string): Promise<void> {
     return this.serialize(() => this.selectLocked(sessionId));
   }

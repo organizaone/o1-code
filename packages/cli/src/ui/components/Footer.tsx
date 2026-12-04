@@ -43,6 +43,10 @@ import {
   getProviderConnectionBaseUrl,
   useProviderConnectionStatus,
 } from '../hooks/use-provider-connection-status.js';
+import { useUserIdle } from '../hooks/use-user-idle.js';
+
+/** Without a key pressed or a turn running this long, the checks stop. */
+const PROVIDER_STANDBY_AFTER_MS = 15 * 60 * 1000;
 
 /**
  * The reasoning effort to show, `false` when off, `default` when the model
@@ -125,18 +129,20 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
     },
     [uiState.historyManager],
   );
+  const inTurn = uiState.streamingState !== StreamingState.Idle;
+  const userIdle = useUserIdle(PROVIDER_STANDBY_AFTER_MS, inTurn);
   const providerBaseUrl = getProviderConnectionBaseUrl(generationConfig);
   const providerConnection = useProviderConnectionStatus(
     providerBaseUrl,
     onProviderFailure,
     reachesOrganizaOne(generationConfig),
+    userIdle,
   );
   const contextWindowSize = generationConfig?.contextWindowSize;
   const contextPercent =
     promptTokenCount > 0 && contextWindowSize && !hideContextIndicator
       ? (promptTokenCount / contextWindowSize) * 100
       : 0;
-  const inTurn = uiState.streamingState !== StreamingState.Idle;
   // The whole session, as the provider reported it: the sum of every model's
   // prompt (cache included) and output, the same base the gateway counts.
   const sessionTokens = Object.values(
