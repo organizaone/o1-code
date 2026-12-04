@@ -66,7 +66,7 @@ import {
   getApplicationUpdateDialogMaxHeight,
   getDialogMaxHeight,
   getExitWarningHeight,
-  getFullScreenDialogMaxHeight,
+  getSessionPickerHeight,
 } from '../utils/layoutUtils.js';
 import { getFixedHeaderHeight } from './Header.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
@@ -99,18 +99,14 @@ export const DialogManager = ({
   // Long list-style dialogs use this finite budget for their own internal
   // virtualization even when the outer app layout is not height-constrained.
   const listDialogHeight = dialogMaxHeight;
-  // Matches DefaultAppLayout: in full-screen mode the session pickers take
-  // every row under the header, since the transcript is hidden behind them.
-  const sessionPickerHeight = uiState.useTerminalBuffer
-    ? getFullScreenDialogMaxHeight(
-        terminalHeight,
-        getFixedHeaderHeight(uiState.terminalWidth),
-        getExitWarningHeight(
-          uiState.ctrlCPressedOnce,
-          uiState.ctrlDPressedOnce,
-        ),
-      )
-    : listDialogHeight;
+  const sessionPickerHeight = getSessionPickerHeight(
+    terminalHeight,
+    staticExtraHeight,
+    uiState.useTerminalBuffer
+      ? getFixedHeaderHeight(uiState.terminalWidth)
+      : undefined,
+    getExitWarningHeight(uiState.ctrlCPressedOnce, uiState.ctrlDPressedOnce),
+  );
 
   if (uiState.showWelcomeBackDialog && uiState.welcomeBackInfo?.hasHistory) {
     return (

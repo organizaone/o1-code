@@ -469,9 +469,9 @@ describe('DefaultAppLayout', () => {
     ['resume', { isResumeDialogOpen: true }, false, 18],
     ['delete', { isDeleteDialogOpen: true }, false, 18],
     ['resume', { isResumeDialogOpen: true }, true, 16],
-    ['no', {}, false, 13],
+    ['another dialog than a', {}, false, 13],
   ] as const)(
-    'gives the %s session picker the rows under the header (Ctrl+C %s)',
+    'sizes %s session picker in full-screen mode (Ctrl+C pressed: %s)',
     (_name, pickerState, ctrlCPressedOnce, visibleRows) => {
       mockedUseAgentViewState.mockReturnValue({
         activeView: 'main',

@@ -21,6 +21,7 @@ import { getStickyTodoMaxVisibleItemsForMode } from '../utils/todoSnapshot.js';
 import {
   getApplicationUpdateDialogMaxHeight,
   getDialogMaxHeight,
+  getExitWarningHeight,
 } from '../utils/layoutUtils.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
@@ -42,7 +43,7 @@ export const ScreenReaderAppLayout: React.FC = () => {
     uiState.terminalHeight,
     uiState.staticExtraHeight,
     0,
-    (uiState.ctrlCPressedOnce ? 2 : 0) + (uiState.ctrlDPressedOnce ? 2 : 0),
+    getExitWarningHeight(uiState.ctrlCPressedOnce, uiState.ctrlDPressedOnce),
   );
   const isCompactUpdate =
     uiState.applicationUpdate?.visible &&

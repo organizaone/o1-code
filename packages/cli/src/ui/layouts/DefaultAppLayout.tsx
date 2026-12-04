@@ -38,6 +38,7 @@ import {
   getDialogMaxHeight,
   getExitWarningHeight,
   getFullScreenDialogMaxHeight,
+  getSessionPickerHeight,
 } from '../utils/layoutUtils.js';
 import { getLayoutTier, sideMargin } from '../utils/layout-tier.js';
 import { useBackgroundTaskViewState } from '../contexts/BackgroundTaskViewContext.js';
@@ -79,11 +80,8 @@ export const DefaultAppLayout: React.FC = () => {
   const isFullScreenAuth =
     uiState.useTerminalBuffer &&
     Boolean(uiState.auth?.isAuthDialogOpen || uiState.auth?.authError);
-  // The session pickers hide the transcript (see MainContent), so they take
-  // the screen under the header instead of the inline dialog budget.
-  const isFullScreenSessionPicker =
-    uiState.useTerminalBuffer &&
-    (uiState.isResumeDialogOpen || uiState.isDeleteDialogOpen);
+  const isSessionPickerOpen =
+    uiState.isResumeDialogOpen || uiState.isDeleteDialogOpen;
   const exitWarningHeight = getExitWarningHeight(
     uiState.ctrlCPressedOnce,
     uiState.ctrlDPressedOnce,
@@ -102,11 +100,19 @@ export const DefaultAppLayout: React.FC = () => {
   const isCompactUpdate =
     uiState.applicationUpdate?.visible &&
     updateDialogMaxHeight > inlineDialogMaxHeight;
-  const dialogMaxHeight =
-    isFullScreenAuth || isFullScreenSessionPicker
-      ? getFullScreenDialogMaxHeight(
+  const dialogMaxHeight = isFullScreenAuth
+    ? getFullScreenDialogMaxHeight(
+        uiState.terminalHeight,
+        getFixedHeaderHeight(terminalWidth),
+        exitWarningHeight,
+      )
+    : isSessionPickerOpen
+      ? getSessionPickerHeight(
           uiState.terminalHeight,
-          getFixedHeaderHeight(terminalWidth),
+          uiState.staticExtraHeight,
+          uiState.useTerminalBuffer
+            ? getFixedHeaderHeight(terminalWidth)
+            : undefined,
           exitWarningHeight,
         )
       : isCompactUpdate

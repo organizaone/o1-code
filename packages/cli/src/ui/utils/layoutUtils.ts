@@ -102,6 +102,26 @@ export const getFullScreenDialogMaxHeight = (
 ): number =>
   Math.max(1, terminalHeight - pinnedHeaderHeight - exitWarningHeight);
 
+/**
+ * Rows of the `/resume` and `/delete` session pickers. They hide the
+ * transcript in full-screen mode, so there they take the full-screen budget;
+ * elsewhere they keep the inline one. The layout's dialog box and the picker
+ * both read this, so the list is sized to the box it is drawn in.
+ */
+export const getSessionPickerHeight = (
+  terminalHeight: number,
+  staticExtraHeight: number,
+  fullScreenHeaderHeight: number | undefined,
+  exitWarningHeight: number,
+): number =>
+  fullScreenHeaderHeight === undefined
+    ? getDialogMaxHeight(terminalHeight, staticExtraHeight)
+    : getFullScreenDialogMaxHeight(
+        terminalHeight,
+        fullScreenHeaderHeight,
+        exitWarningHeight,
+      );
+
 export const getApplicationUpdateDialogMaxHeight = (
   terminalHeight: number,
   staticExtraHeight: number,

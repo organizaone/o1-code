@@ -29,7 +29,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - In full-screen mode the `/resume` and `/delete` pickers fill the screen under the header. They
   were held to the inline dialog budget, which left five blank rows at the bottom while the list
-  was sized for the whole terminal and lost the gaps between sessions to fit.
+  was sized for the whole terminal and lost the gaps between sessions to fit. In the other modes
+  the pickers keep the inline budget, now with a list sized to it, so the footer is no longer cut.
 - A session run under the agent supervisor no longer closes with "Timed out waiting for Agent View
   supervisor response" after a long idle spell, a machine sleep or a slow disk: the foreground
   reads the session only when the supervisor announces a change, instead of every 150 ms, and a

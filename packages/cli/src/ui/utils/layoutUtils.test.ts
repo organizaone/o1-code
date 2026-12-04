@@ -12,6 +12,7 @@ import {
   getExitWarningHeight,
   getFullScreenDialogMaxHeight,
   getInputViewportHeight,
+  getSessionPickerHeight,
 } from './layoutUtils.js';
 
 describe('layoutUtils', () => {
@@ -53,6 +54,13 @@ describe('layoutUtils', () => {
     expect(getFullScreenDialogMaxHeight(24, 6, 0)).toBe(18);
     expect(getFullScreenDialogMaxHeight(24, 6, 2)).toBe(16);
     expect(getFullScreenDialogMaxHeight(4, 6, 2)).toBe(1);
+  });
+
+  it('gives the session pickers the full screen only in full-screen mode', () => {
+    expect(getSessionPickerHeight(24, 3, 6, 2)).toBe(16);
+    expect(getSessionPickerHeight(24, 3, undefined, 2)).toBe(
+      getDialogMaxHeight(24, 3),
+    );
   });
 
   it('clamps optional dialog heights to whole positive rows', () => {

@@ -657,7 +657,7 @@ never leaves; it only shortens from the start.
   so the step returns on the next connection.
 - **Session pickers** (`components/SessionPicker.tsx`, `/resume` and `/delete`): in full-screen
   mode the transcript is hidden and the picker takes every row under the pinned header, less the
-  exit warnings; the inline dialog reservation does not apply. The list is sized from the rows the
+  exit warnings; the inline dialog reservation applies only in the other modes. The list is sized from the rows the
   layout gives the picker, never from the terminal's, so the spacing between sessions holds.
 - **Opening a session** (`components/SessionOpeningIndicator.tsx`): once `/resume` picks a
   session, the picker closes at once and a panel with one row of content takes the input's place
