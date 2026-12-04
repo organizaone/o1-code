@@ -24,6 +24,12 @@ export interface RewindSelectorProps {
   onCancel: () => void;
   fileCheckpointingEnabled: boolean;
   fileHistoryService: FileHistoryService;
+  /**
+   * Rows the pick list takes, frame included; defaults to the terminal's
+   * rows minus one. A dialog passes the rows its layout box has, so the
+   * frame is neither cut nor shorter than the box.
+   */
+  availableHeight?: number;
 }
 
 const MAX_VISIBLE_ITEMS = 7;
@@ -158,8 +164,10 @@ export function RewindSelector({
   onCancel,
   fileCheckpointingEnabled,
   fileHistoryService,
+  availableHeight,
 }: RewindSelectorProps) {
-  const { columns: width, rows: height } = useTerminalSize();
+  const { columns: width, rows: terminalRows } = useTerminalSize();
+  const height = Math.max(1, availableHeight ?? terminalRows - 1);
   const userTurns = useMemo(() => getUserTurns(history), [history]);
 
   const [selectedIndex, setSelectedIndex] = useState(userTurns.length - 1);
@@ -524,7 +532,7 @@ export function RewindSelector({
     <Box
       flexDirection="column"
       width={boxWidth}
-      height={height - 1}
+      height={height}
       overflow="hidden"
     >
       <Box
@@ -532,7 +540,7 @@ export function RewindSelector({
         borderStyle="round"
         borderColor={theme.border.default}
         width={boxWidth}
-        height={height - 1}
+        height={height}
         overflow="hidden"
       >
         {/* Header */}

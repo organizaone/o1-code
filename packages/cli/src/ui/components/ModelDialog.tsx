@@ -155,6 +155,12 @@ interface ModelDialogProps {
   /** Override which settings scope to persist the selection to. */
   persistScope?: 'workspace' | 'user';
   availableTerminalHeight?: number;
+  /**
+   * Stretch the frame to `availableTerminalHeight` and let the list use those
+   * rows past the usual cap. Full-screen mode sets it: the dialog takes the
+   * conversation's place, and a shorter frame leaves the screen's bottom bare.
+   */
+  fillHeight?: boolean;
 }
 
 const MAX_MODEL_ITEMS_TO_SHOW = 10;
@@ -322,7 +328,12 @@ export function ModelDialog({
   isImageModelMode,
   persistScope,
   availableTerminalHeight,
+  fillHeight = false,
 }: ModelDialogProps): React.JSX.Element {
+  const frameHeight =
+    fillHeight && availableTerminalHeight !== undefined
+      ? availableTerminalHeight
+      : undefined;
   const config = useContext(ConfigContext);
   const uiState = useContext(UIStateContext);
   const currentUIState = useRef(uiState);
@@ -499,7 +510,7 @@ export function ModelDialog({
       : Math.max(
           1,
           Math.min(
-            MAX_MODEL_ITEMS_TO_SHOW,
+            frameHeight === undefined ? MAX_MODEL_ITEMS_TO_SHOW : Infinity,
             Math.floor(
               (availableTerminalHeight -
                 MODEL_DIALOG_FIXED_ROWS -
@@ -1230,6 +1241,8 @@ export function ModelDialog({
       flexDirection="column"
       padding={1}
       width="100%"
+      height={frameHeight}
+      overflow={frameHeight === undefined ? undefined : 'hidden'}
     >
       <Box>
         <Text bold>

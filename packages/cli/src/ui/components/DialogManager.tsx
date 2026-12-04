@@ -214,14 +214,20 @@ export const DialogManager = ({
     return (
       <ApplicationUpdateDialog
         state={uiState.applicationUpdate.state}
-        availableHeight={getApplicationUpdateDialogMaxHeight(
-          terminalHeight,
-          staticExtraHeight,
-          uiState.useTerminalBuffer
-            ? getFixedHeaderHeight(uiState.terminalWidth)
-            : 0,
-          (uiState.ctrlCPressedOnce ? 2 : 0) +
-            (uiState.ctrlDPressedOnce ? 2 : 0),
+        // The larger of the two, as DefaultAppLayout picks for its box.
+        availableHeight={Math.max(
+          dialogMaxHeight,
+          getApplicationUpdateDialogMaxHeight(
+            terminalHeight,
+            staticExtraHeight,
+            uiState.useTerminalBuffer
+              ? getFixedHeaderHeight(uiState.terminalWidth)
+              : 0,
+            getExitWarningHeight(
+              uiState.ctrlCPressedOnce,
+              uiState.ctrlDPressedOnce,
+            ),
+          ),
         )}
         onApply={() => {
           void uiState.applicationUpdate?.apply();
@@ -318,6 +324,7 @@ export const DialogManager = ({
         isImageModelMode={uiState.isImageModelMode}
         persistScope={uiState.modelDialogPersistScope}
         availableTerminalHeight={listDialogHeight}
+        fillHeight={uiState.useTerminalBuffer}
       />
     );
   }
@@ -601,6 +608,7 @@ export const DialogManager = ({
         onCancel={uiActions.closeRewindSelector}
         fileCheckpointingEnabled={config.getFileCheckpointingEnabled()}
         fileHistoryService={config.getFileHistoryService()}
+        availableHeight={listDialogHeight}
       />
     );
   }

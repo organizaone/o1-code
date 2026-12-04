@@ -707,6 +707,28 @@ describe('<ModelDialog />', () => {
     expect(props.maxItemsToShow).toBe(10);
   });
 
+  it('lets a full-height dialog show more than the default max', () => {
+    renderComponent(
+      { availableTerminalHeight: 30, fillHeight: true },
+      {
+        getModel: vi.fn(() => 'model-1'),
+        getAuthType: vi.fn(() => AuthType.USE_OPENAI),
+        getAllConfiguredModels: vi.fn(() =>
+          Array.from({ length: 20 }, (_, i) => ({
+            id: `model-${i + 1}`,
+            label: `Model ${i + 1}`,
+            description: '',
+            authType: AuthType.USE_OPENAI,
+          })),
+        ),
+      },
+    );
+
+    // floor((30 - 14) / 1) = 16 rows of budget, past the 10-item max.
+    const props = mockedSelect.mock.calls[0][0];
+    expect(props.maxItemsToShow).toBe(16);
+  });
+
   it('shrinks visible model options to leave room for a displayed error message', async () => {
     const switchModel = vi.fn().mockRejectedValue(new Error('network down'));
 

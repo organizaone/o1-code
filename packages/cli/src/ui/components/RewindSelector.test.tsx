@@ -95,6 +95,29 @@ describe('RewindSelector', () => {
     expect(lastFrame()).toContain('› #2 second prompt');
   });
 
+  it.each([
+    [undefined, 29],
+    [20, 20],
+  ])(
+    'draws the pick list frame in availableHeight %s',
+    (availableHeight, frameRows) => {
+      const { lastFrame } = render(
+        <RewindSelector
+          history={[userTurn(1, 'first prompt')]}
+          onRewind={vi.fn()}
+          onCancel={vi.fn()}
+          fileCheckpointingEnabled={false}
+          fileHistoryService={fileHistoryService}
+          availableHeight={availableHeight}
+        />,
+      );
+
+      const lines = (lastFrame() ?? '').split('\n');
+      expect(lines).toHaveLength(frameRows);
+      expect(lines.at(-1)).toContain('╰');
+    },
+  );
+
   it('navigates the pick list with arrow keys and cancels with Escape', () => {
     const onCancel = vi.fn();
 

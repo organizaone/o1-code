@@ -28,6 +28,17 @@ describe('dialogReplacesTranscript', () => {
     expect(dialogReplacesTranscript({ ...closed, [flag]: true })).toBe(true);
   });
 
+  it('is true while the application update dialog shows', () => {
+    expect(
+      dialogReplacesTranscript({
+        ...closed,
+        applicationUpdate: {
+          visible: true,
+        } as TranscriptDialogState['applicationUpdate'],
+      }),
+    ).toBe(true);
+  });
+
   it('is true while authentication is in progress', () => {
     expect(
       dialogReplacesTranscript({

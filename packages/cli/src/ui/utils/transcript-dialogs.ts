@@ -22,6 +22,7 @@ export type TranscriptDialogState = Pick<
   | 'isRemoteDialogOpen'
   | 'confirmationRequest'
   | 'auth'
+  | 'applicationUpdate'
 >;
 
 /**
@@ -50,4 +51,6 @@ export const dialogReplacesTranscript = (
   Boolean(state.confirmationRequest) ||
   Boolean(state.auth?.isAuthDialogOpen) ||
   Boolean(state.auth?.isAuthenticating) ||
-  Boolean(state.auth?.authError);
+  Boolean(state.auth?.authError) ||
+  // DefaultAppLayout leaves MainContent out while the update dialog shows.
+  Boolean(state.applicationUpdate?.visible);
