@@ -30,6 +30,7 @@ import { keyMatchers, Command } from '../../keyMatchers.js';
 import { MaxSizedBox } from '../shared/MaxSizedBox.js';
 import { theme } from '../../semantic-colors.js';
 import { glyphs } from '../../glyphs.js';
+import { useMarkerSpinnerFrame } from '../RespondingSpinner.js';
 import { useConfig } from '../../contexts/ConfigContext.js';
 import {
   buildBackgroundEntryLabel,
@@ -787,11 +788,17 @@ const AgentDetailBody: React.FC<{
   const liveActivity =
     activities.length > 0 ? activities[activities.length - 1] : undefined;
   const historyActivities = activities.slice(0, -1);
+  const isLive = (activity: (typeof activities)[number]) =>
+    activity.status === 'running' && entry.status === 'running';
+  // Undefined when nothing runs, which also stops the frame timer. The hook
+  // lives here, re-rendering the whole body per frame, because MaxSizedBox
+  // needs the rows as flat children with the live row as one string; this
+  // view only shows while an approval or save prompt covers the dashboard.
+  const spinnerFrame = useMarkerSpinnerFrame(activities.some(isLive));
   const activityMarker = (activity: (typeof activities)[number]) => {
     if (activity.status === 'completed') return '✓';
     if (activity.status === 'failed') return '✕';
-    if (activity.status === 'running' && entry.status === 'running')
-      return glyphs().dot;
+    if (isLive(activity)) return spinnerFrame ?? glyphs().dot;
     return '·';
   };
   const liveFullLabel = liveActivity

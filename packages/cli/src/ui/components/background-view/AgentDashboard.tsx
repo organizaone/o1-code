@@ -11,6 +11,7 @@ import { t } from '../../../i18n/index.js';
 import { theme, extendedTheme } from '../../semantic-colors.js';
 import { getCachedStringWidth } from '../../utils/textUtils.js';
 import { glyphs } from '../../glyphs.js';
+import { useMarkerSpinnerFrame } from '../RespondingSpinner.js';
 import {
   computeAgentTreeInfo,
   computeUserBlockingIds,
@@ -60,6 +61,13 @@ function toneColor(tone: AgentDashboardTone): string {
     running: extendedTheme.ui.brand,
   }[tone];
 }
+/**
+ * The running marker as its own component, so each spinner frame re-renders
+ * one cell rather than the whole dashboard. Unmounting stops the timer.
+ */
+function RunningMarker({ fallback }: { fallback: string }) {
+  return <>{useMarkerSpinnerFrame(true) ?? fallback}</>;
+}
 function DashboardLine({
   value,
   width,
@@ -67,9 +75,19 @@ function DashboardLine({
   value: AgentDashboardLine;
   width: number;
 }) {
+  const text = dashboardSingleLine(value.text || ' ', width);
+  const marker = glyphs().dot;
+  const animated = value.spinner === true && text.startsWith(marker);
   return (
     <Text color={toneColor(value.tone)} bold={value.bold} wrap="truncate-end">
-      {dashboardSingleLine(value.text || ' ', width)}
+      {animated ? (
+        <>
+          <RunningMarker fallback={marker} />
+          {text.slice(marker.length)}
+        </>
+      ) : (
+        text
+      )}
     </Text>
   );
 }
