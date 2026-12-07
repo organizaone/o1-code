@@ -1229,6 +1229,7 @@ export default {
   // Exit Screen / Stats
   'Agent powering down. Goodbye!': 'エージェントを終了します。さようなら!',
   'To continue this session, run': 'このセッションを続行するには、次を実行:',
+  'or, by its ID,': 'または ID で:',
   'Interaction Summary': 'インタラクション概要',
   'Session ID:': 'セッションID:',
   'Tool Calls:': 'ツール呼び出し:',

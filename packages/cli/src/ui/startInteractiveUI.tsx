@@ -69,6 +69,7 @@ import { stopAndGetCapturedInput } from '../utils/earlyInputCapture.js';
 import { t } from '../i18n/index.js';
 import { profileCheckpoint } from '../utils/startupProfiler.js';
 import { writeStderrLine, writeStdoutLine } from '../utils/stdioHelpers.js';
+import { resumeNameArgument } from './utils/resume-hint.js';
 import { sanitizeTerminalText } from './utils/textUtils.js';
 import { startPostRenderPrefetches } from '../startup/startup-prefetch.js';
 import { computeWindowTitle, writeTerminalTitle } from './utils/windowTitle.js';
@@ -536,8 +537,15 @@ export async function startInteractiveUI(
         // recorder first — it is registered earlier in the cleanup chain
         // in llm.tsx; keep that registration order.
         if (isValidSessionId(sessionId) && (await stat(sessionFile)).size > 0) {
+          // The name passes the same paste-safety gate in resumeNameArgument;
+          // it falls back to the ID alone when the name could not be pasted.
+          const resumeName = resumeNameArgument(
+            config.getChatRecordingService()?.getCurrentCustomTitle(),
+          );
           writeStdoutLine(
-            `\n${t('To continue this session, run')}\no1-code --resume ${sessionId}`,
+            resumeName
+              ? `\n${t('To continue this session, run')}\no1-code --resume ${resumeName}\n${t('or, by its ID,')}\no1-code --resume ${sessionId}`
+              : `\n${t('To continue this session, run')}\no1-code --resume ${sessionId}`,
           );
         }
       }

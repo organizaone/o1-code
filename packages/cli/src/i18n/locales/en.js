@@ -2671,6 +2671,7 @@ export default {
   // ============================================================================
   'Agent powering down. Goodbye!': 'Agent powering down. Goodbye!',
   'To continue this session, run': 'To continue this session, run',
+  'or, by its ID,': 'or, by its ID,',
   'Interaction Summary': 'Interaction Summary',
   'Session ID:': 'Session ID:',
   'Tool Calls:': 'Tool Calls:',

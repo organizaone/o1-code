@@ -648,7 +648,10 @@ never leaves; it only shortens from the start.
 - **Exit summary** (`QuittingDisplay.tsx`): default five-second countdown, with
   a connection-type row in the statistics identifying the active API protocol,
   recognized provider, and authentication by API key, browser account login,
-  o1-gateway/o1-connect, or application default credentials.
+  o1-gateway/o1-connect, or application default credentials. Below the statistics, a session
+  with messages shows how to continue it: `o1-code --resume` with the session's name when it has
+  one that is safe to paste into a shell, then by its ID; without a name, by ID only. The same
+  lines are echoed to the terminal after exit, outside the alternate screen.
   Esc and Ctrl+C exit immediately without saving pending preferences; their hint
   remains visible during the countdown and when paused. Footer hints and errors
   align with the checkbox column, with one blank line after the choices.
@@ -671,8 +674,8 @@ never leaves; it only shortens from the start.
   the settings JSON is not shown.
 - **Display-mode step** (`auth/DisplayModeStep.tsx`): after a successful connection, as long as
   `ui.displayMode` is not saved in the User scope, the dialog ends on one more step (`› display`,
-  `step N of N`): `✓ Account connected.`, the question, Detailed (preselected, `as today`) and
-  Summary with one line each, and from 100 columns a preview of the highlighted mode built from the
+  `step N of N`): `✓ Account connected.`, the question, Detailed (`as today`) and Summary
+  (preselected) with one line each, and from 100 columns a preview of the highlighted mode built from the
   same row components. Enter saves the mode for the user and applies it; Esc closes without saving,
   so the step returns on the next connection.
 - **Session pickers** (`components/SessionPicker.tsx`, `/resume` and `/delete`): in full-screen

@@ -53,6 +53,7 @@ const renderWithMockedStats = (
   promptCount: number = 5,
   chatRecordingEnabled: boolean = true,
   connection?: ContentGeneratorConfig,
+  sessionName?: string,
 ) => {
   useSessionStatsMock.mockReturnValue({
     stats: {
@@ -70,7 +71,9 @@ const renderWithMockedStats = (
   const mockConfig = {
     getContentGeneratorConfig: () => connection,
     getChatRecordingService: vi.fn(() =>
-      chatRecordingEnabled ? ({} as never) : undefined,
+      chatRecordingEnabled
+        ? ({ getCurrentCustomTitle: () => sessionName } as never)
+        : undefined,
     ),
   };
 
@@ -275,6 +278,54 @@ describe('<SessionSummaryDisplay />', () => {
     expect(output).toContain('To continue this session, run');
     expect(output).toContain('o1-code --resume test-session-id-12345');
     expect(output).toMatchSnapshot();
+  });
+
+  const emptyMetrics = (): SessionMetrics => ({
+    models: {},
+    tools: {
+      totalCalls: 0,
+      totalSuccess: 0,
+      totalFail: 0,
+      totalDurationMs: 0,
+      totalDecisions: { accept: 0, reject: 0, modify: 0 },
+      byName: {},
+    },
+    files: { totalLinesAdded: 0, totalLinesRemoved: 0 },
+  });
+
+  it('offers the session name first and the ID after it', () => {
+    const output =
+      renderWithMockedStats(
+        emptyMetrics(),
+        'test-session-id-12345',
+        5,
+        true,
+        undefined,
+        'fix login',
+      ).lastFrame() ?? '';
+
+    expect(output).toContain(
+      'To continue this session, run o1-code --resume "fix login"',
+    );
+    expect(output).toContain(
+      'or, by its ID, o1-code --resume test-session-id-12345',
+    );
+  });
+
+  it('offers only the ID when the name cannot be pasted into a shell', () => {
+    const output =
+      renderWithMockedStats(
+        emptyMetrics(),
+        'test-session-id-12345',
+        5,
+        true,
+        undefined,
+        'costs $HOME',
+      ).lastFrame() ?? '';
+
+    expect(output).toContain('o1-code --resume test-session-id-12345');
+    expect(output).not.toContain('$HOME');
+    expect(output).not.toContain('or, by its ID,');
   });
 
   it('does not show resume message when there are no messages', () => {

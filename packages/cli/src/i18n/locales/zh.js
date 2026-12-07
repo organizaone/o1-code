@@ -1993,6 +1993,7 @@ export default {
   // ============================================================================
   'Agent powering down. Goodbye!': 'O1-Code 正在关闭，再见！',
   'To continue this session, run': '要继续此会话，请运行',
+  'or, by its ID,': '或按 ID 运行',
   'Interaction Summary': '交互摘要',
   'Session ID:': '会话 ID：',
   'Tool Calls:': '工具调用：',
