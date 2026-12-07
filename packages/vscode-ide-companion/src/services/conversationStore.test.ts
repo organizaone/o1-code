@@ -95,9 +95,9 @@ describe('ConversationStore', () => {
     const { context } = createContext();
     const store = new ConversationStore(context);
 
+    await store.createConversation();
+    await store.createConversation();
     const first = await store.createConversation();
-    await store.createConversation();
-    await store.createConversation();
 
     expect(await recordFiles()).toEqual([]);
     expect(await store.getConversation(first.id)).toMatchObject({
@@ -353,12 +353,77 @@ describe('ConversationStore', () => {
     expect(await recordFiles()).toEqual([]);
   });
 
-  it('ignores a malformed record instead of failing', async () => {
+  it('moves a malformed record aside instead of overwriting it', async () => {
     const store = new ConversationStore(createContext().context);
     await store.upsertConversation(conversation('session-1', [user('a')]));
     const [file] = await recordFiles();
     await fs.writeFile(path.join(storageDir, 'conversations', file!), '{');
 
     expect(await store.getConversation('session-1')).toBeNull();
+    await store.upsertConversation(conversation('session-1', [user('b')]));
+
+    const files = await recordFiles();
+    const aside = files.filter((name) => name.endsWith('.corrupt'));
+    expect(aside).toHaveLength(1);
+    expect(
+      await fs.readFile(
+        path.join(storageDir, 'conversations', aside[0]!),
+        'utf-8',
+      ),
+    ).toBe('{');
+    expect((await store.getConversation('session-1'))?.messages).toEqual([
+      user('b'),
+    ]);
+  });
+
+  it('serializes updates from two stores over the same directory', async () => {
+    const first = new ConversationStore(createContext().context);
+    const second = new ConversationStore(createContext().context);
+    await first.upsertConversation(conversation('shared', [user('start')]));
+
+    await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        (i % 2 === 0 ? first : second).addMessage(
+          'shared',
+          assistant(`m${i}`, i),
+        ),
+      ),
+    );
+
+    const stored = await first.getConversation('shared');
+    expect(stored?.messages).toHaveLength(11);
+  });
+
+  it('migrates once for every store over the same directory', async () => {
+    const legacy = [conversation('legacy-1', [user('one')])];
+    const a = createContext({ [LEGACY_CONVERSATIONS_KEY]: legacy });
+    const b = createContext({ [LEGACY_CONVERSATIONS_KEY]: legacy });
+    const first = new ConversationStore(a.context);
+    const second = new ConversationStore(b.context);
+
+    await first.addMessage('legacy-1', assistant('newer'));
+    const restored = await second.getConversation('legacy-1');
+
+    expect(restored?.messages.map((m) => m.content)).toEqual(['one', 'newer']);
+  });
+
+  it('drops the empty draft a new conversation replaces', async () => {
+    const store = new ConversationStore(createContext().context);
+    const abandoned = await store.createConversation();
+    const kept = await store.createConversation();
+
+    expect(await store.getConversation(abandoned.id)).toBeNull();
+    expect(await store.getConversation(kept.id)).not.toBeNull();
+  });
+
+  it('lists legacy records while the migration has not succeeded', async () => {
+    const legacy = [conversation('legacy-1', [user('one')])];
+    const { context } = createContext({ [LEGACY_CONVERSATIONS_KEY]: legacy });
+    await fs.writeFile(path.join(storageDir, 'conversations'), 'blocker');
+    const store = new ConversationStore(context);
+
+    expect((await store.getAllConversations()).map((c) => c.id)).toEqual([
+      'legacy-1',
+    ]);
   });
 });

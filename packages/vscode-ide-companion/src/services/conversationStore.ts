@@ -55,18 +55,44 @@ function isMissingFile(error: unknown): boolean {
  * A conversation created with no messages stays in memory until its first
  * message, so opening empty chats leaves nothing on disk.
  */
+interface DirectoryState {
+  queue: Promise<unknown>;
+  migrated: boolean;
+}
+
+/**
+ * Every chat surface builds its own store over the same directory, so the
+ * queue and the migration state are shared per directory: otherwise one
+ * store's read-modify-write could overwrite another's update, and a late
+ * migration could replace a record another store had already changed.
+ */
+const directoryStates = new Map<string, DirectoryState>();
+
 export class ConversationStore {
   private readonly context: vscode.ExtensionContext;
   private readonly drafts = new Map<string, Conversation>();
   private currentConversationId: string | null = null;
-  private queue: Promise<unknown> = Promise.resolve();
-  private migrated = false;
 
   constructor(context: vscode.ExtensionContext) {
     this.context = context;
   }
 
+  private get shared(): DirectoryState {
+    const key = this.directory;
+    let state = directoryStates.get(key);
+    if (!state) {
+      state = { queue: Promise.resolve(), migrated: false };
+      directoryStates.set(key, state);
+    }
+    return state;
+  }
+
+  private get migrated(): boolean {
+    return this.shared.migrated;
+  }
+
   async createConversation(title: string = 'New Chat'): Promise<Conversation> {
+    this.dropAbandonedDraft();
     const now = Date.now();
     const conversation: Conversation = {
       id: `conv_${now}_${Math.random().toString(36).slice(2, 11)}`,
@@ -84,8 +110,15 @@ export class ConversationStore {
     return this.run(async () => {
       const stored = await this.readAllRecords();
       const ids = new Set(stored.map((conversation) => conversation.id));
-      const drafts = [...this.drafts.values()].filter((d) => !ids.has(d.id));
-      return [...stored, ...drafts].map(cloneConversation);
+      const legacy = this.migrated ? [] : this.legacyRecords();
+      const extra = [...legacy, ...this.drafts.values()].filter((c) => {
+        if (ids.has(c.id)) {
+          return false;
+        }
+        ids.add(c.id);
+        return true;
+      });
+      return [...stored, ...extra].map(cloneConversation);
     });
   }
 
@@ -103,6 +136,10 @@ export class ConversationStore {
     await this.run(async () => {
       const conversation = await this.load(conversationId);
       if (!conversation) {
+        logger.warn(
+          '[ConversationStore] addMessage: conversation not found:',
+          conversationId,
+        );
         return;
       }
       conversation.messages.push({ ...message });
@@ -264,16 +301,25 @@ export class ConversationStore {
     this.currentConversationId = id;
   }
 
+  /** The empty draft a new conversation replaces has nothing to keep. */
+  private dropAbandonedDraft(): void {
+    const current = this.currentConversationId;
+    if (current && this.drafts.get(current)?.messages.length === 0) {
+      this.drafts.delete(current);
+    }
+  }
+
   /**
    * Runs store operations one at a time, after the legacy migration, so a
    * read-modify-write of one record never interleaves with another.
    */
   private run<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(async () => {
+    const shared = this.shared;
+    const result = shared.queue.then(async () => {
       await this.migrateLegacyState();
       return operation();
     });
-    this.queue = result.catch(() => undefined);
+    shared.queue = result.catch(() => undefined);
     return result;
   }
 
@@ -341,10 +387,34 @@ export class ConversationStore {
       parsed = undefined;
     }
     if (!isConversation(parsed) || parsed.id !== id) {
-      logger.warn('[ConversationStore] Ignoring a malformed record for:', id);
+      await this.quarantineRecord(id);
       return null;
     }
     return parsed;
+  }
+
+  /**
+   * Moves an unreadable record aside rather than letting the next write
+   * replace it, so its content can still be recovered by hand.
+   */
+  private async quarantineRecord(id: string): Promise<void> {
+    const file = this.recordPath(id);
+    const aside = `${file}.${Date.now()}.corrupt`;
+    try {
+      await fs.rename(file, aside);
+      logger.warn(
+        '[ConversationStore] Moved an unreadable record aside:',
+        id,
+        aside,
+      );
+    } catch (error) {
+      logger.warn(
+        '[ConversationStore] Could not move an unreadable record aside:',
+        id,
+      );
+      logger.warn(error);
+      throw error;
+    }
   }
 
   private async readAllRecords(): Promise<Conversation[]> {
@@ -410,7 +480,7 @@ export class ConversationStore {
       LEGACY_CONVERSATIONS_KEY,
     );
     if (legacy === undefined) {
-      this.migrated = true;
+      // Not cached: a profile with no legacy value now is cheap to re-check.
       return;
     }
 
@@ -424,7 +494,7 @@ export class ConversationStore {
         LEGACY_CONVERSATIONS_KEY,
         undefined,
       );
-      this.migrated = true;
+      this.shared.migrated = true;
     } catch (error) {
       logger.error(
         '[ConversationStore] Failed to migrate conversations out of globalState; will retry:',
