@@ -167,7 +167,8 @@ function areMetricsEqual(a: SessionMetrics, b: SessionMetrics): boolean {
   if (
     a.aiCredits?.nano !== b.aiCredits?.nano ||
     a.aiCredits?.reported !== b.aiCredits?.reported ||
-    a.aiCredits?.partial !== b.aiCredits?.partial
+    a.aiCredits?.partial !== b.aiCredits?.partial ||
+    a.aiCredits?.tokens !== b.aiCredits?.tokens
   ) {
     return false;
   }

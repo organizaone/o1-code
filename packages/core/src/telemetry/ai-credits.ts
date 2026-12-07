@@ -43,23 +43,75 @@ export interface AiCreditsMetrics {
    * or the sum left the exact integer range.
    */
   partial: boolean;
+  /**
+   * Tokens of the responses billed in credits. Counted per response rather
+   * than per model id, since a response may name the model the gateway picked
+   * instead of the Copilot id it was asked for.
+   */
+  tokens: number;
 }
 
-/** Adds one response to the session's AI Credits; returns the new state. */
+/** The session's usage in the unit the current model is billed in. */
+export type SessionUsage =
+  | { unit: 'aiCredits'; nano: number }
+  | { unit: 'tokens'; tokens: number };
+
+/**
+ * The session's usage to show for the current model. A GitHub Copilot model
+ * shows the session's AI Credits once the gateway reported any; any other
+ * model shows the tokens not billed in credits, so switching away from
+ * Copilot moves the count to tokens instead of freezing on the credits.
+ */
+export function sessionUsageForModel(
+  sessionTokens: number,
+  credits: AiCreditsMetrics | undefined,
+  model: string | undefined,
+): SessionUsage {
+  if (!credits?.reported) return { unit: 'tokens', tokens: sessionTokens };
+  if (isCopilotGatewayModel(model)) {
+    return { unit: 'aiCredits', nano: credits.nano };
+  }
+  return {
+    unit: 'tokens',
+    tokens: Math.max(0, sessionTokens - credits.tokens),
+  };
+}
+
+/**
+ * Adds one response to the session's AI Credits; returns the new state.
+ * `tokens` is the response's total, counted when it is billed in credits.
+ */
 export function addAiCredits(
   current: AiCreditsMetrics | undefined,
   amount: number | undefined,
   copilot: boolean,
+  tokens = 0,
 ): AiCreditsMetrics | undefined {
   if (amount === undefined) {
     if (!copilot) return current;
-    return { nano: 0, reported: false, ...current, partial: true };
+    const base = current ?? { nano: 0, reported: false, tokens: 0 };
+    return { ...base, partial: true, tokens: base.tokens + tokens };
   }
-  const base = current ?? { nano: 0, reported: false, partial: false };
+  const base = current ?? {
+    nano: 0,
+    reported: false,
+    partial: false,
+    tokens: 0,
+  };
   const sum = base.nano + amount;
   return Number.isSafeInteger(sum)
-    ? { nano: sum, reported: true, partial: base.partial }
-    : { nano: base.nano, reported: true, partial: true };
+    ? {
+        nano: sum,
+        reported: true,
+        partial: base.partial,
+        tokens: base.tokens + tokens,
+      }
+    : {
+        nano: base.nano,
+        reported: true,
+        partial: true,
+        tokens: base.tokens + tokens,
+      };
 }
 
 /**

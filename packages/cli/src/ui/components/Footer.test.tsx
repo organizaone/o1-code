@@ -629,6 +629,41 @@ describe('<Footer />', () => {
     expect(renderWithWidth(120, base).lastFrame()).toContain('— tok');
   });
 
+  it('follows the current model from AI Credits back to tokens', () => {
+    const base = createMockUIState();
+    const model = (total: number) =>
+      ({
+        tokens: { total },
+      }) as UIState['sessionStats']['metrics']['models'][string];
+    const state = createMockUIState({
+      sessionStats: {
+        ...base.sessionStats,
+        metrics: {
+          ...base.sessionStats.metrics,
+          models: {
+            'copilot/gpt-5': model(1_000),
+            'glm-5.3': model(2_500),
+          },
+          aiCredits: {
+            nano: 420_000_000,
+            reported: true,
+            partial: false,
+            tokens: 1_000,
+          },
+        },
+      },
+    });
+    const onCopilot = renderWithWidth(120, state, {
+      getModel: vi.fn(() => 'copilot/gpt-5'),
+    }).lastFrame();
+    expect(onCopilot).toContain('0.420 AIC');
+    const onTokens = renderWithWidth(120, state, {
+      getModel: vi.fn(() => 'glm-5.3'),
+    }).lastFrame();
+    expect(onTokens).not.toContain('AIC');
+    expect(onTokens).toContain('2.50K tok');
+  });
+
   it('displays the abbreviated context percentage on narrow terminal', () => {
     const { lastFrame } = renderWithWidth(99, createMockUIState());
     expect(lastFrame()).toMatch(/\d+%/);

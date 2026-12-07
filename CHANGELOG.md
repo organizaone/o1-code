@@ -28,6 +28,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   use, and empty chats opened without a message are no longer saved.
 - Commands typed while the conversation is idle, such as `/fork`, `/branch`, `/cd`, `/recap` and
   `/advisor`, no longer refuse to run as if a response or tool call were in progress.
+- Footer: after switching from a GitHub Copilot model to one billed by tokens, the usage counts
+  tokens again instead of staying on the previous AI Credits.
 
 ## [0.37.0] - 2026-12-06
 
