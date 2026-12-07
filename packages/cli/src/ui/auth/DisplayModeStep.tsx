@@ -111,14 +111,14 @@ const SummaryPreview: React.FC = () => (
 
 /**
  * Last step of connecting a provider, shown until the person saves a display
- * mode: Detailed (preselected, today's view) or Summary. Esc is handled by
- * the dialog, which skips without saving.
+ * mode: Detailed (today's view) or Summary, which is preselected. Esc is
+ * handled by the dialog, which skips without saving.
  */
 export const DisplayModeStep: React.FC<{
   onChoose: (mode: UiDisplayMode) => void;
 }> = ({ onChoose }) => {
   const { columns } = useTerminalSize();
-  const [highlighted, setHighlighted] = useState<UiDisplayMode>('detailed');
+  const [highlighted, setHighlighted] = useState<UiDisplayMode>('summary');
   const showPreview = columns >= DISPLAY_MODE_PREVIEW_MIN_COLUMNS;
 
   const items = [
@@ -158,7 +158,7 @@ export const DisplayModeStep: React.FC<{
         <Box flexDirection="column" flexGrow={1} flexBasis={0}>
           <DescriptiveRadioButtonSelect
             items={items}
-            initialIndex={0}
+            initialIndex={items.findIndex((item) => item.value === 'summary')}
             onSelect={onChoose}
             onHighlight={setHighlighted}
             itemGap={1}

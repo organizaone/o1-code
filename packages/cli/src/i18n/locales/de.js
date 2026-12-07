@@ -1477,6 +1477,7 @@ export default {
     'Agent wird heruntergefahren. Auf Wiedersehen!',
   'To continue this session, run':
     'Um diese Sitzung fortzusetzen, führen Sie aus',
+  'or, by its ID,': 'oder, über ihre ID,',
   'Interaction Summary': 'Interaktionszusammenfassung',
   'Session ID:': 'Sitzungs-ID:',
   'Tool Calls:': 'Werkzeugaufrufe:',

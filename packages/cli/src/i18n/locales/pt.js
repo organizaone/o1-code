@@ -2417,6 +2417,7 @@ export default {
   // ============================================================================
   'Agent powering down. Goodbye!': 'Agente desligando. Adeus!',
   'To continue this session, run': 'Para continuar esta sessão, execute',
+  'or, by its ID,': 'ou, pelo ID,',
   'Interaction Summary': 'Resumo da Interação',
   'Session ID:': 'ID da Sessão:',
   'Tool Calls:': 'Chamadas de Ferramenta:',

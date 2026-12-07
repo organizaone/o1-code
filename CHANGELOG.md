@@ -12,6 +12,20 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Agents panel: `d` (or Delete) deletes the selected session after you confirm with `y`. A running
   session is closed first. The current session and a session open in another terminal cannot be
   deleted.
+- On exit, a named session shows how to continue it by name, `o1-code --resume <name>` (quoted
+  when the name has spaces), and then by its ID. A session without a name, or with one that is not safe to paste into a shell, still
+  shows the ID alone.
+
+### Changed
+
+- The display-mode step at the end of connecting a provider now preselects Summary instead of
+  Detailed.
+
+### Fixed
+
+- VS Code companion: each chat is now saved in its own file instead of one shared extension-state
+  value, which grew with every message and slowed the editor. Existing chats move over on first
+  use, and empty chats opened without a message are no longer saved.
 
 ### Fixed
 

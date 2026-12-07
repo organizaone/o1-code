@@ -4282,14 +4282,77 @@ describe('startInteractiveUI', () => {
       await cleanupFn?.();
     }
 
-    function makeRecordingConfig(sessionId: string, sessionFile: string) {
+    function makeRecordingConfig(
+      sessionId: string,
+      sessionFile: string,
+      sessionName?: string,
+    ) {
       return {
         ...mockConfig,
-        getChatRecordingService: () => ({}),
+        getChatRecordingService: () => ({
+          getCurrentCustomTitle: () => undefined,
+        }),
+        getSessionService: () => ({
+          getSessionTitleInfo: () => ({ title: sessionName }),
+        }),
         getSessionId: () => sessionId,
         getTranscriptPath: () => sessionFile,
       } as unknown as Config;
     }
+
+    it.each([
+      ['a bare name', 'sprint-review', 'o1-code --resume sprint-review'],
+      ['a name with spaces', 'fix login', 'o1-code --resume "fix login"'],
+    ])(
+      'echoes the name first and the ID after it for %s',
+      async (_, sessionName, nameCommand) => {
+        const sessionId = 'c3b2a1d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+        const projectDir = mkdtempSync(join(tmpdir(), 'resume-echo-'));
+        mkdirSync(join(projectDir, 'chats'), { recursive: true });
+        const sessionFile = join(projectDir, 'chats', `${sessionId}.jsonl`);
+        writeFileSync(sessionFile, '{"type":"message"}\n');
+
+        try {
+          await runCleanup(
+            makeRecordingConfig(sessionId, sessionFile, sessionName),
+          );
+
+          const echoed =
+            mockWriteStdoutLine.mock.calls
+              .map(([line]) => String(line))
+              .find((line) => line.includes('o1-code --resume')) ?? '';
+          const byName = echoed.indexOf(`${nameCommand}\n`);
+          const byId = echoed.indexOf(`o1-code --resume ${sessionId}`);
+          expect(byName).toBeGreaterThanOrEqual(0);
+          expect(byId).toBeGreaterThan(byName);
+        } finally {
+          rmSync(projectDir, { recursive: true, force: true });
+        }
+      },
+    );
+
+    it('echoes only the ID when the name is not safe to paste', async () => {
+      const sessionId = 'd4c3b2a1-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
+      const projectDir = mkdtempSync(join(tmpdir(), 'resume-echo-'));
+      mkdirSync(join(projectDir, 'chats'), { recursive: true });
+      const sessionFile = join(projectDir, 'chats', `${sessionId}.jsonl`);
+      writeFileSync(sessionFile, '{"type":"message"}\n');
+
+      try {
+        await runCleanup(
+          makeRecordingConfig(sessionId, sessionFile, 'x"; rm -rf ~ #'),
+        );
+
+        expect(mockWriteStdoutLine).toHaveBeenCalledWith(
+          expect.stringContaining(`o1-code --resume ${sessionId}`),
+        );
+        expect(mockWriteStdoutLine).not.toHaveBeenCalledWith(
+          expect.stringContaining('rm -rf'),
+        );
+      } finally {
+        rmSync(projectDir, { recursive: true, force: true });
+      }
+    });
 
     it.each([
       ['a canonical session ID', 'b2a1c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'],

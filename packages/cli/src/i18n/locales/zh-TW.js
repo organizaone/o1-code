@@ -1830,6 +1830,7 @@ export default {
     '對話太長？用 /compress 總結歷史，釋放上下文。',
   'Agent powering down. Goodbye!': 'O1-Code 正在關閉，再見！',
   'To continue this session, run': '要繼續此會話，請運行',
+  'or, by its ID,': '或按 ID 運行',
   'Interaction Summary': '交互摘要',
   'Session ID:': '會話 ID：',
   'Tool Calls:': '工具調用：',

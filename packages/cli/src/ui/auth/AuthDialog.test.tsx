@@ -2522,7 +2522,7 @@ describe('AuthDialog display-mode step', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     await vi.waitFor(() =>
-      expect(chooseDisplayMode).toHaveBeenCalledWith('detailed'),
+      expect(chooseDisplayMode).toHaveBeenCalledWith('summary'),
     );
     unmount();
   });
