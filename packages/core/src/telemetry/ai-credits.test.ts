@@ -11,6 +11,7 @@ import {
   formatAiCredits,
   isCopilotGatewayModel,
   readAiCreditsNano,
+  sessionUsageForModel,
 } from './ai-credits.js';
 import { setGenAiUsageProvenance } from './gen-ai-usage.js';
 import { ApiResponseEvent } from './types.js';
@@ -140,6 +141,52 @@ describe('AI Credits', () => {
     expect(
       service.getMetricsForSession('s1').models['copilot/gpt-5'].tokens.total,
     ).toBe(24);
+  });
+
+  it('shows the usage in the unit of the current model', () => {
+    const models = {
+      'copilot/gpt-5': { tokens: { total: 1_000 } },
+      'claude-opus-5-5': { tokens: { total: 300 } },
+      'gpt-5-mini': { tokens: { total: 20 } },
+    };
+    const credits = { nano: 420_000_000, reported: true, partial: false };
+    expect(sessionUsageForModel(models, credits, 'copilot/gpt-5')).toEqual({
+      unit: 'aiCredits',
+      nano: 420_000_000,
+    });
+    expect(sessionUsageForModel(models, credits, 'own-copilot/gpt-5')).toEqual({
+      unit: 'aiCredits',
+      nano: 420_000_000,
+    });
+    // Switching away from Copilot counts tokens again, without the Copilot ones.
+    expect(sessionUsageForModel(models, credits, 'claude-opus-5-5')).toEqual({
+      unit: 'tokens',
+      tokens: 320,
+    });
+    expect(sessionUsageForModel(models, credits, undefined)).toEqual({
+      unit: 'tokens',
+      tokens: 320,
+    });
+  });
+
+  it('counts every model in tokens while no credits were reported', () => {
+    const models = {
+      'copilot/gpt-5': { tokens: { total: 1_000 } },
+      'claude-opus-5-5': { tokens: { total: 300 } },
+    };
+    const unreported = { nano: 0, reported: false, partial: true };
+    expect(sessionUsageForModel(models, unreported, 'copilot/gpt-5')).toEqual({
+      unit: 'tokens',
+      tokens: 1_300,
+    });
+    expect(sessionUsageForModel(models, undefined, 'claude-opus-5-5')).toEqual({
+      unit: 'tokens',
+      tokens: 1_300,
+    });
+    expect(sessionUsageForModel({}, undefined, 'claude-opus-5-5')).toEqual({
+      unit: 'tokens',
+      tokens: 0,
+    });
   });
 
   it('leaves a session without Copilot credits untouched', () => {

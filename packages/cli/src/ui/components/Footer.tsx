@@ -44,6 +44,7 @@ import {
   useProviderConnectionStatus,
 } from '../hooks/use-provider-connection-status.js';
 import { useUserIdle } from '../hooks/use-user-idle.js';
+import { sessionUsageForModel } from '@organizaone/o1-code-core/telemetry/ai-credits.js';
 
 /** With no key, click or running answer for this long, the checks stop. */
 const PROVIDER_STANDBY_AFTER_MS = 15 * 60 * 1000;
@@ -150,10 +151,13 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
       ? (promptTokenCount / contextWindowSize) * 100
       : 0;
   // The whole session, as the provider reported it: the sum of every model's
-  // prompt (cache included) and output, the same base the gateway counts.
-  const sessionTokens = Object.values(
+  // prompt (cache included) and output, the same base the gateway counts, in
+  // the unit the current model is billed in.
+  const sessionUsage = sessionUsageForModel(
     uiState.sessionStats.metrics?.models ?? {},
-  ).reduce((sum, model) => sum + model.tokens.total, 0);
+    aiCredits,
+    config.getModel(),
+  );
   const requestStatus = !generationConfig
     ? 'none'
     : !uiState.isReceivingContent &&
@@ -283,13 +287,19 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
           <UsageZone
             tier={tier}
             contextPercent={contextPercent}
-            tokens={sessionTokens > 0 ? sessionTokens : undefined}
+            tokens={
+              sessionUsage.unit === 'tokens' && sessionUsage.tokens > 0
+                ? sessionUsage.tokens
+                : undefined
+            }
             // The whole turn, approvals included; the loading timer starts
             // over after each approval.
             turnStartedAt={inTurn ? uiState.turnStartedAt : undefined}
             status={requestStatus}
             modelQuota={modelQuota}
-            aiCredits={aiCredits?.reported ? aiCredits : undefined}
+            aiCredits={
+              sessionUsage.unit === 'aiCredits' ? sessionUsage : undefined
+            }
           />
         </Box>
       )}

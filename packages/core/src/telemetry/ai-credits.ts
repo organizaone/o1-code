@@ -45,6 +45,35 @@ export interface AiCreditsMetrics {
   partial: boolean;
 }
 
+/** The session's usage in the unit the current model is billed in. */
+export type SessionUsage =
+  | { unit: 'aiCredits'; nano: number }
+  | { unit: 'tokens'; tokens: number };
+
+/**
+ * The session's usage to show for the current model. A GitHub Copilot model
+ * shows the session's AI Credits once the gateway reported any; any other
+ * model shows the tokens of the models not billed in credits, so switching
+ * away from Copilot moves the count to tokens instead of freezing on the
+ * credits, without counting the Copilot tokens twice.
+ */
+export function sessionUsageForModel(
+  models: Readonly<Record<string, { tokens: { total: number } }>>,
+  credits: AiCreditsMetrics | undefined,
+  model: string | undefined,
+): SessionUsage {
+  const inCredits = credits?.reported === true;
+  if (inCredits && isCopilotGatewayModel(model)) {
+    return { unit: 'aiCredits', nano: credits.nano };
+  }
+  let tokens = 0;
+  for (const [id, metrics] of Object.entries(models)) {
+    if (inCredits && isCopilotGatewayModel(id)) continue;
+    tokens += metrics.tokens.total;
+  }
+  return { unit: 'tokens', tokens };
+}
+
 /** Adds one response to the session's AI Credits; returns the new state. */
 export function addAiCredits(
   current: AiCreditsMetrics | undefined,
