@@ -34,18 +34,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Web Shell: the sidebar footer holds only the account. The color mode moved to the account menu,
   the button that collapses the sidebar to its top row, and the overviews, split view, daemon
   status and local files to the top-right corner of the main area.
+- The display-mode step at the end of connecting a provider now preselects Summary instead of
+  Detailed.
 
 ### Fixed
 
 - Web Shell: typing `/auth` and pressing Enter picked a longer command that contains "auth"; the
   command typed in full, then the ones it starts, now come first in the suggestions.
-
-### Changed
-
-- The display-mode step at the end of connecting a provider now preselects Summary instead of
-  Detailed.
-
-### Fixed
 
 - VS Code companion: each chat is now saved in its own file instead of one shared extension-state
   value, which grew with every message and slowed the editor. Existing chats move over on first
