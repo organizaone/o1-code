@@ -3,8 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
-import { describe, expect, it } from 'vitest';
-import { renderAgentSessionDashboard } from './session-dashboard.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  renderAgentSessionDashboard,
+  runAgentSessionDashboard,
+} from './session-dashboard.js';
 import type { AgentSessionRow } from './session-catalog.js';
 import stringWidth from 'string-width';
 
@@ -240,5 +243,239 @@ describe('agent session dashboard', () => {
     expect(frame).toContain('TASK');
     expect(frame).toContain('LAST MESSAGE');
     expect(frame).toContain('Press / to search');
+  });
+
+  it('places the delete shortcut before the closing Esc hint', () => {
+    const wide = renderAgentSessionDashboard(rows, {
+      columns: 140,
+      rows: 24,
+      selected: 0,
+      language: 'en',
+      canDelete: true,
+    });
+    expect(wide).toContain('enter open · d delete · esc back');
+    const without = renderAgentSessionDashboard(rows, {
+      columns: 140,
+      rows: 24,
+      selected: 0,
+      language: 'en',
+    });
+    expect(without).not.toContain('d delete');
+  });
+});
+
+function fakeTty(): () => void {
+  const stdin = process.stdin as NodeJS.ReadStream;
+  const saved = {
+    stdinTty: Object.getOwnPropertyDescriptor(stdin, 'isTTY'),
+    stdoutTty: Object.getOwnPropertyDescriptor(process.stdout, 'isTTY'),
+    setRawMode: Object.getOwnPropertyDescriptor(stdin, 'setRawMode'),
+  };
+  Object.defineProperty(stdin, 'isTTY', { configurable: true, value: true });
+  Object.defineProperty(process.stdout, 'isTTY', {
+    configurable: true,
+    value: true,
+  });
+  Object.defineProperty(stdin, 'setRawMode', {
+    configurable: true,
+    value: () => stdin,
+  });
+  vi.spyOn(stdin, 'resume').mockReturnValue(stdin);
+  vi.spyOn(stdin, 'pause').mockReturnValue(stdin);
+  return () => {
+    for (const [target, key, descriptor] of [
+      [stdin, 'isTTY', saved.stdinTty],
+      [process.stdout, 'isTTY', saved.stdoutTty],
+      [stdin, 'setRawMode', saved.setRawMode],
+    ] as const) {
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+      else Reflect.deleteProperty(target, key);
+    }
+  };
+}
+
+describe('deleting from the agent session dashboard', () => {
+  const deletable: AgentSessionRow[] = [
+    { ...rows[0], transcriptPath: '/missing/a.jsonl' },
+    {
+      ...rows[1],
+      status: 'inactive',
+      source: 'saved',
+      transcriptPath: '/missing/b.jsonl',
+    },
+  ];
+  let restore: () => void;
+  let output: string[];
+
+  beforeEach(() => {
+    restore = fakeTty();
+    output = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      output.push(String(chunk));
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    // A test that failed before Esc would leave the panel listening.
+    process.stdin.emit('keypress', undefined, { name: 'c', ctrl: true });
+    vi.useRealTimers();
+    restore();
+    vi.restoreAllMocks();
+  });
+
+  const press = (character: string | undefined, name?: string) =>
+    process.stdin.emit('keypress', character, {
+      name: name ?? character,
+      ctrl: false,
+      meta: false,
+      shift: false,
+    });
+  const lastFrame = () =>
+    (output.at(-1) ?? '').replace(
+      new RegExp(String.raw`\x1b\[[0-9;?]*[A-Za-z]`, 'gu'),
+      '',
+    );
+
+  async function open(
+    deleteSession: (row: AgentSessionRow) => Promise<boolean>,
+    listing: () => AgentSessionRow[] = () => deletable,
+  ) {
+    const result = runAgentSessionDashboard(
+      async () => listing().map((row) => ({ ...row })),
+      'a',
+      'dark',
+      'en',
+      undefined,
+      { deleteSession },
+    );
+    await vi.waitFor(() => expect(output.length).toBeGreaterThan(0));
+    // Wrapped: an async function returning the promise would wait for it.
+    return { result };
+  }
+
+  it('deletes the selected session only after y confirms it', async () => {
+    const deleteSession = vi.fn(async () => true);
+    const { result } = await open(deleteSession);
+    press('j', 'j');
+    press('d', 'd');
+    // At 80 columns the title gives way so the keys stay on screen.
+    expect(lastFrame()).toContain('Delete "Revisar');
+    expect(lastFrame()).toContain('y delete · other key cancels');
+    expect(deleteSession).not.toHaveBeenCalled();
+    press('y', 'y');
+    await vi.waitFor(() => expect(lastFrame()).toContain('Session deleted.'));
+    expect(deleteSession).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: 'b' }),
+    );
+    expect(lastFrame()).not.toContain('Revisar autenticação');
+    press(undefined, 'escape');
+    await expect(result).resolves.toBeUndefined();
+  });
+
+  it('cancels on any other key and keeps the panel open on Esc', async () => {
+    const deleteSession = vi.fn(async () => true);
+    const { result } = await open(deleteSession);
+    press('j', 'j');
+    press(undefined, 'delete');
+    expect(lastFrame()).toContain('This cannot be undone.');
+    press(undefined, 'escape');
+    expect(lastFrame()).not.toContain('This cannot be undone.');
+    expect(lastFrame()).toContain('Revisar autenticação');
+    press('n', 'n');
+    expect(deleteSession).not.toHaveBeenCalled();
+    press(undefined, 'escape');
+    await expect(result).resolves.toBeUndefined();
+  });
+
+  it('asks the rules again when the session changed during the question', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let listing = deletable;
+    const deleteSession = vi.fn(async () => true);
+    let reads = 0;
+    const { result } = await open(deleteSession, () => {
+      reads += 1;
+      return listing;
+    });
+    press('j', 'j');
+    press('d', 'd');
+    expect(lastFrame()).toContain('This cannot be undone.');
+    listing = [
+      deletable[0],
+      { ...deletable[1], source: 'direct', status: 'unknown' },
+    ];
+    vi.advanceTimersByTime(5_000);
+    await vi.waitFor(() => expect(reads).toBe(2));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(lastFrame()).toContain('This cannot be undone.');
+    press('y', 'y');
+    expect(lastFrame()).toContain('open in another terminal');
+    expect(deleteSession).not.toHaveBeenCalled();
+    press(undefined, 'escape');
+    await expect(result).resolves.toBeUndefined();
+  });
+
+  it('names another terminal when the supervisor refuses an attached session', async () => {
+    const deleteSession = vi.fn(async () => {
+      throw Object.assign(new Error('attached'), { code: 'session_attached' });
+    });
+    const { result } = await open(deleteSession);
+    press('j', 'j');
+    press('d', 'd');
+    press('y', 'y');
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('open in another terminal'),
+    );
+    expect(lastFrame()).toContain('Revisar autenticação');
+    press(undefined, 'escape');
+    await expect(result).resolves.toBeUndefined();
+  });
+
+  it('keeps the keys visible when the title has no room', async () => {
+    const columns = Object.getOwnPropertyDescriptor(process.stdout, 'columns');
+    Object.defineProperty(process.stdout, 'columns', {
+      configurable: true,
+      value: 72,
+    });
+    try {
+      const { result } = await open(vi.fn(async () => true));
+      press('j', 'j');
+      press('d', 'd');
+      expect(lastFrame()).toContain('Delete "…"?');
+      expect(lastFrame()).toContain('y delete · other key cancels');
+      press('n', 'n');
+      press(undefined, 'escape');
+      await expect(result).resolves.toBeUndefined();
+    } finally {
+      if (columns) Object.defineProperty(process.stdout, 'columns', columns);
+      else Reflect.deleteProperty(process.stdout, 'columns');
+    }
+  });
+
+  it('refuses the current session without asking', async () => {
+    const deleteSession = vi.fn(async () => true);
+    const { result } = await open(deleteSession);
+    press('d', 'd');
+    expect(lastFrame()).toContain('The current session cannot be deleted.');
+    press('y', 'y');
+    expect(deleteSession).not.toHaveBeenCalled();
+    press(undefined, 'escape');
+    await expect(result).resolves.toBeUndefined();
+  });
+
+  it('keeps the row and shows the error when the deletion fails', async () => {
+    const deleteSession = vi.fn(async () => {
+      throw new Error('locked');
+    });
+    const { result } = await open(deleteSession);
+    press('j', 'j');
+    press('d', 'd');
+    press('y', 'y');
+    await vi.waitFor(() =>
+      expect(lastFrame()).toContain('Could not delete the session: locked'),
+    );
+    expect(lastFrame()).toContain('Revisar autenticação');
+    press(undefined, 'escape');
+    await expect(result).resolves.toBeUndefined();
   });
 });

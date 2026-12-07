@@ -73,6 +73,26 @@ describe('agent session catalog', () => {
     expect(rows[2]).toMatchObject({ status: 'inactive', current: false });
   });
 
+  it('keeps the store a worktree session was listed from', () => {
+    const worktree = path.join('C:/repo', '.o1-code', 'worktrees', 'fix');
+    const rows = mergeAgentSessionCatalog(
+      [
+        { ...saved('tree', worktree), storageCwd: 'C:/repo' },
+        { ...saved('open', 'C:/repo'), storageCwd: 'C:/repo' },
+      ],
+      [live('open', 'C:/repo')],
+      'current',
+    );
+    expect(rows.find((row) => row.sessionId === 'tree')).toMatchObject({
+      workspace: path.resolve(worktree),
+      storageWorkspace: path.resolve('C:/repo'),
+    });
+    expect(rows.find((row) => row.sessionId === 'open')).toMatchObject({
+      source: 'live',
+      storageWorkspace: path.resolve('C:/repo'),
+    });
+  });
+
   it('excludes subagents and archived sessions', () => {
     const rows = mergeAgentSessionCatalog(
       [

@@ -445,7 +445,14 @@ never leaves; it only shortens from the start.
   narrower terminals use Space to switch between list and details. The active
   terminal session has a filled marker. Theme colours come from the same
   dark/light tokens as Ink; labels follow the current language. Arrows navigate,
-  `/` searches, Enter attaches, and Esc returns. The controller renders ANSI
+  `/` searches, Enter attaches, and Esc returns. `d` or Delete asks, in place of
+  the whole footer, to delete the selected session; the title is shortened so
+  the keys at the end stay visible. Only `y` deletes it, any other key cancels,
+  and the footer then says the outcome. A managed session is closed first, and
+  the rules are checked again against the current listing when `y` arrives.
+  The current session, one held by another terminal (outside the supervisor or
+  attached to it) and one whose state is changing are refused with a footer
+  message instead of a question. The controller renders ANSI
   frames because it runs outside the worker's Ink tree while that worker is
   detached. It must keep every row within the terminal width and never route
   keyboard input to a detached worker.

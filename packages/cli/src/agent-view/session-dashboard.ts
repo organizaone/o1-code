@@ -11,6 +11,20 @@ import { O1CodeDark } from '../ui/themes/o1-code-dark.js';
 import { O1CodeLight } from '../ui/themes/o1-code-light.js';
 import { themeManager } from '../ui/themes/theme-manager.js';
 import { getDashboardCopy, type DashboardCopy } from './dashboard-copy.js';
+import {
+  agentSessionDeleteRefusal,
+  type AgentSessionDeleteRefusal,
+} from './session-delete.js';
+
+const DELETE_PROMPT_TITLE_WIDTH = 40;
+
+export interface AgentSessionDashboardOptions {
+  /**
+   * Deletes the row's session after the panel's confirmation; false when
+   * there was nothing left to delete.
+   */
+  deleteSession?: (row: AgentSessionRow) => Promise<boolean>;
+}
 
 const CSI = '\x1b[';
 function ansiColor(hex: string, background = false): string {
@@ -77,6 +91,10 @@ export interface DashboardViewport {
   detailScroll?: number;
   detailFocused?: boolean;
   message?: string;
+  /** Shows the delete shortcut. */
+  canDelete?: boolean;
+  /** A question that takes the whole footer, shortcuts included. */
+  prompt?: string;
   theme?: 'dark' | 'light';
   themeName?: string;
   language?: string;
@@ -207,11 +225,14 @@ export function renderAgentSessionDashboard(
       );
     }
   }
-  const shortcuts = split
+  const baseShortcuts = split
     ? copy.shortcutsWide
     : view.detailFocused
       ? copy.shortcutsDetail
       : copy.shortcutsNarrow;
+  const shortcuts = view.canDelete
+    ? withDeleteShortcut(baseShortcuts, copy.deleteKey)
+    : baseShortcuts;
   const searchHint =
     view.message ||
     (view.searchMode
@@ -219,7 +240,11 @@ export function renderAgentSessionDashboard(
       : search
         ? `${copy.filter} ${search}`
         : copy.pressSearch);
-  lines.push(spread(shortcuts, searchHint, inner));
+  lines.push(
+    view.prompt
+      ? `${color.bold}${view.prompt}${color.reset}`
+      : spread(shortcuts, searchHint, inner),
+  );
   return (
     color.base +
     [
@@ -239,6 +264,7 @@ export async function runAgentSessionDashboard(
   theme: 'dark' | 'light' = 'dark',
   language = 'en',
   themeName?: string,
+  options: AgentSessionDashboardOptions = {},
 ): Promise<string | undefined> {
   const stdin = process.stdin;
   const stdout = process.stdout;
@@ -255,7 +281,24 @@ export async function runAgentSessionDashboard(
   let detailScroll = 0;
   let detailFocused = false;
   let message = '';
+  let pendingDelete: AgentSessionRow | undefined;
+  let deleting = false;
   let active = true;
+  const { deleteSession } = options;
+  const copy = getDashboardCopy(language);
+  // The title gives way first, so the keys at the end of the question stay
+  // on screen: the footer is the frame's width less its borders.
+  const deletePrompt = (row: AgentSessionRow) => {
+    const footerWidth = Math.max(8, (stdout.columns || 80) - 1) - 4;
+    const room = footerWidth - visibleWidth(copy.deletePrompt) + 7;
+    // Below 8 columns a title says nothing: an ellipsis keeps the keys.
+    return copy.deletePrompt.replace('{title}', () =>
+      truncate(
+        row.title || copy.untitled,
+        room >= 8 ? Math.min(DELETE_PROMPT_TITLE_WIDTH, room) : 1,
+      ),
+    );
+  };
   const details = new Map<string, string | undefined>();
   const filtered = () =>
     rows.filter((row) =>
@@ -275,6 +318,8 @@ export async function runAgentSessionDashboard(
         detailScroll,
         detailFocused,
         message,
+        canDelete: deleteSession !== undefined,
+        ...(pendingDelete ? { prompt: deletePrompt(pendingDelete) } : {}),
         theme,
         themeName,
         language,
@@ -317,9 +362,63 @@ export async function runAgentSessionDashboard(
       );
       resolve(target);
     };
+    // A listing read before a deletion finished may still hold the deleted
+    // row: results from an older generation are dropped.
+    let generation = 0;
+    const runDelete = async (target: AgentSessionRow) => {
+      if (!deleteSession) return;
+      deleting = true;
+      message = copy.deleting;
+      render();
+      try {
+        const removed = await deleteSession(target);
+        generation += 1;
+        details.delete(target.sessionId);
+        rows = rows.filter((row) => row.sessionId !== target.sessionId);
+        selected = Math.min(selected, Math.max(0, filtered().length - 1));
+        detailScroll = 0;
+        message = removed ? copy.deleted : copy.deleteMissing;
+      } catch (error) {
+        message =
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'session_attached'
+            ? copy.deleteElsewhere
+            : copy.deleteFailed.replace('{error}', () =>
+                error instanceof Error ? error.message : String(error),
+              );
+      } finally {
+        deleting = false;
+        if (!finished) {
+          render();
+          refreshDetail();
+        }
+      }
+    };
     const onKey = (character: string, key: readline.Key) => {
-      message = '';
       if (key.ctrl && key.name === 'c') return close();
+      if (deleting) return;
+      message = '';
+      if (pendingDelete) {
+        const pendingId = pendingDelete.sessionId;
+        pendingDelete = undefined;
+        if (character === 'y' || character === 'Y') {
+          // The listing may have changed while the question was open: act on
+          // the row as it is now, and ask its rules again.
+          const target = rows.find((row) => row.sessionId === pendingId);
+          const refusal = target
+            ? agentSessionDeleteRefusal(target)
+            : undefined;
+          if (!target) message = copy.deleteMissing;
+          else if (refusal) message = deleteRefusalMessage(refusal, copy);
+          else {
+            void runDelete(target);
+            return;
+          }
+        }
+        render();
+        return;
+      }
       if (searchMode) {
         if (key.name === 'escape' || key.name === 'return') searchMode = false;
         else if (key.name === 'backspace')
@@ -346,20 +445,33 @@ export async function runAgentSessionDashboard(
         );
       } else if (character === ' ' && stdout.columns < 110) {
         detailFocused = !detailFocused;
+      } else if (
+        deleteSession &&
+        (character === 'd' || key.name === 'delete')
+      ) {
+        const target = filtered()[selected];
+        const refusal = target ? agentSessionDeleteRefusal(target) : undefined;
+        if (target && refusal) {
+          message = deleteRefusalMessage(refusal, copy);
+        } else if (target) {
+          pendingDelete = target;
+        }
       } else if (key.name === 'return') {
         const target = filtered()[selected];
         if (target?.switchable) return close(target.sessionId);
-        message = getDashboardCopy(language).unavailable;
+        message = copy.unavailable;
       }
       render();
       refreshDetail();
     };
     const refreshTimer = setInterval(() => {
-      if (refreshing) return;
+      if (refreshing || deleting) return;
       refreshing = true;
       const selectedId = filtered()[selected]?.sessionId;
+      const startedAt = generation;
       void loadRows()
         .then((next) => {
+          if (startedAt !== generation) return;
           rows = groupSessionRows(next);
           for (const row of rows) {
             const excerpt = details.get(row.sessionId);
@@ -382,6 +494,26 @@ export async function runAgentSessionDashboard(
     stdout.on('resize', render);
     stdin.on('keypress', onKey);
   });
+}
+
+function withDeleteShortcut(shortcuts: string, deleteKey: string): string {
+  const parts = shortcuts.split(' · ');
+  parts.splice(Math.max(0, parts.length - 1), 0, deleteKey);
+  return parts.join(' · ');
+}
+
+function deleteRefusalMessage(
+  refusal: AgentSessionDeleteRefusal,
+  copy: DashboardCopy,
+): string {
+  switch (refusal) {
+    case 'current':
+      return copy.deleteCurrent;
+    case 'elsewhere':
+      return copy.deleteElsewhere;
+    default:
+      return copy.deleteBusy;
+  }
 }
 
 function detailLines(
