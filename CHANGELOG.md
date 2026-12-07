@@ -29,6 +29,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   set in the environment. The daemon serves it as `GET /workspace/auth/account` and
   `POST /workspace/auth/sign-out`.
 
+### Changed
+
+- Web Shell: the sidebar footer holds only the account. The color mode moved to the account menu,
+  the button that collapses the sidebar to its top row, and the overviews, split view, daemon
+  status and local files to the top-right corner of the main area.
+
 ### Fixed
 
 - Web Shell: typing `/auth` and pressing Enter picked a longer command that contains "auth"; the

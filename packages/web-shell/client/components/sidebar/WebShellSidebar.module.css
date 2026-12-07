@@ -237,7 +237,26 @@
 
 .collapsed .topRow {
   width: 100%;
+  flex-direction: column;
   justify-content: center;
+}
+
+.topRowCollapse {
+  display: flex;
+  margin-left: auto;
+}
+
+.collapsed .topRowCollapse {
+  margin-left: 0;
+}
+
+/* The tool buttons, carried by a portal to the main area's top-right
+   corner. */
+.shellToolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
 }
 
 .collapsed .topRow .newChatButton {
@@ -1757,7 +1776,16 @@
   flex: 1 1 100%;
 }
 
+.footerActions:empty {
+  display: none;
+}
+
 .bodyAboveAccount {
+  margin-bottom: 52px;
+}
+
+/* A second footer row of action icons below the account. */
+.bodyAboveAccount:has(~ .footerWithAccount .footerActions:not(:empty)) {
   margin-bottom: 84px;
 }
 

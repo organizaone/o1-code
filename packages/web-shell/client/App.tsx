@@ -17307,6 +17307,10 @@ export function App({
   // Who the model is reached as, for the account menu; `null` when the daemon
   // cannot say (an older daemon, or none yet).
   const [account, setAccount] = useState<DaemonAuthAccount | null>(null);
+  // The node the sidebar's tool buttons are carried to: the end of the chat
+  // header, or the top-right corner of the main area when there is none.
+  const [shellToolbarTarget, setShellToolbarTarget] =
+    useState<HTMLDivElement | null>(null);
   const accountRequestRef = useRef(0);
   const refreshAccount = useCallback(() => {
     const request = ++accountRequestRef.current;
@@ -18920,6 +18924,7 @@ export function App({
                     !mobileDrawerOpen
                   }
                   onCollapsedChange={handleSidebarCollapsedChange}
+                  toolbarTarget={shellToolbarTarget}
                   accountMenu={({ compact }) => (
                     <AccountMenu
                       account={account}
@@ -19297,7 +19302,22 @@ export function App({
                         {t('workflow.title')}
                       </Button>
                     )}
+                  <div
+                    ref={setShellToolbarTarget}
+                    className={styles.shellToolbarInline}
+                  />
                 </div>
+              )}
+              {!(
+                chatHeaderEnabled &&
+                !isChatEmptyState &&
+                !activePanel &&
+                (mainView === 'chat' || mainView === 'cockpit')
+              ) && (
+                <div
+                  ref={setShellToolbarTarget}
+                  className={styles.shellToolbarFloating}
+                />
               )}
               <div
                 ref={contextBodyRef}
