@@ -392,6 +392,113 @@ describe('useSlashCommandProcessor', () => {
   });
 
   describe('Command Execution Logic', () => {
+    describe('idle state seen by a command typed while idle', () => {
+      const setupIdleProbe = async (liveIsIdleRef: { current: boolean }) => {
+        const seen: { duringAction?: boolean; ref?: { current: boolean } } = {};
+        const probe = createTestCommand({
+          name: 'probe',
+          action: vi.fn(async (context: CommandContext) => {
+            seen.duringAction = context.ui.isIdleRef.current;
+            seen.ref = context.ui.isIdleRef;
+          }),
+        });
+        const result = setupProcessorHook(
+          [probe],
+          [],
+          [],
+          vi.fn(),
+          mockSettings,
+          undefined,
+          liveIsIdleRef,
+        );
+        await waitFor(() => {
+          expect(result.current.slashCommands).toHaveLength(1);
+        });
+        return { result, seen };
+      };
+
+      it('reads as idle during the action when dispatched from idle', async () => {
+        // The command's own submission has already marked the stream busy.
+        const liveIsIdleRef = { current: false };
+        const { result, seen } = await setupIdleProbe(liveIsIdleRef);
+
+        await act(async () => {
+          await result.current.handleSlashCommand(
+            '/probe',
+            undefined,
+            undefined,
+            undefined,
+            { dispatchedFromIdle: true },
+          );
+        });
+
+        expect(seen.duringAction).toBe(true);
+        // Once the action settles the ref follows the live state again.
+        expect(seen.ref?.current).toBe(false);
+        liveIsIdleRef.current = true;
+        expect(seen.ref?.current).toBe(true);
+      });
+
+      it('still reads as idle when the action re-runs after a confirmation', async () => {
+        const liveIsIdleRef = { current: false };
+        const idleSeen: boolean[] = [];
+        const action = vi.fn(async (context: CommandContext) => {
+          idleSeen.push(context.ui.isIdleRef.current);
+          return context.overwriteConfirmed
+            ? undefined
+            : ({
+                type: 'confirm_action',
+                prompt: 'Continue?',
+                originalInvocation: { raw: '/confirmprobe' },
+              } as ConfirmActionReturn);
+        });
+        const result = setupProcessorHook(
+          [createTestCommand({ name: 'confirmprobe', action })],
+          [],
+          [],
+          vi.fn(),
+          mockSettings,
+          undefined,
+          liveIsIdleRef,
+        );
+        await waitFor(() => {
+          expect(result.current.slashCommands).toHaveLength(1);
+        });
+
+        act(() => {
+          void result.current.handleSlashCommand(
+            '/confirmprobe',
+            undefined,
+            undefined,
+            undefined,
+            { dispatchedFromIdle: true },
+          );
+        });
+        await waitFor(() => {
+          expect(result.current.confirmationRequest).not.toBeNull();
+        });
+        await act(async () => {
+          result.current.confirmationRequest?.onConfirm(true);
+        });
+        await waitFor(() => {
+          expect(action).toHaveBeenCalledTimes(2);
+        });
+
+        expect(idleSeen).toEqual([true, true]);
+      });
+
+      it('keeps the live busy state when not dispatched from idle', async () => {
+        const liveIsIdleRef = { current: false };
+        const { result, seen } = await setupIdleProbe(liveIsIdleRef);
+
+        await act(async () => {
+          await result.current.handleSlashCommand('/probe');
+        });
+
+        expect(seen.duringAction).toBe(false);
+      });
+    });
+
     it.each(['/quit', '/exit'])(
       'should handle %s while slash commands are still loading',
       async (input) => {
