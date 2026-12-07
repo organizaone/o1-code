@@ -315,7 +315,7 @@ async function openAdvancedConfiguration(page: Page, testInfo: TestInfo) {
 async function enterCustomConnection(page: Page) {
   // The connect dialog opens on its four groups, Custom last.
   for (const group of [
-    /Connect to OrganizaOne with your key/,
+    /Your account, a key or an o1-gateway connection code/,
     /Anthropic, OpenAI, Google Gemini, xAI and others/,
     /Models running on this machine/,
     /Any URL, OpenAI-compatible or Anthropic/,

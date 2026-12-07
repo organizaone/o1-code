@@ -19,6 +19,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   connection code, as the terminal does. The daemon runs both on its own host: the token and the
   device key are saved there and never reach the browser, which shows the sign-in code and the
   fingerprints to confirm. The connection code is taken as text only, not as a file path.
+- Web Shell: with no model connected, the empty chat shows a notice with "Sign in with
+  OrganizaOne", which opens the sign-in directly, and the other ways to connect. The model picker
+  ends with "Connect a provider…".
+
+### Fixed
+
+- Web Shell: typing `/auth` and pressing Enter picked a longer command that contains "auth"; the
+  command typed in full, then the ones it starts, now come first in the suggestions.
 
 ### Changed
 

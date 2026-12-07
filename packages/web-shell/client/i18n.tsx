@@ -2156,7 +2156,8 @@ const EN: Messages = {
   'auth.apiKeyHint':
     'the key is saved in ~/.o1-code/credentials/, for your user only',
   'auth.group.organizaone': 'OrganizaOne',
-  'auth.group.organizaoneDesc': 'Connect to OrganizaOne with your key',
+  'auth.group.organizaoneDesc':
+    'Your account, a key or an o1-gateway connection code',
   'auth.group.apiKey': 'API key',
   'auth.group.apiKeyDesc': 'Anthropic, OpenAI, Google Gemini, xAI and others',
   'auth.group.local': 'Local',
@@ -2185,6 +2186,12 @@ const EN: Messages = {
     'Connected. The credential is saved on the daemon host, not in this browser.',
   'auth.login.tryAgain': 'Try again',
   'auth.login.startOver': 'Start over',
+  'auth.notice.title': 'No model connected yet',
+  'auth.notice.text':
+    'Sign in with your OrganizaOne account to use its models, or connect another provider.',
+  'auth.notice.signIn': 'Sign in with OrganizaOne',
+  'auth.notice.other': 'Other ways to connect',
+  'model.connect': 'Connect a provider…',
   'auth.connection.prompt':
     'Paste the connection code from the OrganizaOne console:',
   'auth.connection.hint':
@@ -5762,7 +5769,7 @@ const ZH: Messages = {
   'auth.apiKeySet': '已设置（隐藏）',
   'auth.apiKeyHint': '密钥保存在 ~/.o1-code/credentials/，仅你的用户可读',
   'auth.group.organizaone': 'OrganizaOne',
-  'auth.group.organizaoneDesc': '使用你的密钥连接 OrganizaOne',
+  'auth.group.organizaoneDesc': '你的账户、密钥或 o1-gateway 连接代码',
   'auth.group.apiKey': 'API Key',
   'auth.group.apiKeyDesc': 'Anthropic、OpenAI、Google Gemini、xAI 等',
   'auth.group.local': '本机',
@@ -5789,6 +5796,12 @@ const ZH: Messages = {
     '已连接。凭据保存在守护进程所在的主机上，而不是此浏览器中。',
   'auth.login.tryAgain': '重试',
   'auth.login.startOver': '重新开始',
+  'auth.notice.title': '尚未连接模型',
+  'auth.notice.text':
+    '使用你的 OrganizaOne 账户登录以使用其模型，或连接其他提供商。',
+  'auth.notice.signIn': '使用 OrganizaOne 登录',
+  'auth.notice.other': '其他连接方式',
+  'model.connect': '连接提供商…',
   'auth.connection.prompt': '粘贴 OrganizaOne 控制台中的连接代码：',
   'auth.connection.hint':
     '代码只能使用一次，且须在生成后 30 分钟内使用。设备密钥在守护进程主机上生成，永不离开该主机。',

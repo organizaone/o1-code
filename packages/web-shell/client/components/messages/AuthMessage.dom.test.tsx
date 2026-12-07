@@ -390,7 +390,7 @@ describe('AuthMessage groups', () => {
   it('opens on the four groups with their descriptions', async () => {
     await open();
     expect(buttons().map((button) => button.textContent)).toEqual([
-      'OrganizaOneConnect to OrganizaOne with your key',
+      'OrganizaOneYour account, a key or an o1-gateway connection code',
       'API keyAnthropic, OpenAI, Google Gemini, xAI and others',
       'LocalModels running on this machine',
       'CustomAny URL, OpenAI-compatible or Anthropic',
@@ -461,6 +461,44 @@ describe('AuthMessage groups', () => {
       'https://id.organizaone.com/device?c=1',
     );
     expect(buttonStartingWith('next')?.disabled).toBe(true);
+  });
+
+  it('opens straight into the account sign-in when asked to', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({
+        status: 'waiting',
+        userCode: 'BCDFGHJK',
+        verificationUri: 'https://id.organizaone.com/device',
+        verificationUriComplete: 'https://id.organizaone.com/device?c=1',
+        expiresAt: Date.now() + 60_000,
+      }),
+    );
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider language="en">
+          <AuthMessage
+            onMessage={vi.fn()}
+            onClose={vi.fn()}
+            startWith="organizaone-sign-in"
+          />
+        </I18nProvider>,
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(actions.startAuthSignIn).toHaveBeenCalledWith({
+      providerId: 'organizaone-login',
+      protocol: 'anthropic',
+    });
+    expect(container.textContent).toContain('BCDF-GHJK');
+    // Back leads to the other OrganizaOne entries, not out of the dialog.
+    await click('previous');
+    expect(buttonStartingWith('o1-gateway device code')).toBeDefined();
   });
 
   it('never links an approval page that is not https', async () => {

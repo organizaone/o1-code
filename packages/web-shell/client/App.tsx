@@ -185,7 +185,8 @@ import {
 import { ModelFallbacksDialog } from './components/dialogs/ModelFallbacksDialog';
 import { AgentsManagerPage } from './components/agents/AgentsManagerPage';
 import { MemoryMessage } from './components/messages/MemoryMessage';
-import { AuthMessage } from './components/messages/AuthMessage';
+import { AuthMessage, type AuthStart } from './components/messages/AuthMessage';
+import { ConnectModelNotice } from './components/ConnectModelNotice';
 import { ToolsDialog } from './components/dialogs/ToolsDialog';
 import { GitDialog, type GitDialogView } from './components/dialogs/GitDialog';
 import { SkillsManagerPage } from './components/skills/SkillsManagerPage';
@@ -9535,6 +9536,7 @@ export function App({
     !artifactPanelFullscreen;
   const [showMemoryDialog, setShowMemoryDialog] = useState(false);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
+  const [authStart, setAuthStart] = useState<AuthStart>('groups');
   const showAuthDialogRef = useRef(showAuthDialog);
   const [memoryRefreshSignal, setMemoryRefreshSignal] = useState(0);
   const [memoryAddSignal, setMemoryAddSignal] = useState(0);
@@ -17291,8 +17293,18 @@ export function App({
     ],
   );
 
+  const openAuthDialog = useCallback((start: AuthStart) => {
+    setAuthStart(start);
+    setShowAuthDialog(true);
+  }, []);
+  const openProviderDialog = useCallback(
+    () => openAuthDialog('groups'),
+    [openAuthDialog],
+  );
+
   const handleCloseAuthDialog = useCallback(() => {
     setShowAuthDialog(false);
+    setAuthStart('groups');
     if (!projectFeaturesAvailable) return;
     void reloadModelConfigurations().catch((error: unknown) =>
       console.warn('[web-shell] failed to reload model configurations', error),
@@ -17741,6 +17753,9 @@ export function App({
     ],
   );
 
+  // The daemon answered with no model at all: nothing can run until a provider
+  // is connected, so the empty chat says how.
+  const noModelConnected = connection.models?.length === 0;
   const welcomeHeader = useMemo(
     () => (
       <>
@@ -17749,9 +17764,10 @@ export function App({
         ) : (
           <WelcomeHeader {...welcomeHeaderProps} />
         )}
+        {noModelConnected && <ConnectModelNotice onConnect={openAuthDialog} />}
       </>
     ),
-    [renderWelcomeHeader, welcomeHeaderProps],
+    [noModelConnected, openAuthDialog, renderWelcomeHeader, welcomeHeaderProps],
   );
   const welcomeFooter = useMemo(
     () => renderWelcomeFooter?.(welcomeHeaderProps),
@@ -18622,6 +18638,7 @@ export function App({
                   ]);
                 }}
                 onClose={handleCloseAuthDialog}
+                startWith={authStart}
               />
             </DialogShell>
           )}
@@ -20777,6 +20794,7 @@ export function App({
                           availableModels={availableModels}
                           onSelectMode={handleSetMode}
                           onSelectModel={handleModelSelect}
+                          onConnectModel={openProviderDialog}
                           reasoning={displayedReasoning}
                           onSelectReasoningEffort={
                             hasAuthoritativeReasoningContext

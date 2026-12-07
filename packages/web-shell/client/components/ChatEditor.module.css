@@ -1434,6 +1434,16 @@
   line-height: 18px;
 }
 
+.dropdownFooter {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.dropdownFooter .dropdownItem {
+  color: var(--primary, var(--agent-blue-500));
+}
+
 .dropdownItem {
   display: block;
   width: 100%;

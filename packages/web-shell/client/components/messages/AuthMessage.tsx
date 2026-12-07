@@ -104,9 +104,13 @@ function isLoginStep(step: string | undefined): boolean {
   return step === 'signIn' || step === 'connectionCode';
 }
 
+/** Where the dialog opens: the groups, or straight into the account sign-in. */
+export type AuthStart = 'groups' | 'organizaone-sign-in';
+
 interface AuthMessageProps {
   onMessage: (text: string, type?: 'status' | 'error') => void;
   onClose: () => void;
+  startWith?: AuthStart;
 }
 
 interface Option<T extends string> {
@@ -199,7 +203,11 @@ function normalizeModelIds(value: string): string[] {
   ];
 }
 
-export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
+export function AuthMessage({
+  onMessage,
+  onClose,
+  startWith = 'groups',
+}: AuthMessageProps) {
   const { t } = useI18n();
   // The daemon's own text stands in for a key this shell does not know.
   const translated = (key: string, fallback: string) => {
@@ -722,6 +730,33 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
     },
     [catalog, probeLocalServers, startProvider],
   );
+
+  // Opened for the account sign-in: go there once the catalog is in, with the
+  // OrganizaOne providers behind it so Back still finds the other ways in.
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current || !catalog || startWith !== 'organizaone-sign-in')
+      return;
+    startedRef.current = true;
+    const organizaOneIds =
+      groups.find((group: AuthGroup) => group.id === 'organizaone')
+        ?.providerIds ?? [];
+    const signIn = catalog.providers.find(
+      (item: DaemonAuthProviderDescriptor) =>
+        organizaOneIds.includes(item.id) &&
+        item.signIn !== undefined &&
+        item.comingSoon !== true,
+    );
+    if (!signIn) return;
+    setGroupId('organizaone');
+    setGroupIndex(
+      Math.max(
+        0,
+        groups.findIndex((group: AuthGroup) => group.id === 'organizaone'),
+      ),
+    );
+    startProvider(signIn, 'providers');
+  }, [catalog, groups, startProvider, startWith]);
 
   /** A provider that cannot be chosen now: coming soon, or not running. */
   const isUnavailable = useCallback(
