@@ -29,7 +29,7 @@ describe('<DisplayModeStep />', () => {
     });
   };
 
-  it('offers Detailed, preselected, and Summary with the question', () => {
+  it('offers Detailed and Summary, preselected, with the question', () => {
     const frame =
       renderWithProviders(<DisplayModeStep onChoose={vi.fn()} />).lastFrame() ??
       '';
@@ -42,29 +42,29 @@ describe('<DisplayModeStep />', () => {
     expect(frame).toContain('esc skip');
   });
 
-  it('confirms Detailed with enter', async () => {
+  it('confirms Summary with enter', async () => {
     const onChoose = vi.fn();
     const { stdin } = renderWithProviders(
       <DisplayModeStep onChoose={onChoose} />,
     );
     await press(stdin, '\r');
-    expect(onChoose).toHaveBeenCalledWith('detailed');
+    expect(onChoose).toHaveBeenCalledWith('summary');
   });
 
-  it('previews the highlighted mode and confirms Summary', async () => {
+  it('previews the highlighted mode and confirms Detailed', async () => {
     const onChoose = vi.fn();
     const { stdin, lastFrame } = renderWithProviders(
       <DisplayModeStep onChoose={onChoose} />,
     );
     expect(lastFrame()).toContain('PREVIEW');
-    expect(lastFrame()).toContain('npm test -- src/auth --run');
-
-    await press(stdin, '\u001b[B');
     expect(lastFrame()).toContain('Adjust the e-mail validation');
     expect(lastFrame()).not.toContain('npm test -- src/auth --run');
 
+    await press(stdin, '\u001b[A');
+    expect(lastFrame()).toContain('npm test -- src/auth --run');
+
     await press(stdin, '\r');
-    expect(onChoose).toHaveBeenCalledWith('summary');
+    expect(onChoose).toHaveBeenCalledWith('detailed');
   });
 
   it('drops the preview under 100 columns', () => {
