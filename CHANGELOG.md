@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-06
+
 ### Added
 
 - Agents panel: the running item in an agent's Activity progress now shows an animated spinner
