@@ -65,31 +65,45 @@ describe('AI Credits', () => {
   });
 
   it('sums reported amounts and marks the total partial on a Copilot response without one', () => {
-    let state = addAiCredits(undefined, 400_000_000, true);
-    state = addAiCredits(state, 20_000_000, true);
+    let state = addAiCredits(undefined, 400_000_000, true, 100);
+    state = addAiCredits(state, 20_000_000, true, 50);
     expect(state).toEqual({
       nano: 420_000_000,
       reported: true,
       partial: false,
+      tokens: 150,
     });
-    expect(addAiCredits(state, undefined, false)).toBe(state);
-    expect(addAiCredits(state, undefined, true)).toEqual({
+    expect(addAiCredits(state, undefined, false, 70)).toBe(state);
+    expect(addAiCredits(state, undefined, true, 30)).toEqual({
       nano: 420_000_000,
       reported: true,
       partial: true,
+      tokens: 180,
     });
     expect(addAiCredits(undefined, undefined, true)).toEqual({
       nano: 0,
       reported: false,
       partial: true,
+      tokens: 0,
     });
     expect(
       addAiCredits(
-        { nano: Number.MAX_SAFE_INTEGER, reported: true, partial: false },
+        {
+          nano: Number.MAX_SAFE_INTEGER,
+          reported: true,
+          partial: false,
+          tokens: 0,
+        },
         1,
         true,
+        5,
       ),
-    ).toEqual({ nano: Number.MAX_SAFE_INTEGER, reported: true, partial: true });
+    ).toEqual({
+      nano: Number.MAX_SAFE_INTEGER,
+      reported: true,
+      partial: true,
+      tokens: 5,
+    });
   });
 
   it('formats credits for the footer with three decimals in the locale', () => {
@@ -121,6 +135,7 @@ describe('AI Credits', () => {
       nano: 400_000_000,
       reported: true,
       partial: false,
+      tokens: 24,
     });
   });
 
@@ -135,58 +150,73 @@ describe('AI Credits', () => {
       nano: 420_000_000,
       reported: true,
       partial: false,
+      tokens: 24,
     });
     service.addEvent(uiEvent(responseEvent('own-copilot/gpt-5')), 's1');
     expect(service.getMetricsForSession('s1').aiCredits?.partial).toBe(true);
+    expect(service.getMetricsForSession('s1').aiCredits?.tokens).toBe(36);
     expect(
       service.getMetricsForSession('s1').models['copilot/gpt-5'].tokens.total,
     ).toBe(24);
   });
 
   it('shows the usage in the unit of the current model', () => {
-    const models = {
-      'copilot/gpt-5': { tokens: { total: 1_000 } },
-      'claude-opus-5-5': { tokens: { total: 300 } },
-      'gpt-5-mini': { tokens: { total: 20 } },
+    const credits = {
+      nano: 420_000_000,
+      reported: true,
+      partial: false,
+      tokens: 1_000,
     };
-    const credits = { nano: 420_000_000, reported: true, partial: false };
-    expect(sessionUsageForModel(models, credits, 'copilot/gpt-5')).toEqual({
+    expect(sessionUsageForModel(1_320, credits, 'copilot/gpt-5')).toEqual({
       unit: 'aiCredits',
       nano: 420_000_000,
     });
-    expect(sessionUsageForModel(models, credits, 'own-copilot/gpt-5')).toEqual({
+    expect(sessionUsageForModel(1_320, credits, 'own-copilot/gpt-5')).toEqual({
       unit: 'aiCredits',
       nano: 420_000_000,
     });
     // Switching away from Copilot counts tokens again, without the Copilot ones.
-    expect(sessionUsageForModel(models, credits, 'claude-opus-5-5')).toEqual({
+    expect(sessionUsageForModel(1_320, credits, 'claude-opus-5-5')).toEqual({
       unit: 'tokens',
       tokens: 320,
     });
-    expect(sessionUsageForModel(models, credits, undefined)).toEqual({
+    expect(sessionUsageForModel(1_320, credits, undefined)).toEqual({
       unit: 'tokens',
       tokens: 320,
     });
   });
 
-  it('counts every model in tokens while no credits were reported', () => {
-    const models = {
-      'copilot/gpt-5': { tokens: { total: 1_000 } },
-      'claude-opus-5-5': { tokens: { total: 300 } },
+  it('counts every token while no credits were reported', () => {
+    const unreported = {
+      nano: 0,
+      reported: false,
+      partial: true,
+      tokens: 1_000,
     };
-    const unreported = { nano: 0, reported: false, partial: true };
-    expect(sessionUsageForModel(models, unreported, 'copilot/gpt-5')).toEqual({
+    expect(sessionUsageForModel(1_300, unreported, 'copilot/gpt-5')).toEqual({
       unit: 'tokens',
       tokens: 1_300,
     });
-    expect(sessionUsageForModel(models, undefined, 'claude-opus-5-5')).toEqual({
+    expect(sessionUsageForModel(1_300, undefined, 'claude-opus-5-5')).toEqual({
       unit: 'tokens',
       tokens: 1_300,
     });
-    expect(sessionUsageForModel({}, undefined, 'claude-opus-5-5')).toEqual({
-      unit: 'tokens',
-      tokens: 0,
-    });
+  });
+
+  it('leaves out the tokens of credit-billed responses whatever model id they carry', () => {
+    const service = new UiTelemetryService();
+    // The gateway may answer with the model it picked, not the Copilot id.
+    const picked = responseEvent('gpt-5.1', 400_000_000);
+    service.addEvent(uiEvent(picked), 's4');
+    service.addEvent(uiEvent(responseEvent('claude-opus-5-5')), 's4');
+    const metrics = service.getMetricsForSession('s4');
+    const total = Object.values(metrics.models).reduce(
+      (sum, model) => sum + model.tokens.total,
+      0,
+    );
+    expect(
+      sessionUsageForModel(total, metrics.aiCredits, 'claude-opus-5-5'),
+    ).toEqual({ unit: 'tokens', tokens: 12 });
   });
 
   it('leaves a session without Copilot credits untouched', () => {

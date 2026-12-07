@@ -154,7 +154,10 @@ export const Footer: React.FC<FooterProps> = ({ containerRef }) => {
   // prompt (cache included) and output, the same base the gateway counts, in
   // the unit the current model is billed in.
   const sessionUsage = sessionUsageForModel(
-    uiState.sessionStats.metrics?.models ?? {},
+    Object.values(uiState.sessionStats.metrics?.models ?? {}).reduce(
+      (sum, model) => sum + model.tokens.total,
+      0,
+    ),
     aiCredits,
     config.getModel(),
   );

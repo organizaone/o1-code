@@ -624,6 +624,7 @@ export class UiTelemetryService extends EventEmitter {
       event.ai_credits_nano,
       isCopilotGatewayModel(event.model) &&
         (event.input_token_count > 0 || event.output_token_count > 0),
+      event.total_token_count,
     );
     if (aiCredits) metrics.aiCredits = aiCredits;
     accumulate(modelMetrics, event.input_token_count, event.total_token_count);
