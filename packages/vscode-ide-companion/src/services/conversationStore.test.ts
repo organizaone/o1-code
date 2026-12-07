@@ -4,222 +4,361 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as vscode from 'vscode';
-import { ConversationStore, type Conversation } from './conversationStore.js';
+import {
+  ConversationStore,
+  LEGACY_CONVERSATIONS_KEY,
+  type Conversation,
+} from './conversationStore.js';
 
-function createStore(initialConversations: Conversation[]) {
-  let conversations = initialConversations.map((conversation) => ({
-    ...conversation,
-    messages: conversation.messages.map((message) => ({ ...message })),
-  }));
-  const update = vi.fn(
-    async (_key: string, value: Conversation[] | undefined) => {
-      conversations = value ?? [];
-    },
-  );
+let storageDir: string;
+
+function conversation(
+  id: string,
+  messages: Conversation['messages'] = [],
+  createdAt = 1,
+): Conversation {
+  return { id, title: id, messages, createdAt, updatedAt: createdAt };
+}
+
+function user(content: string, timestamp = 1) {
+  return { role: 'user' as const, content, timestamp };
+}
+
+function assistant(content: string, timestamp = 2) {
+  return { role: 'assistant' as const, content, timestamp };
+}
+
+function createContext(initialState: Record<string, unknown> = {}) {
+  const state = new Map<string, unknown>(Object.entries(initialState));
+  const update = vi.fn(async (key: string, value: unknown) => {
+    if (value === undefined) {
+      state.delete(key);
+    } else {
+      state.set(key, value);
+    }
+  });
   const context = {
+    globalStorageUri: { fsPath: storageDir },
     globalState: {
-      get: vi.fn(() => conversations),
+      get: vi.fn((key: string, fallback?: unknown) =>
+        state.has(key) ? state.get(key) : fallback,
+      ),
       update,
     },
   } as unknown as vscode.ExtensionContext;
+  return { context, state, update };
+}
 
-  return {
-    store: new ConversationStore(context),
-    update,
-    get conversations() {
-      return conversations;
-    },
-  };
+async function recordFiles(): Promise<string[]> {
+  try {
+    return await fs.readdir(path.join(storageDir, 'conversations'));
+  } catch {
+    return [];
+  }
 }
 
 describe('ConversationStore', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  beforeEach(async () => {
+    storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'conv-store-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(storageDir, { recursive: true, force: true });
+  });
+
+  it('keeps conversation payloads out of globalState', async () => {
+    const { context, state, update } = createContext({ otherFlag: true });
+    const store = new ConversationStore(context);
+
+    const created = await store.createConversation();
+    await store.addMessage(created.id, user('x'.repeat(1024 * 1024)));
+    await store.addMessage(created.id, assistant('done'));
+
+    expect(update).not.toHaveBeenCalled();
+    expect([...state.keys()]).toEqual(['otherFlag']);
+    expect(await recordFiles()).toHaveLength(1);
+
+    const reopened = new ConversationStore(createContext().context);
+    const restored = await reopened.getConversation(created.id);
+    expect(restored?.messages.map((m) => m.content)).toEqual([
+      'x'.repeat(1024 * 1024),
+      'done',
+    ]);
+  });
+
+  it('keeps an empty new conversation in memory until its first message', async () => {
+    const { context } = createContext();
+    const store = new ConversationStore(context);
+
+    const first = await store.createConversation();
+    await store.createConversation();
+    await store.createConversation();
+
+    expect(await recordFiles()).toEqual([]);
+    expect(await store.getConversation(first.id)).toMatchObject({
+      id: first.id,
+      messages: [],
+    });
+
+    await store.addMessage(first.id, user('hello'));
+    expect(await recordFiles()).toHaveLength(1);
+  });
+
+  it('writes one file per conversation and only touches the changed one', async () => {
+    const { context } = createContext();
+    const store = new ConversationStore(context);
+    await store.upsertConversation(conversation('a', [user('a')]));
+    await store.upsertConversation(conversation('b', [user('b')]));
+    const files = await recordFiles();
+    expect(files).toHaveLength(2);
+
+    const statBefore = await Promise.all(
+      files.map((f) => fs.readFile(path.join(storageDir, 'conversations', f))),
+    );
+    await store.addMessage('a', assistant('reply'));
+    const statAfter = await Promise.all(
+      files.map((f) => fs.readFile(path.join(storageDir, 'conversations', f))),
+    );
+    const changed = statBefore.filter(
+      (before, i) => !before.equals(statAfter[i]!),
+    );
+    expect(changed).toHaveLength(1);
+  });
+
+  it('migrates legacy records and then removes the legacy key', async () => {
+    const legacy = [
+      conversation('legacy-1', [user('one'), assistant('two')]),
+      conversation('legacy-empty'),
+    ];
+    const { context, state } = createContext({
+      [LEGACY_CONVERSATIONS_KEY]: legacy,
+      otherFlag: 'kept',
+    });
+    const store = new ConversationStore(context);
+
+    expect(await store.getConversation('legacy-1')).toEqual(legacy[0]);
+    // An empty legacy record may be a first turn being edited; keep it.
+    expect(await store.getConversation('legacy-empty')).toEqual(legacy[1]);
+    expect(state.has(LEGACY_CONVERSATIONS_KEY)).toBe(false);
+    expect(state.get('otherFlag')).toBe('kept');
+  });
+
+  it('never overwrites an existing record during a migration retry', async () => {
+    const seeding = new ConversationStore(createContext().context);
+    await seeding.upsertConversation(
+      conversation('shared', [user('newer'), assistant('on disk')]),
+    );
+
+    const { context, state } = createContext({
+      [LEGACY_CONVERSATIONS_KEY]: [conversation('shared', [user('older')])],
+    });
+    const store = new ConversationStore(context);
+
+    const restored = await store.getConversation('shared');
+    expect(restored?.messages.map((m) => m.content)).toEqual([
+      'newer',
+      'on disk',
+    ]);
+    expect(state.has(LEGACY_CONVERSATIONS_KEY)).toBe(false);
+  });
+
+  it('keeps the legacy key when the migration fails, and retries later', async () => {
+    const legacy = [conversation('legacy-1', [user('one')])];
+    const { context, state } = createContext({
+      [LEGACY_CONVERSATIONS_KEY]: legacy,
+    });
+    // A file where the records directory belongs makes every write fail.
+    await fs.writeFile(path.join(storageDir, 'conversations'), 'blocker');
+    const store = new ConversationStore(context);
+
+    // History stays readable from the legacy value while it is kept.
+    expect(await store.getConversation('legacy-1')).toEqual(legacy[0]);
+    expect(state.get(LEGACY_CONVERSATIONS_KEY)).toEqual(legacy);
+    expect(await recordFiles()).toEqual([]);
+
+    await fs.rm(path.join(storageDir, 'conversations'));
+    expect(await store.getConversation('legacy-1')).toEqual(legacy[0]);
+    expect(state.has(LEGACY_CONVERSATIONS_KEY)).toBe(false);
   });
 
   it('replaceMessages replaces messages with cloned entries', async () => {
-    const replacement = [
-      { role: 'user' as const, content: 'replacement', timestamp: 3 },
-    ];
-    const { store, update, conversations } = createStore([
-      {
-        id: 'conversation-1',
-        title: 'Conversation',
-        messages: [
-          { role: 'user' as const, content: 'original', timestamp: 1 },
-        ],
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    ]);
+    const replacement = [user('replacement', 3)];
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(
+      conversation('conversation-1', [user('original')]),
+    );
 
     await expect(
       store.replaceMessages('conversation-1', replacement),
     ).resolves.toBe(true);
 
-    expect(update).toHaveBeenCalledWith('conversations', conversations);
-    expect(conversations[0]?.messages).toEqual(replacement);
-    expect(conversations[0]?.messages[0]).not.toBe(replacement[0]);
+    const stored = await store.getConversation('conversation-1');
+    expect(stored?.messages).toEqual(replacement);
+    expect(stored?.messages[0]).not.toBe(replacement[0]);
   });
 
   it('replaceMessages returns false when the conversation is missing', async () => {
-    const { store, update } = createStore([]);
+    const store = new ConversationStore(createContext().context);
 
     await expect(store.replaceMessages('missing', [])).resolves.toBe(false);
-
-    expect(update).not.toHaveBeenCalled();
+    expect(await recordFiles()).toEqual([]);
   });
 
-  it('renameConversationId updates a conversation id and current id', async () => {
-    const { store, update, conversations } = createStore([
-      {
-        id: 'conversation-1',
-        title: 'Conversation',
-        messages: [{ role: 'user' as const, content: 'first', timestamp: 1 }],
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    ]);
+  it('renameConversationId moves a stored conversation and the current id', async () => {
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(
+      conversation('conversation-1', [user('first')]),
+    );
     store.setCurrentConversationId('conversation-1');
 
     await expect(
       store.renameConversationId('conversation-1', 'session-1'),
     ).resolves.toBe(true);
 
-    expect(conversations[0]?.id).toBe('session-1');
+    expect(await store.getConversation('conversation-1')).toBeNull();
+    expect((await store.getConversation('session-1'))?.messages).toEqual([
+      user('first'),
+    ]);
     expect(store.getCurrentConversationId()).toBe('session-1');
-    expect(update).toHaveBeenCalledWith('conversations', conversations);
+    expect(await recordFiles()).toHaveLength(1);
+  });
+
+  it('renameConversationId keeps an empty draft in memory', async () => {
+    const store = new ConversationStore(createContext().context);
+    const draft = await store.createConversation();
+
+    await expect(
+      store.renameConversationId(draft.id, 'session-1'),
+    ).resolves.toBe(true);
+
+    expect(await store.getConversation(draft.id)).toBeNull();
+    expect(await store.getConversation('session-1')).not.toBeNull();
+    expect(store.getCurrentConversationId()).toBe('session-1');
+    expect(await recordFiles()).toEqual([]);
   });
 
   it('renameConversationId returns false when the target id already exists', async () => {
-    const { store, update, conversations } = createStore([
-      {
-        id: 'conversation-1',
-        title: 'Conversation',
-        messages: [],
-        createdAt: 1,
-        updatedAt: 1,
-      },
-      {
-        id: 'session-1',
-        title: 'Existing Session',
-        messages: [],
-        createdAt: 2,
-        updatedAt: 2,
-      },
-    ]);
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(conversation('conversation-1', [user('a')]));
+    await store.upsertConversation(conversation('session-1', [user('b')]));
 
     await expect(
       store.renameConversationId('conversation-1', 'session-1'),
     ).resolves.toBe(false);
 
-    expect(conversations.map((conversation) => conversation.id)).toEqual([
+    const all = await store.getAllConversations();
+    expect(all.map((c) => c.id).sort()).toEqual([
       'conversation-1',
       'session-1',
     ]);
-    expect(update).not.toHaveBeenCalled();
   });
 
   it('upsertConversation inserts a missing conversation with cloned messages', async () => {
-    const messages = [
-      { role: 'user' as const, content: 'first', timestamp: 1 },
-    ];
-    const { store, update, conversations } = createStore([]);
+    const messages = [user('first')];
+    const store = new ConversationStore(createContext().context);
 
-    await store.upsertConversation({
-      id: 'session-1',
-      title: 'Session',
-      messages,
-      createdAt: 1,
-      updatedAt: 1,
-    });
+    await store.upsertConversation(conversation('session-1', messages));
 
-    expect(conversations).toHaveLength(1);
-    expect(conversations[0]?.id).toBe('session-1');
-    expect(conversations[0]?.messages).toEqual(messages);
-    expect(conversations[0]?.messages[0]).not.toBe(messages[0]);
+    const stored = await store.getConversation('session-1');
+    expect(stored?.messages).toEqual(messages);
+    expect(stored?.messages[0]).not.toBe(messages[0]);
     expect(store.getCurrentConversationId()).toBe('session-1');
-    expect(update).toHaveBeenCalledWith('conversations', conversations);
   });
 
   it('upsertConversation replaces an existing conversation', async () => {
-    const { store, update, conversations } = createStore([
-      {
-        id: 'session-1',
-        title: 'Old',
-        messages: [{ role: 'user' as const, content: 'old', timestamp: 1 }],
-        createdAt: 1,
-        updatedAt: 1,
-      },
-    ]);
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(conversation('session-1', [user('old')]));
 
     await store.upsertConversation({
-      id: 'session-1',
+      ...conversation('session-1', [assistant('new')]),
       title: 'New',
-      messages: [{ role: 'assistant' as const, content: 'new', timestamp: 2 }],
-      createdAt: 1,
-      updatedAt: 2,
     });
 
-    expect(conversations).toHaveLength(1);
-    expect(conversations[0]?.title).toBe('New');
-    expect(conversations[0]?.messages).toEqual([
-      { role: 'assistant', content: 'new', timestamp: 2 },
-    ]);
-    expect(update).toHaveBeenCalledWith('conversations', conversations);
+    const all = await store.getAllConversations();
+    expect(all).toHaveLength(1);
+    expect(all[0]?.title).toBe('New');
+    expect(all[0]?.messages).toEqual([assistant('new')]);
+  });
+
+  it('truncateFromUserTurn keeps an emptied stored conversation for rollback', async () => {
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(
+      conversation('conversation-1', [user('first'), assistant('reply')]),
+    );
+
+    await expect(store.truncateFromUserTurn('conversation-1', 0)).resolves.toBe(
+      true,
+    );
+    expect(await store.getConversation('conversation-1')).toMatchObject({
+      messages: [],
+    });
+
+    const snapshot = [user('first'), assistant('reply')];
+    await expect(
+      store.replaceMessages('conversation-1', snapshot),
+    ).resolves.toBe(true);
+    const reopened = new ConversationStore(createContext().context);
+    expect(
+      (await reopened.getConversation('conversation-1'))?.messages,
+    ).toEqual(snapshot);
   });
 
   it('truncateFromUserTurn truncates from the matching user turn', async () => {
-    const { store, update, conversations } = createStore([
-      {
-        id: 'conversation-1',
-        title: 'Conversation',
-        messages: [
-          { role: 'user' as const, content: 'first', timestamp: 1 },
-          { role: 'assistant' as const, content: 'reply', timestamp: 2 },
-          { role: 'user' as const, content: 'second', timestamp: 3 },
-          { role: 'assistant' as const, content: 'second reply', timestamp: 4 },
-        ],
-        createdAt: 1,
-        updatedAt: 4,
-      },
-    ]);
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(
+      conversation('conversation-1', [
+        user('first', 1),
+        assistant('reply', 2),
+        user('second', 3),
+        assistant('second reply', 4),
+      ]),
+    );
 
     await expect(store.truncateFromUserTurn('conversation-1', 1)).resolves.toBe(
       true,
     );
 
-    expect(conversations[0]?.messages).toEqual([
-      { role: 'user', content: 'first', timestamp: 1 },
-      { role: 'assistant', content: 'reply', timestamp: 2 },
+    expect((await store.getConversation('conversation-1'))?.messages).toEqual([
+      user('first', 1),
+      assistant('reply', 2),
     ]);
-    expect(update).toHaveBeenCalledWith('conversations', conversations);
   });
 
   it('truncateFromUserTurn returns false when the target turn is missing', async () => {
-    const { store, update, conversations } = createStore([
-      {
-        id: 'conversation-1',
-        title: 'Conversation',
-        messages: [
-          { role: 'user' as const, content: 'first', timestamp: 1 },
-          { role: 'assistant' as const, content: 'reply', timestamp: 2 },
-        ],
-        createdAt: 1,
-        updatedAt: 2,
-      },
-    ]);
+    const store = new ConversationStore(createContext().context);
+    const messages = [user('first'), assistant('reply')];
+    await store.upsertConversation(conversation('conversation-1', messages));
 
     await expect(store.truncateFromUserTurn('conversation-1', 4)).resolves.toBe(
       false,
     );
+    expect((await store.getConversation('conversation-1'))?.messages).toEqual(
+      messages,
+    );
+  });
 
-    expect(conversations[0]?.messages).toEqual([
-      { role: 'user', content: 'first', timestamp: 1 },
-      { role: 'assistant', content: 'reply', timestamp: 2 },
-    ]);
-    expect(update).not.toHaveBeenCalled();
+  it('deleteConversation removes the record and clears the current id', async () => {
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(conversation('session-1', [user('a')]));
+
+    await store.deleteConversation('session-1');
+
+    expect(await store.getConversation('session-1')).toBeNull();
+    expect(store.getCurrentConversationId()).toBeNull();
+    expect(await recordFiles()).toEqual([]);
+  });
+
+  it('ignores a malformed record instead of failing', async () => {
+    const store = new ConversationStore(createContext().context);
+    await store.upsertConversation(conversation('session-1', [user('a')]));
+    const [file] = await recordFiles();
+    await fs.writeFile(path.join(storageDir, 'conversations', file!), '{');
+
+    expect(await store.getConversation('session-1')).toBeNull();
   });
 });
