@@ -1758,14 +1758,16 @@ export const useLlmStream = (
         // Handle UI-only commands first
         // A typed prompt passed the admission gate only while idle; the busy
         // state the command now sees is its own submission's.
+        const dispatchedFromIdle =
+          submitType === SendMessageType.UserQuery && !preserveTurnOwnership;
         const slashCommandResult = isSlashCommand(trimmedQuery)
-          ? submitType === SendMessageType.UserQuery && !preserveTurnOwnership
+          ? dispatchedFromIdle
             ? await handleSlashCommand(
                 trimmedQuery,
                 undefined,
                 undefined,
                 undefined,
-                { dispatchedFromIdle: true },
+                { dispatchedFromIdle },
               )
             : await handleSlashCommand(trimmedQuery)
           : false;

@@ -1524,6 +1524,7 @@ export const useSlashCommandProcessor = (
                     new Set(approvedCommands),
                     undefined,
                     invocationItemId,
+                    dispatchOptions,
                   );
                 }
                 case 'confirm_action': {
@@ -1559,6 +1560,7 @@ export const useSlashCommandProcessor = (
                     undefined,
                     true,
                     invocationItemId,
+                    dispatchOptions,
                   );
                 }
                 case 'stream_messages': {

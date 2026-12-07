@@ -439,6 +439,54 @@ describe('useSlashCommandProcessor', () => {
         expect(seen.ref?.current).toBe(true);
       });
 
+      it('still reads as idle when the action re-runs after a confirmation', async () => {
+        const liveIsIdleRef = { current: false };
+        const idleSeen: boolean[] = [];
+        const action = vi.fn(async (context: CommandContext) => {
+          idleSeen.push(context.ui.isIdleRef.current);
+          return context.overwriteConfirmed
+            ? undefined
+            : ({
+                type: 'confirm_action',
+                prompt: 'Continue?',
+                originalInvocation: { raw: '/confirmprobe' },
+              } as ConfirmActionReturn);
+        });
+        const result = setupProcessorHook(
+          [createTestCommand({ name: 'confirmprobe', action })],
+          [],
+          [],
+          vi.fn(),
+          mockSettings,
+          undefined,
+          liveIsIdleRef,
+        );
+        await waitFor(() => {
+          expect(result.current.slashCommands).toHaveLength(1);
+        });
+
+        act(() => {
+          void result.current.handleSlashCommand(
+            '/confirmprobe',
+            undefined,
+            undefined,
+            undefined,
+            { dispatchedFromIdle: true },
+          );
+        });
+        await waitFor(() => {
+          expect(result.current.confirmationRequest).not.toBeNull();
+        });
+        await act(async () => {
+          result.current.confirmationRequest?.onConfirm(true);
+        });
+        await waitFor(() => {
+          expect(action).toHaveBeenCalledTimes(2);
+        });
+
+        expect(idleSeen).toEqual([true, true]);
+      });
+
       it('keeps the live busy state when not dispatched from idle', async () => {
         const liveIsIdleRef = { current: false };
         const { result, seen } = await setupIdleProbe(liveIsIdleRef);
