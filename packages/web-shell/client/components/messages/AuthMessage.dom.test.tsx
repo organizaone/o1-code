@@ -565,6 +565,23 @@ describe('AuthMessage groups', () => {
     ).toBe('model-a');
   });
 
+  it('drops a failed sign-in on the daemon when it starts over', async () => {
+    actions.startAuthSignIn
+      .mockResolvedValueOnce(
+        flow({ status: 'error', message: 'The code expired.' }),
+      )
+      .mockResolvedValueOnce(
+        flow({ flowId: 'flow-2', status: 'error', message: 'Again.' }),
+      );
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    expect(container?.textContent).toContain('The code expired.');
+    await click('Start over');
+    expect(actions.cancelAuthLoginFlow).toHaveBeenCalledWith('flow-1');
+    expect(actions.startAuthSignIn).toHaveBeenCalledTimes(2);
+  });
+
   it('cancels an unsaved sign-in when the dialog closes', async () => {
     actions.startAuthSignIn.mockResolvedValue(
       flow({ status: 'ready', models: ['model-a'] }),

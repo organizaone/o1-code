@@ -161,8 +161,12 @@ export function OrganizaOneLoginStep({
   };
 
   const restart = () => {
+    const previous = flowIdRef.current;
     setFlow(null);
     flowIdRef.current = null;
+    if (previous && !handedOffRef.current) {
+      void actions.cancelAuthLoginFlow(previous).catch(() => undefined);
+    }
     if (kind === 'sign-in') {
       begin(() => actions.startAuthSignIn({ providerId, protocol }));
     } else {
