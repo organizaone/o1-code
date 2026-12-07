@@ -1539,6 +1539,7 @@ export default {
   // ============================================================================
   'Agent powering down. Goodbye!': "L'agent s'apaga. Fins aviat!",
   'To continue this session, run': 'Per continuar aquesta sessió, executeu',
+  'or, by its ID,': 'o, pel seu ID,',
   'Interaction Summary': 'Resum de la interacció',
   'Session ID:': 'ID de sessió:',
   'Tool Calls:': 'Crides a eines:',

@@ -5,6 +5,7 @@
  */
 
 import type React from 'react';
+import { useMemo } from 'react';
 import { Box, Text } from 'ink';
 import { StatsDisplay } from './StatsDisplay.js';
 import { useSessionStats } from '../contexts/SessionContext.js';
@@ -19,6 +20,10 @@ import {
   organizaoneProvider,
 } from '@organizaone/o1-code-core/providers/presets/organizaone.js';
 import { isOrganizaOneAccountLogin } from '../auth/organizaone-account.js';
+import {
+  currentSessionName,
+  resumeNameArgument,
+} from '../utils/resume-hint.js';
 
 function formatConnectionType(
   connection: ContentGeneratorConfig | undefined,
@@ -87,6 +92,10 @@ export const SessionSummaryDisplay: React.FC<SessionSummaryDisplayProps> = ({
   // chat recording is enabled (otherwise there is nothing to resume).
   const hasMessages = stats.promptCount > 0;
   const canResume = !!config.getChatRecordingService();
+  const resumeName = useMemo(
+    () => resumeNameArgument(currentSessionName(config)),
+    [config],
+  );
 
   return (
     <>
@@ -99,13 +108,21 @@ export const SessionSummaryDisplay: React.FC<SessionSummaryDisplayProps> = ({
         )}
       />
       {hasMessages && canResume && (
-        <Box marginTop={1}>
+        <Box marginTop={1} flexDirection="column">
           <Text color={theme.text.secondary}>
             {t('To continue this session, run')}{' '}
             <Text color={theme.text.accent}>
-              o1-code --resume {stats.sessionId}
+              o1-code --resume {resumeName ?? stats.sessionId}
             </Text>
           </Text>
+          {resumeName && (
+            <Text color={theme.text.secondary}>
+              {t('or, by its ID,')}{' '}
+              <Text color={theme.text.accent}>
+                o1-code --resume {stats.sessionId}
+              </Text>
+            </Text>
+          )}
         </Box>
       )}
     </>
