@@ -38,6 +38,7 @@ import { isVoiceModelId } from '../../voice/voiceModels';
 import { Switch } from '../ui/switch';
 import { OrganizaOneLoginStep } from './OrganizaOneLoginStep';
 import styles from './AuthMessage.module.css';
+import { ModelChecklist } from './ModelChecklist';
 import { repoDocUrl } from '../../utils/repoLinks';
 
 const TOS_PRIVACY_URL = repoDocUrl('users/support/tos-privacy.md');
@@ -244,6 +245,8 @@ export function AuthMessage({
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [models, setModels] = useState('');
+  // What a sign-in or a connection code listed: offered as a list to tick.
+  const [offeredModels, setOfferedModels] = useState<string[]>([]);
   const [thinking, setThinking] = useState(false);
   const [modality, setModality] = useState(false);
   const [modalityImage, setModalityImage] = useState(true);
@@ -424,6 +427,7 @@ export function AuthMessage({
           ? detectedModels.join(', ')
           : modelIds(nextProvider),
       );
+      setOfferedModels([]);
       setThinking(false);
       setModality(false);
       setModalityImage(true);
@@ -1046,6 +1050,7 @@ export function AuthMessage({
           protocol={protocol}
           onReady={(flowId, listed) => {
             replaceLoginFlow(flowId);
+            setOfferedModels(listed);
             setModels(listed.join(', '));
             setError(null);
             if (stepIndex >= steps.length - 1) {
@@ -1102,6 +1107,19 @@ export function AuthMessage({
       );
     }
     if (currentStep === 'models') {
+      if (loginFlowId && offeredModels.length > 0) {
+        return (
+          <ModelChecklist
+            offered={offeredModels}
+            value={models}
+            disabled={saving}
+            onChange={(next) => {
+              setModels(next);
+              setError(null);
+            }}
+          />
+        );
+      }
       const defaultIds = modelIds(provider);
       return (
         <>

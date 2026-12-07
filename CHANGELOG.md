@@ -18,7 +18,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Web Shell: the OrganizaOne group now offers "Sign in with your account" and the o1-gateway
   connection code, as the terminal does. The daemon runs both on its own host: the token and the
   device key are saved there and never reach the browser, which shows the sign-in code and the
-  fingerprints to confirm. The connection code is taken as text only, not as a file path.
+  fingerprints to confirm. The connection code is taken as text only, not as a file path. The
+  models the account lists come as a list to tick, with a filter and room for another model ID.
 - Web Shell: with no model connected, the empty chat shows a notice with "Sign in with
   OrganizaOne", which opens the sign-in directly, and the other ways to connect. The model picker
   ends with "Connect a provider…".

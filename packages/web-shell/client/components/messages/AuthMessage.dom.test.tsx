@@ -430,6 +430,14 @@ describe('AuthMessage groups', () => {
     }
   });
 
+  const listedModels = () =>
+    Array.from(container?.querySelectorAll('label') ?? [])
+      .filter((label) => label.querySelector('input[type="checkbox"]'))
+      .map((label) => [
+        label.textContent,
+        label.querySelector<HTMLInputElement>('input')?.checked,
+      ]);
+
   const flow = (state: Record<string, unknown>) => ({
     v: 1,
     flowId: 'flow-1',
@@ -531,16 +539,65 @@ describe('AuthMessage groups', () => {
     await open();
     await click('OrganizaOne');
     await click('Sign in with your account');
-    const input = container?.querySelector<HTMLInputElement>(
-      'input[aria-label="Model IDs"]',
-    );
-    expect(input?.value).toBe('model-a, model-b');
+    expect(listedModels()).toEqual([
+      ['model-a', true],
+      ['model-b', true],
+    ]);
+    expect(container?.textContent).toContain('2 of 2 models selected');
     await click('next');
     expect(actions.completeAuthLoginFlow).toHaveBeenCalledWith('flow-1', {
       modelIds: ['model-a', 'model-b'],
     });
     expect(actions.installAuthProvider).not.toHaveBeenCalled();
     expect(actions.cancelAuthLoginFlow).not.toHaveBeenCalled();
+  });
+
+  it('lets the listed models be ticked off and another one added', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({ status: 'ready', models: ['model-a', 'model-b', 'model-c'] }),
+    );
+    actions.completeAuthLoginFlow.mockResolvedValue({
+      v: 1,
+      providerId: 'organizaone-login',
+      providerLabel: 'Sign in with your account',
+      authType: 'anthropic',
+      message: 'Provider saved.',
+    });
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    const box = Array.from(
+      container?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ??
+        [],
+    )[1];
+    await act(async () => {
+      box?.click();
+    });
+    const extra = container?.querySelector<HTMLInputElement>(
+      'input[aria-label="Add"]',
+    );
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )?.set?.call(extra, 'model-x');
+      extra?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      extra?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    expect(listedModels()).toEqual([
+      ['model-a', true],
+      ['model-b', false],
+      ['model-c', true],
+      ['model-x', true],
+    ]);
+    await click('next');
+    expect(actions.completeAuthLoginFlow).toHaveBeenCalledWith('flow-1', {
+      modelIds: ['model-a', 'model-c', 'model-x'],
+    });
   });
 
   it('asks for the fingerprints of a connection code before it is used', async () => {
@@ -596,11 +653,7 @@ describe('AuthMessage groups', () => {
     expect(container?.textContent).toContain('fp-two');
     await click('They match');
     expect(actions.confirmAuthLoginFlow).toHaveBeenCalledWith('flow-1', true);
-    expect(
-      container?.querySelector<HTMLInputElement>(
-        'input[aria-label="Model IDs"]',
-      )?.value,
-    ).toBe('model-a');
+    expect(listedModels()).toEqual([['model-a', true]]);
   });
 
   it('drops a failed sign-in on the daemon when it starts over', async () => {

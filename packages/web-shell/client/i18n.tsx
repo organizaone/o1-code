@@ -2186,6 +2186,14 @@ const EN: Messages = {
     'Connected. The credential is saved on the daemon host, not in this browser.',
   'auth.login.tryAgain': 'Try again',
   'auth.login.startOver': 'Start over',
+  'auth.models.selected': (v) =>
+    `${v?.n ?? 0} of ${v?.total ?? 0} models selected`,
+  'auth.models.selectAll': 'Select all',
+  'auth.models.clear': 'Clear',
+  'auth.models.search': 'Filter models',
+  'auth.models.noMatch': 'No model matches the filter',
+  'auth.models.add': 'Add',
+  'auth.models.addPlaceholder': 'Another model ID',
   'auth.notice.title': 'No model connected yet',
   'auth.notice.text':
     'Sign in with your OrganizaOne account to use its models, or connect another provider.',
@@ -5796,6 +5804,14 @@ const ZH: Messages = {
     '已连接。凭据保存在守护进程所在的主机上，而不是此浏览器中。',
   'auth.login.tryAgain': '重试',
   'auth.login.startOver': '重新开始',
+  'auth.models.selected': (v) =>
+    `已选择 ${v?.n ?? 0} / ${v?.total ?? 0} 个模型`,
+  'auth.models.selectAll': '全选',
+  'auth.models.clear': '清除',
+  'auth.models.search': '筛选模型',
+  'auth.models.noMatch': '没有匹配筛选条件的模型',
+  'auth.models.add': '添加',
+  'auth.models.addPlaceholder': '其他模型 ID',
   'auth.notice.title': '尚未连接模型',
   'auth.notice.text':
     '使用你的 OrganizaOne 账户登录以使用其模型，或连接其他提供商。',
