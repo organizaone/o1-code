@@ -30,6 +30,7 @@ import {
   useBackgroundTaskViewState,
 } from '../../contexts/BackgroundTaskViewContext.js';
 import { ConfigContext } from '../../contexts/ConfigContext.js';
+import { glyphs } from '../../glyphs.js';
 import { SettingsContext } from '../../contexts/SettingsContext.js';
 import type { LoadedSettings } from '../../../config/settings.js';
 import {
@@ -2279,7 +2280,17 @@ describe('BackgroundTasksDialog', () => {
       h.pressKey({ name: 'right' });
       const frame = h.lastFrame() ?? '';
       expect(frame).toMatch(/✓\s+.*done\.ts/);
-      expect(frame).toMatch(/●\uFE0E?\s+.*running\.ts/);
+      expect(frame).not.toMatch(/●\uFE0E?\s+.*running\.ts/);
+      // The running item trades the static dot for the spinner frames.
+      // The Progress row follows the "Current event" row.
+      const runningLine =
+        frame
+          .split('\n')
+          .filter((line) => line.includes('running.ts'))
+          .at(-1) ?? '';
+      expect(glyphs().spinnerFrames).toContain(
+        runningLine.replace(/^[│\s]*/, '').at(0),
+      );
       expect(frame).toMatch(/✕\s+.*failed\.ts/);
     });
 

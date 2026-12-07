@@ -38,6 +38,11 @@ export interface AgentDashboardLine {
   text: string;
   tone: AgentDashboardTone;
   bold?: boolean;
+  /**
+   * The line opens with the running marker (`glyphs().dot`), which the view
+   * animates while the agent runs.
+   */
+  spinner?: boolean;
 }
 const MAX_FIELD_CHARS = 16_384;
 const MAX_PLAN_ITEMS = 500;
@@ -165,6 +170,7 @@ export function getAgentDashboardLines(
     text: string,
     tone: AgentDashboardTone = 'secondary',
     bold = false,
+    spinner = false,
   ) => {
     if (rows.length >= MAX_PREPARED_ROWS - 1) {
       omitted = true;
@@ -178,7 +184,13 @@ export function getAgentDashboardLines(
         omitted = true;
         break;
       }
-      rows.push({ text: part, tone, bold });
+      rows.push(
+        spinner
+          ? { text: part, tone, bold, spinner }
+          : { text: part, tone, bold },
+      );
+      // Only the first wrapped part carries the marker.
+      spinner = false;
     }
   };
   const title = (text: string) => {
@@ -308,6 +320,8 @@ export function getAgentDashboardLines(
             : active
               ? 'running'
               : 'secondary',
+        false,
+        active,
       );
     }
     alerts();

@@ -60,6 +60,47 @@ interface SpinnerProps {
   color?: string;
 }
 
+/** Advances a frame index while `active`; schedules nothing otherwise. */
+function useFrameIndex(
+  frameCount: number,
+  intervalMs: number,
+  active: boolean,
+): number {
+  const [frameIndex, setFrameIndex] = useState(0);
+
+  useEffect(() => {
+    if (!active || frameCount === 0) {
+      return;
+    }
+
+    const interval = setInterval(() => {
+      setFrameIndex((index) => (index + 1) % frameCount);
+    }, intervalMs);
+
+    return () => clearInterval(interval);
+  }, [active, frameCount, intervalMs]);
+
+  return frameIndex;
+}
+
+/**
+ * The spinner frame for a one-cell status marker, or `undefined` when the
+ * marker should stay still: not `active`, or a screen reader is on. Always
+ * draws the glyph set's frames, never the two-cell tmux frames, so the
+ * marker keeps the width of the static glyph it replaces.
+ */
+export function useMarkerSpinnerFrame(active: boolean): string | undefined {
+  const isScreenReaderEnabled = useIsScreenReaderEnabled();
+  const frames = glyphs().spinnerFrames;
+  const animate = active && !isScreenReaderEnabled;
+  const frameIndex = useFrameIndex(
+    frames.length,
+    process.env['TMUX'] ? TMUX_SPINNER_INTERVAL_MS : DOTS_INTERVAL_MS,
+    animate,
+  );
+  return animate ? frames[frameIndex % frames.length] : undefined;
+}
+
 export const Spinner: React.FC<SpinnerProps> = ({
   spinnerType = 'dots',
   altText,
@@ -75,19 +116,11 @@ export const Spinner: React.FC<SpinnerProps> = ({
       ? glyphs().spinnerFrames
       : undefined;
   const frameInterval = isTmux ? TMUX_SPINNER_INTERVAL_MS : DOTS_INTERVAL_MS;
-  const [frameIndex, setFrameIndex] = useState(0);
-
-  useEffect(() => {
-    if (isScreenReaderEnabled || !frames) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setFrameIndex((index) => (index + 1) % frames.length);
-    }, frameInterval);
-
-    return () => clearInterval(interval);
-  }, [isScreenReaderEnabled, frames, frameInterval]);
+  const frameIndex = useFrameIndex(
+    frames?.length ?? 0,
+    frameInterval,
+    !isScreenReaderEnabled && Boolean(frames),
+  );
 
   if (isScreenReaderEnabled) {
     return <Text>{altText}</Text>;

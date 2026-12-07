@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import stringWidth from 'string-width';
 import type { AgentTask } from '@organizaone/o1-code-core/agents/background-tasks.js';
 import { initializeI18n } from '../../../i18n/index.js';
+import { glyphs } from '../../glyphs.js';
 import {
   dashboardElapsed,
   dashboardSingleLine,
@@ -149,6 +150,105 @@ describe('agent dashboard presentation', () => {
     expect(
       getAgentDashboardLines(entry, 'plan', 36).length,
     ).toBeLessThanOrEqual(2_000);
+  });
+  describe('activity progress markers', () => {
+    const activities = [
+      {
+        name: 'read_file',
+        description: 'done.ts',
+        at: 1,
+        status: 'completed' as const,
+      },
+      {
+        name: 'read_file',
+        description: 'broken.ts',
+        at: 2,
+        status: 'failed' as const,
+      },
+      {
+        name: 'read_file',
+        description: 'live.ts',
+        at: 3,
+        status: 'running' as const,
+      },
+    ];
+    const progressRow = (
+      rows: ReturnType<typeof getAgentDashboardLines>,
+      label: string,
+    ) =>
+      // The Progress section follows the current-event section.
+      [...rows].reverse().find((row) => row.text.includes(label));
+
+    it('marks only the running item of a running agent for animation', () => {
+      const rows = getAgentDashboardLines(
+        agent({ recentActivities: activities }),
+        'activity',
+        60,
+      );
+      const live = progressRow(rows, 'live.ts');
+      expect(live?.spinner).toBe(true);
+      expect(live?.text.startsWith(glyphs().dot)).toBe(true);
+      expect(live?.tone).toBe('running');
+      expect(rows.filter((row) => row.spinner)).toHaveLength(1);
+    });
+
+    it('marks every concurrently running item', () => {
+      const rows = getAgentDashboardLines(
+        agent({
+          recentActivities: [
+            ...activities,
+            {
+              name: 'read_file',
+              description: 'also-live.ts',
+              at: 4,
+              status: 'running',
+            },
+          ],
+        }),
+        'activity',
+        60,
+      );
+      expect(progressRow(rows, ' live.ts')?.spinner).toBe(true);
+      expect(progressRow(rows, 'also-live.ts')?.spinner).toBe(true);
+      expect(rows.filter((row) => row.spinner)).toHaveLength(2);
+    });
+
+    it.each(['completed', 'failed', 'cancelled', 'paused'] as const)(
+      'animates nothing once the agent is %s',
+      (status) => {
+        const rows = getAgentDashboardLines(
+          agent({ status, recentActivities: activities }),
+          'activity',
+          60,
+        );
+        expect(rows.some((row) => row.spinner)).toBe(false);
+        expect(progressRow(rows, 'live.ts')?.text.startsWith('· ')).toBe(true);
+      },
+    );
+
+    it('keeps the completed and failed markers as they were', () => {
+      const rows = getAgentDashboardLines(
+        agent({ recentActivities: activities }),
+        'activity',
+        60,
+      );
+      const done = progressRow(rows, 'done.ts');
+      const failed = progressRow(rows, 'broken.ts');
+      expect(done?.text.startsWith('✓ ')).toBe(true);
+      expect(done?.tone).toBe('success');
+      expect(done?.spinner).toBeUndefined();
+      expect(failed?.text.startsWith('✕ ')).toBe(true);
+      expect(failed?.tone).toBe('error');
+      expect(failed?.spinner).toBeUndefined();
+    });
+
+    it('never marks rows outside the activity tab', () => {
+      const entry = agent({ recentActivities: activities });
+      for (const tab of ['summary', 'plan', 'details'] as const)
+        expect(
+          getAgentDashboardLines(entry, tab, 60).some((row) => row.spinner),
+        ).toBe(false);
+    });
   });
   it('wraps tab navigation in both directions', () => {
     expect(nextAgentDashboardTab('summary', -1)).toBe('details');

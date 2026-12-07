@@ -3,13 +3,19 @@
  * Copyright 2026 o1-code contributors
  * SPDX-License-Identifier: GPL-3.0-only
  */
-import { beforeAll, describe, expect, it } from 'vitest';
-import { Text } from 'ink';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { Text, useIsScreenReaderEnabled } from 'ink';
 import { render } from 'ink-testing-library';
 import type { AgentTask } from '@organizaone/o1-code-core/agents/background-tasks.js';
 import { initializeI18n } from '../../../i18n/index.js';
-import { setGlyphMode } from '../../glyphs.js';
+import { glyphs, setGlyphMode } from '../../glyphs.js';
 import { AgentDashboard, type AgentDashboardProps } from './AgentDashboard.js';
+
+vi.mock('ink', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('ink')>();
+  return { ...actual, useIsScreenReaderEnabled: vi.fn(() => false) };
+});
 
 function agent(id: string): AgentTask {
   return {
@@ -115,6 +121,83 @@ describe('AgentDashboard', () => {
     expect(frame).toContain('←→ tabs');
     expect(frame).toContain('esc back');
     expect(frame.split('\n').length).toBeLessThanOrEqual(12);
+  });
+  describe('activity progress spinner', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.mocked(useIsScreenReaderEnabled).mockReturnValue(false);
+    });
+    const withActivities = (status: AgentTask['status']): AgentTask => ({
+      ...agent('live'),
+      status,
+      recentActivities: [
+        {
+          name: 'read_file',
+          description: 'done.ts',
+          at: 1,
+          status: 'completed',
+        },
+        { name: 'read_file', description: 'bad.ts', at: 2, status: 'failed' },
+        { name: 'read_file', description: 'live.ts', at: 3, status: 'running' },
+      ],
+    });
+    const progressLine = (frame: string, label: string) =>
+      frame
+        .split('\n')
+        .filter((line) => line.includes(label))
+        .at(-1) ?? '';
+    // The first cell after the frame's left border and padding.
+    const markerOf = (line: string) => line.replace(/^[│\s]*/, '').at(0);
+    const show = (entry: AgentTask) =>
+      setup({
+        width: 80,
+        entries: [entry],
+        selectedEntry: entry,
+        detailFocused: true,
+        tab: 'activity',
+      });
+
+    it('animates the running item while the agent runs', () => {
+      vi.useFakeTimers();
+      const { lastFrame } = show(withActivities('running'));
+      const frames = glyphs().spinnerFrames;
+      const marker = () => markerOf(progressLine(lastFrame() ?? '', 'live.ts'));
+      const first = marker();
+      expect(frames).toContain(first);
+      act(() => {
+        vi.advanceTimersByTime(80);
+      });
+      const second = marker();
+      expect(frames).toContain(second);
+      expect(second).not.toBe(first);
+    });
+
+    it('animates nothing and schedules no timer once the agent stopped', () => {
+      vi.useFakeTimers();
+      const { lastFrame } = show(withActivities('cancelled'));
+      const before = lastFrame() ?? '';
+      expect(vi.getTimerCount()).toBe(0);
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(lastFrame()).toBe(before);
+      for (const frame of glyphs().spinnerFrames)
+        expect(progressLine(before, 'live.ts')).not.toContain(frame);
+    });
+
+    it('rests on the static dot under a screen reader', () => {
+      vi.useFakeTimers();
+      vi.mocked(useIsScreenReaderEnabled).mockReturnValue(true);
+      const frame = show(withActivities('running')).lastFrame() ?? '';
+      expect(markerOf(progressLine(frame, 'live.ts'))).toBe(glyphs().dot.at(0));
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps the completed and failed markers', () => {
+      const frame = show(withActivities('running')).lastFrame() ?? '';
+      expect(markerOf(progressLine(frame, 'done.ts'))).toBe('✓');
+      expect(markerOf(progressLine(frame, 'bad.ts'))).toBe('✕');
+    });
   });
   it('shows a bounded resize notice when there is no space for detail and controls', () => {
     const { lastFrame } = setup({ width: 32, height: 8, detailFocused: true });

@@ -478,7 +478,11 @@ never leaves; it only shortens from the start.
   back-to-list shortcuts share the same accent. Approval review uses the original
   confirmation component in its own bounded panel and remains scoped to the exact
   request. Plans come only from the owning agent's explicit `report_progress`
-  updates, independently of tool activity and task completion.
+  updates, independently of tool activity and task completion. In the Activity
+  tab's Progress list, the running item's marker is the glyph set's one-cell
+  spinner while the agent runs (a static `●` under a screen reader); once the
+  agent stops nothing animates, and `✓`/`✕` keep marking completed and failed
+  items.
 - **Provider model catalog** (`auth/ProviderSetupSteps.tsx`): the list uses the
   actual dialog budget after the frame, title, inputs, notices and controls.
   Short terminals reduce gaps and secondary help; model rows stay on one line.
