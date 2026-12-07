@@ -13,6 +13,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   session is closed first. The current session and a session open in another terminal cannot be
   deleted.
 
+### Fixed
+
+- `/fork`, `/branch`, `/cd` and `/recap` no longer refuse to run with "a response or tool call is
+  in progress" when the conversation is idle.
+
 ## [0.37.0] - 2026-12-06
 
 ### Added

@@ -115,6 +115,7 @@ import { useStateAndRef } from './useStateAndRef.js';
 import { normalizePartList } from '../../utils/normalize-part-list.js';
 import { isInlineModelOverrideAllowed } from '../../utils/acpModelUtils.js';
 import type { UseHistoryManagerReturn } from './useHistoryManager.js';
+import type { SlashCommandDispatchOptions } from './slashCommandProcessor.js';
 import {
   useReactToolScheduler,
   mapToDisplay as mapTrackedToolCallsToDisplay,
@@ -575,6 +576,10 @@ export const useLlmStream = (
   onDebugMessage: (message: string) => void,
   handleSlashCommand: (
     cmd: PartListUnion,
+    oneTimeShellAllowlist?: Set<string>,
+    overwriteConfirmed?: boolean,
+    existingInvocationItemId?: number,
+    dispatchOptions?: SlashCommandDispatchOptions,
   ) => Promise<SlashCommandProcessorResult | false>,
   shellModeActive: boolean,
   getPreferredEditor: () => EditorType | undefined,
@@ -1751,8 +1756,18 @@ export const useLlmStream = (
           isTypedPrompt && !preserveTurnOwnership && logger != null;
 
         // Handle UI-only commands first
+        // A typed prompt passed the admission gate only while idle; the busy
+        // state the command now sees is its own submission's.
         const slashCommandResult = isSlashCommand(trimmedQuery)
-          ? await handleSlashCommand(trimmedQuery)
+          ? submitType === SendMessageType.UserQuery && !preserveTurnOwnership
+            ? await handleSlashCommand(
+                trimmedQuery,
+                undefined,
+                undefined,
+                undefined,
+                { dispatchedFromIdle: true },
+              )
+            : await handleSlashCommand(trimmedQuery)
           : false;
 
         if (slashCommandResult) {

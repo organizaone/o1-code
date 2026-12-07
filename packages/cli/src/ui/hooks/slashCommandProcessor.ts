@@ -172,6 +172,33 @@ function getSkillCommandName(command: SlashCommand): string {
   return command.skillDetail?.name ?? command.name;
 }
 
+export interface SlashCommandDispatchOptions {
+  /**
+   * The command was typed while the conversation was idle. Its own submission
+   * marks the stream as responding before the action runs, so the action must
+   * not read that busy state as a turn in flight.
+   */
+  dispatchedFromIdle?: boolean;
+}
+
+/**
+ * An idle ref that reads as idle while the command's own action runs, and
+ * follows the live ref once the action settles (deferred callbacks, dialogs).
+ */
+function createDispatchIdleRef(
+  liveRef: MutableRefObject<boolean>,
+  isActionRunning: () => boolean,
+): MutableRefObject<boolean> {
+  return {
+    get current() {
+      return isActionRunning() || liveRef.current;
+    },
+    set current(value: boolean) {
+      liveRef.current = value;
+    },
+  };
+}
+
 export interface SlashCommandProcessorActions {
   openAuthDialog: () => void;
   openArenaDialog?: (type: Exclude<ArenaDialogType, null>) => void;
@@ -890,6 +917,7 @@ export const useSlashCommandProcessor = (
       oneTimeShellAllowlist?: Set<string>,
       overwriteConfirmed?: boolean,
       existingInvocationItemId?: number,
+      dispatchOptions?: SlashCommandDispatchOptions,
     ): Promise<SlashCommandProcessorResult | false> => {
       if (typeof rawQuery !== 'string') {
         return false;
@@ -1105,11 +1133,20 @@ export const useSlashCommandProcessor = (
             });
           }
           if (commandToExecute.action) {
+            let actionRunning = true;
             const fullCommandContext: CommandContext = {
               ...commandContext,
               ui: {
                 ...commandContext.ui,
                 addItem: addItemWithRecording,
+                ...(dispatchOptions?.dispatchedFromIdle
+                  ? {
+                      isIdleRef: createDispatchIdleRef(
+                        commandContext.ui.isIdleRef,
+                        () => actionRunning,
+                      ),
+                    }
+                  : {}),
               },
               invocation: {
                 raw: trimmed,
@@ -1143,10 +1180,17 @@ export const useSlashCommandProcessor = (
                 { once: true },
               );
             });
-            const result = await Promise.race([
-              commandToExecute.action(fullCommandContext, args),
-              abortPromise,
-            ]);
+            let result:
+              | Awaited<ReturnType<NonNullable<SlashCommand['action']>>>
+              | undefined;
+            try {
+              result = await Promise.race([
+                commandToExecute.action(fullCommandContext, args),
+                abortPromise,
+              ]);
+            } finally {
+              actionRunning = false;
+            }
 
             // If the command was cancelled via ESC while executing, skip result processing
             if (abortController.signal.aborted) {
