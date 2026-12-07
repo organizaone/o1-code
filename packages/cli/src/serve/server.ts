@@ -72,6 +72,7 @@ import {
   type AcpSessionBridge,
 } from './acp-session-bridge.js';
 import {
+  type ServeAccountStatus,
   type ServeAuthProviderPreparedInstall,
   type ServeAuthProviderInstallResult,
   type ServeModelProviderRuntimeSyncResult,
@@ -436,6 +437,10 @@ export interface ServeAppDeps {
     req: ServeAuthProviderPreparedInstall,
     assertGenerationOpen?: () => void,
   ) => Promise<ServeAuthProviderInstallResult>;
+  /** Who the selected model is reached as, for the account menu. */
+  describeAccount?: () => Promise<ServeAccountStatus>;
+  /** Signs out as the terminal's `/logout` does. */
+  signOutAccount?: (assertGenerationOpen?: () => void) => Promise<void>;
   /**
    * Optional daemon logger. When provided, `sendBridgeError` routes
    * each 5xx error through `daemonLog.error(...)` (which tees to stderr +
@@ -2379,6 +2384,8 @@ export function createServeApp(
     boundWorkspace: primaryBoundWorkspace,
     allowPrivateAuthBaseUrl: opts.allowPrivateAuthBaseUrl === true,
     installAuthProvider: deps.installAuthProvider,
+    describeAccount: deps.describeAccount,
+    signOutAccount: deps.signOutAccount,
     syncModelProvidersRuntime: () =>
       syncModelProvidersRuntime('POST /workspace/auth/provider'),
     captureGenerationAssertion: capturePrimaryGenerationAssertion,

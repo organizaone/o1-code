@@ -1746,6 +1746,21 @@
   margin-left: auto;
 }
 
+/* The account takes a row of its own above the action icons, so its name
+   and state stay readable at every sidebar width. */
+.footerWithAccount {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.footerWithAccount .footerPrimary {
+  flex: 1 1 100%;
+}
+
+.bodyAboveAccount {
+  margin-bottom: 84px;
+}
+
 .footerButtonLabel {
   min-width: 0;
   white-space: nowrap;

@@ -26,6 +26,8 @@ import {
 import { safeBody } from '../server/request-helpers.js';
 import { sendGenerationClosedError } from '../workspace-route-runtime.js';
 import type {
+  ServeAccountSignOutResult,
+  ServeAccountStatus,
   ServeAuthProviderInstallResult,
   ServeAuthProviderPreparedInstall,
   ServeLocalServerProbe,
@@ -45,6 +47,10 @@ interface RegisterWorkspaceAuthRoutesDeps {
   captureGenerationAssertion?: () => (() => void) | undefined;
   /** The OrganizaOne sign-ins; tests inject one with fake network and store. */
   loginFlows?: OrganizaOneLoginFlows;
+  /** Who the selected model is reached as; omitted by direct embeds. */
+  describeAccount?: () => Promise<ServeAccountStatus>;
+  /** Signs out as `/logout` does; omitted by direct embeds. */
+  signOutAccount?: (assertGenerationOpen?: () => void) => Promise<void>;
 }
 
 export function registerWorkspaceAuthRoutes(
@@ -59,7 +65,66 @@ export function registerWorkspaceAuthRoutes(
     installAuthProvider,
     syncModelProvidersRuntime,
     captureGenerationAssertion,
+    describeAccount,
+    signOutAccount,
   } = deps;
+
+  // Ownership classification: primary runtime. The account is the one the
+  // daemon's user settings select, as the terminal's /logout reads it.
+  app.get('/workspace/auth/account', async (_req, res) => {
+    if (!describeAccount) {
+      res.status(501).json({
+        error: 'Account status is not implemented by this daemon',
+        code: 'not_implemented',
+      });
+      return;
+    }
+    try {
+      res.status(200).json(await describeAccount());
+    } catch (err) {
+      sendBridgeError(res, err, { route: 'GET /workspace/auth/account' });
+    }
+  });
+
+  app.post(
+    '/workspace/auth/sign-out',
+    mutate({ strict: true }),
+    async (_req, res) => {
+      const route = 'POST /workspace/auth/sign-out';
+      if (!describeAccount || !signOutAccount) {
+        res.status(501).json({
+          error: 'Sign-out is not implemented by this daemon',
+          code: 'not_implemented',
+        });
+        return;
+      }
+      try {
+        const assertGenerationOpen = captureGenerationAssertion?.();
+        assertGenerationOpen?.();
+        await signOutAccount(assertGenerationOpen);
+        let runtimeSync: ServeModelProviderRuntimeSyncResult | undefined;
+        if (syncModelProvidersRuntime) {
+          try {
+            runtimeSync = await syncModelProvidersRuntime();
+          } catch (syncError) {
+            if (sendGenerationClosedError(res, syncError)) return;
+            writeStderrLine(
+              `o1-code serve: ${route} runtime sync failed after persistence`,
+            );
+            runtimeSync = { status: 'failed' };
+          }
+        }
+        const result: ServeAccountSignOutResult = {
+          v: 1,
+          account: await describeAccount(),
+          ...(runtimeSync ? { runtimeSync } : {}),
+        };
+        res.status(200).json(result);
+      } catch (err) {
+        sendBridgeError(res, err, { route });
+      }
+    },
+  );
 
   app.get('/workspace/auth/status', (_req, res) => {
     res.status(200).json({

@@ -3710,6 +3710,29 @@ The approval page is passed on only when the proxy gave an `https` address. Erro
 `unsupported_provider`, `unsupported_protocol`, `invalid_code`, `invalid_request`; `404`
 `flow_not_found`; `409` `flow_state` (the flow is not in a state that takes this action).
 
+#### Account: `GET /workspace/auth/account`, `POST /workspace/auth/sign-out`
+
+`GET /workspace/auth/account` describes the provider the selected model is reached through, as the
+account indicator shows it. It never carries a key:
+
+```json
+{ "v": 1, "signedIn": true, "provider": "OrganizaOne", "organizaOne": true,
+  "via": "sign-in" | "connection" | "local" | "key" | "environment" | "custom",
+  "modelId": "…", "deviceName": "laptop", "keyExpiresAt": "2027-01-01T00:00:00.000Z",
+  "accountUrl": "https://…/account", "externalEnvKey": "…", "savedKey": true, "tunnel": false }
+{ "v": 1, "signedIn": false }
+```
+
+`accountUrl` is given only for an OrganizaOne provider whose address is `https`. `externalEnvKey`
+names an environment variable that holds the key and that sign-out leaves alone.
+
+`POST /workspace/auth/sign-out` (strict) does what the terminal's `/logout` does: it removes the saved
+key of the active provider and its references in the settings, the copy the daemon exported and, for
+an o1-gateway connection, the tunnel's configuration, and it clears the selected auth type in the user
+and workspace settings. The provider entries and their models stay. Nothing is revoked at the
+provider. It answers `{ "v": 1, "account": { …as above… }, "runtimeSync"? }`. A daemon built
+without these routes answers `501`.
+
 ## Streaming wire format
 
 Events are emitted as standard EventSource frames. The daemon writes one `data:` line per frame (the JSON has no embedded newlines after `JSON.stringify`); the SDK parser at `packages/sdk-typescript/src/daemon/sse.ts` handles both that and the spec-allowed multi-`data:` form on the receive side.

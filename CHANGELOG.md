@@ -23,6 +23,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Web Shell: with no model connected, the empty chat shows a notice with "Sign in with
   OrganizaOne", which opens the sign-in directly, and the other ways to connect. The model picker
   ends with "Connect a provider…".
+- Web Shell: the foot of the sidebar shows the account the model is reached through, and opens a
+  menu with the account page, switching provider, models, language, color mode, settings and
+  "Sign out". Signing out says first what it removes and what it keeps, and never touches a key
+  set in the environment. The daemon serves it as `GET /workspace/auth/account` and
+  `POST /workspace/auth/sign-out`.
 
 ### Fixed
 

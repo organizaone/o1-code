@@ -390,6 +390,13 @@ export type { WorkspaceManagementTarget, WorkspaceOverviewItem };
 interface WebShellSidebarProps {
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
+  /**
+   * The account control at the foot of the sidebar; it takes the place of
+   * the settings button, which it offers in its menu. `compact` is set when
+   * the sidebar is collapsed and has room for an icon only; otherwise the
+   * account takes a row of its own above the action icons.
+   */
+  accountMenu?: (options: { compact: boolean }) => ReactNode;
   onOpenSettings: () => void;
   onOpenPlugins: () => void;
   onOpenDaemonStatus: () => void;
@@ -919,6 +926,7 @@ function SidebarSessionSurface({
 export function WebShellSidebar({
   collapsed,
   onCollapsedChange,
+  accountMenu,
   onOpenSettings,
   onOpenPlugins,
   onOpenDaemonStatus,
@@ -2027,6 +2035,7 @@ export function WebShellSidebar({
   // point overflowed `.footerPrimary` into the action icons.
   const footerCompact =
     !collapsed && sidebarWidth < SIDEBAR_FOOTER_COMPACT_WIDTH;
+  const accountRow = Boolean(accountMenu) && !collapsed;
   const sidebarStyle = {
     '--web-shell-sidebar-width': `${sidebarWidth}px`,
     '--web-shell-sidebar-min-width': `${SIDEBAR_MIN_WIDTH}px`,
@@ -5380,7 +5389,7 @@ export function WebShellSidebar({
           </div>
         )}
         <div
-          className={styles.body}
+          className={cx(styles.body, accountRow && styles.bodyAboveAccount)}
           onScroll={(event) =>
             setBodyScrolled(event.currentTarget.scrollTop > 0)
           }
@@ -6049,29 +6058,39 @@ export function WebShellSidebar({
 
         {(footer !== false || mobileOpen) && (
           <div
-            className={cx(styles.footer, footerCompact && styles.footerCompact)}
+            className={cx(
+              styles.footer,
+              footerCompact && styles.footerCompact,
+              accountRow && styles.footerWithAccount,
+            )}
           >
             <div className={styles.footerPrimary}>
               {footer && typeof footer === 'object' && footer.render?.()}
-              {projectFeaturesEnabled && footerItems.has('settings') && (
-                <button
-                  className={styles.footerButton}
-                  type="button"
-                  title={t('sidebar.settings')}
-                  aria-label={t('sidebar.settings')}
-                  onClick={onOpenSettings}
-                >
-                  <span className={`${styles.navIcon} ${styles.settingsIcon}`}>
-                    <SettingsIcon size={16} strokeWidth={1.2} />
-                  </span>
-                  {!collapsed && !footerCompact && (
-                    <span className={styles.footerButtonLabel}>
-                      {t('sidebar.settings')}
+              {accountMenu?.({ compact: collapsed })}
+              {!accountMenu &&
+                projectFeaturesEnabled &&
+                footerItems.has('settings') && (
+                  <button
+                    className={styles.footerButton}
+                    type="button"
+                    title={t('sidebar.settings')}
+                    aria-label={t('sidebar.settings')}
+                    onClick={onOpenSettings}
+                  >
+                    <span
+                      className={`${styles.navIcon} ${styles.settingsIcon}`}
+                    >
+                      <SettingsIcon size={16} strokeWidth={1.2} />
                     </span>
-                  )}
-                </button>
-              )}
-              {!collapsed &&
+                    {!collapsed && !footerCompact && (
+                      <span className={styles.footerButtonLabel}>
+                        {t('sidebar.settings')}
+                      </span>
+                    )}
+                  </button>
+                )}
+              {!accountMenu &&
+                !collapsed &&
                 !footerCompact &&
                 versionLabel &&
                 footerItems.has('version') && (

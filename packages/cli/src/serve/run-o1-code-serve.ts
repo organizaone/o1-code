@@ -5991,6 +5991,41 @@ async function runO1CodeServeImpl(
             assertGenerationOpen,
           );
         }),
+      describeAccount: async () => {
+        const { describeActiveAccount } = await import(
+          './server/account-status.js'
+        );
+        const merged = loadSettingsForPersistence(boundWorkspace).merged;
+        return describeActiveAccount(
+          {
+            selectedType: merged.security?.auth?.selectedType,
+            modelName: merged.model?.name,
+            modelProviders: merged.modelProviders,
+          },
+          primaryRuntimeEnv.effectiveEnv,
+        ).status;
+      },
+      signOutAccount: (assertGenerationOpen) =>
+        withSettingsLock(boundWorkspace, async () => {
+          assertGenerationOpen?.();
+          const { describeActiveAccount, signOutActiveAccount } = await import(
+            './server/account-status.js'
+          );
+          const fresh = loadSettingsForPersistence(boundWorkspace);
+          const account = describeActiveAccount(
+            {
+              selectedType: fresh.merged.security?.auth?.selectedType,
+              modelName: fresh.merged.model?.name,
+              modelProviders: fresh.merged.modelProviders,
+            },
+            primaryRuntimeEnv.effectiveEnv,
+          );
+          if (!account.status.signedIn) return;
+          await signOutActiveAccount(account, fresh);
+          core.emitDaemonLog('Signed out.', {
+            'o1-code.daemon.auth.via': account.status.via ?? 'unknown',
+          });
+        }),
       installAuthProvider: (req, assertGenerationOpen) =>
         withSettingsLock(
           boundWorkspace,

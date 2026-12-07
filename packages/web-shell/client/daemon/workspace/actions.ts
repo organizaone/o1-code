@@ -1058,6 +1058,19 @@ export function createDaemonWorkspaceActions({
       );
     },
 
+    async getAuthAccount() {
+      const client = requireClient(getClient, 'Get account failed');
+      return withActionTimeout(
+        client.getAuthAccount(),
+        'Get account timed out',
+      );
+    },
+
+    async signOutAuthAccount() {
+      const client = requireClient(getClient, 'Sign out failed');
+      return client.signOutAuthAccount();
+    },
+
     async deleteModel(target) {
       const client = requireClient(getClient, 'Delete model failed');
       return client.deleteModel(target);

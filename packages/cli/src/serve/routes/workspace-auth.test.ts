@@ -147,6 +147,99 @@ describe('POST /workspace/auth/provider', () => {
   );
 });
 
+describe('account routes', () => {
+  const signedIn = {
+    v: 1 as const,
+    signedIn: true,
+    provider: 'OrganizaOne',
+    organizaOne: true,
+    via: 'sign-in' as const,
+    deviceName: 'laptop',
+    savedKey: true,
+    tunnel: false,
+  };
+
+  function accountApp(options: {
+    describeAccount?: () => Promise<
+      typeof signedIn | { v: 1; signedIn: false }
+    >;
+    signOutAccount?: () => Promise<void>;
+    strictGate?: RequestHandler;
+  }) {
+    const app = express();
+    app.use(express.json());
+    const passThrough: RequestHandler = (_req, _res, next) => next();
+    const syncModelProvidersRuntime = vi.fn(async () => ({
+      status: 'applied' as const,
+    }));
+    registerWorkspaceAuthRoutes(app, {
+      mutate: (opts) =>
+        opts?.strict && options.strictGate ? options.strictGate : passThrough,
+      sendBridgeError: (res) => {
+        res.status(500).json({ error: 'failed' });
+      },
+      boundWorkspace: '/work/bound',
+      allowPrivateAuthBaseUrl: false,
+      describeAccount: options.describeAccount,
+      signOutAccount: options.signOutAccount,
+      syncModelProvidersRuntime,
+    });
+    return { app, syncModelProvidersRuntime };
+  }
+
+  it('answers who the selected model is reached as', async () => {
+    const { app } = accountApp({ describeAccount: async () => signedIn });
+    const res = await request(app).get('/workspace/auth/account');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(signedIn);
+  });
+
+  it('reports not_implemented without the account deps', async () => {
+    const { app } = accountApp({});
+    expect((await request(app).get('/workspace/auth/account')).status).toBe(
+      501,
+    );
+    expect((await request(app).post('/workspace/auth/sign-out')).status).toBe(
+      501,
+    );
+  });
+
+  it('signs out, syncs the runtime and answers with the account left', async () => {
+    let state: typeof signedIn | { v: 1; signedIn: false } = signedIn;
+    const signOutAccount = vi.fn(async () => {
+      state = { v: 1, signedIn: false };
+    });
+    const { app, syncModelProvidersRuntime } = accountApp({
+      describeAccount: async () => state,
+      signOutAccount,
+    });
+    const res = await request(app).post('/workspace/auth/sign-out');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      v: 1,
+      account: { v: 1, signedIn: false },
+      runtimeSync: { status: 'applied' },
+    });
+    expect(signOutAccount).toHaveBeenCalledTimes(1);
+    expect(syncModelProvidersRuntime).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the sign-out behind the strict mutation gate', async () => {
+    const signOutAccount = vi.fn(async () => undefined);
+    const { app } = accountApp({
+      describeAccount: async () => signedIn,
+      signOutAccount,
+      strictGate: (_req, res) => {
+        res.status(401).json({ code: 'token_required' });
+      },
+    });
+    expect((await request(app).post('/workspace/auth/sign-out')).status).toBe(
+      401,
+    );
+    expect(signOutAccount).not.toHaveBeenCalled();
+  });
+});
+
 describe('OrganizaOne sign-in routes', () => {
   const installResult = {
     v: 1 as const,

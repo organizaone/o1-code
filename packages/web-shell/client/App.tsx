@@ -58,6 +58,7 @@ import {
 } from '@organizaone/o1-code-sdk/daemon';
 import type {
   DaemonAgentTrace,
+  DaemonAuthAccount,
   DaemonEvent,
   DaemonInputAnnotation,
   DaemonSessionAgentTaskStatus,
@@ -187,6 +188,7 @@ import { AgentsManagerPage } from './components/agents/AgentsManagerPage';
 import { MemoryMessage } from './components/messages/MemoryMessage';
 import { AuthMessage, type AuthStart } from './components/messages/AuthMessage';
 import { ConnectModelNotice } from './components/ConnectModelNotice';
+import { AccountMenu } from './components/sidebar/AccountMenu';
 import { ToolsDialog } from './components/dialogs/ToolsDialog';
 import { GitDialog, type GitDialogView } from './components/dialogs/GitDialog';
 import { SkillsManagerPage } from './components/skills/SkillsManagerPage';
@@ -17302,9 +17304,53 @@ export function App({
     [openAuthDialog],
   );
 
+  // Who the model is reached as, for the account menu; `null` when the daemon
+  // cannot say (an older daemon, or none yet).
+  const [account, setAccount] = useState<DaemonAuthAccount | null>(null);
+  const accountRequestRef = useRef(0);
+  const refreshAccount = useCallback(() => {
+    const request = ++accountRequestRef.current;
+    workspaceActions
+      .getAuthAccount()
+      .then((next) => {
+        if (accountRequestRef.current === request) setAccount(next);
+      })
+      .catch(() => {
+        if (accountRequestRef.current === request) setAccount(null);
+      });
+  }, [workspaceActions]);
+  const connectionModelCount = connection.models?.length;
+  useEffect(() => {
+    refreshAccount();
+  }, [refreshAccount, connectionModelCount, connection.currentModel]);
+  const handleSignOut = useCallback(async () => {
+    const result = await workspaceActions.signOutAuthAccount();
+    accountRequestRef.current += 1;
+    setAccount(result.account);
+    pushToast('success', t('account.signedOut'));
+    if (!projectFeaturesAvailable) return;
+    void reloadModelConfigurations().catch((error: unknown) =>
+      console.warn('[web-shell] failed to reload model configurations', error),
+    );
+    reloadProviders().catch((err: unknown) => {
+      console.warn(
+        '[web-shell] failed to reload providers after sign-out',
+        err,
+      );
+    });
+  }, [
+    projectFeaturesAvailable,
+    pushToast,
+    reloadModelConfigurations,
+    reloadProviders,
+    t,
+    workspaceActions,
+  ]);
+
   const handleCloseAuthDialog = useCallback(() => {
     setShowAuthDialog(false);
     setAuthStart('groups');
+    refreshAccount();
     if (!projectFeaturesAvailable) return;
     void reloadModelConfigurations().catch((error: unknown) =>
       console.warn('[web-shell] failed to reload model configurations', error),
@@ -17317,7 +17363,12 @@ export function App({
         err,
       );
     });
-  }, [reloadProviders, reloadModelConfigurations, projectFeaturesAvailable]);
+  }, [
+    reloadProviders,
+    reloadModelConfigurations,
+    projectFeaturesAvailable,
+    refreshAccount,
+  ]);
 
   const handleFallbacksConfirm = useCallback(
     (baseIds: string[]) => {
@@ -18869,6 +18920,52 @@ export function App({
                     !mobileDrawerOpen
                   }
                   onCollapsedChange={handleSidebarCollapsedChange}
+                  accountMenu={({ compact }) => (
+                    <AccountMenu
+                      account={account}
+                      collapsed={compact}
+                      language={selectedLanguage}
+                      onLanguageChange={(next) =>
+                        handleSettingsLanguageChange(next, 'user')
+                      }
+                      theme={selectedTheme}
+                      onThemeChange={(theme) => {
+                        handleThemeChange(theme);
+                        if (workspaceContextActive) {
+                          void setWorkspaceSetting(
+                            'workspace',
+                            THEME_SETTING_KEY,
+                            webShellThemeToSettingValue(theme),
+                          );
+                        }
+                      }}
+                      onConnect={() => {
+                        closeMobileDrawer();
+                        openProviderDialog();
+                      }}
+                      onOpenModels={
+                        projectFeaturesAvailable
+                          ? () => {
+                              closeMobileDrawer();
+                              setSettingsInitialCategory('Model');
+                              openPanel('settings');
+                            }
+                          : undefined
+                      }
+                      onOpenSettings={
+                        projectFeaturesAvailable
+                          ? () => {
+                              closeMobileDrawer();
+                              openPanel('settings');
+                            }
+                          : undefined
+                      }
+                      onOpenExternal={(url) => {
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                      }}
+                      onSignOut={handleSignOut}
+                    />
+                  )}
                   onOpenSettings={() => {
                     closeMobileDrawer();
                     openPanel('settings');

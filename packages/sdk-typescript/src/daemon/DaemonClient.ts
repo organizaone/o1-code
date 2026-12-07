@@ -24,7 +24,9 @@ import type {
   DaemonAuthProviderInstallResult,
   DaemonAuthStatusSnapshot,
   DaemonLocalServerProbe,
+  DaemonAuthAccount,
   DaemonAuthLoginFlow,
+  DaemonAuthSignOutResult,
   DaemonBrand,
   DaemonCapabilities,
   DaemonCreateAgentRequest,
@@ -5940,6 +5942,38 @@ export class DaemonClient {
             'DELETE /workspace/auth/login-flows/:flowId',
           );
         }
+      },
+    );
+  }
+
+  /** Who the selected model is reached as; never a key. */
+  async getAuthAccount(): Promise<DaemonAuthAccount> {
+    return await this.fetchWithTimeout(
+      `${this.baseUrl}/workspace/auth/account`,
+      { method: 'GET', headers: this.headers() },
+      async (res) => {
+        if (!res.ok) {
+          throw await this.failOnError(res, 'GET /workspace/auth/account');
+        }
+        return (await res.json()) as DaemonAuthAccount;
+      },
+    );
+  }
+
+  /** Signs out as the terminal's `/logout` does. */
+  async signOutAuthAccount(): Promise<DaemonAuthSignOutResult> {
+    return await this.fetchWithTimeout(
+      `${this.baseUrl}/workspace/auth/sign-out`,
+      {
+        method: 'POST',
+        headers: this.headers({ 'Content-Type': 'application/json' }),
+        body: '{}',
+      },
+      async (res) => {
+        if (!res.ok) {
+          throw await this.failOnError(res, 'POST /workspace/auth/sign-out');
+        }
+        return (await res.json()) as DaemonAuthSignOutResult;
       },
     );
   }

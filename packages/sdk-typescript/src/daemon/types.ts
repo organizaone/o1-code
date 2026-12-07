@@ -4352,6 +4352,34 @@ export interface DaemonAuthProviderStatus extends DaemonStatusCell {
   accountAlias?: string;
 }
 
+/**
+ * Returned from `GET /workspace/auth/account`: who the selected model is
+ * reached as. No key, masked or not, is part of it.
+ */
+export interface DaemonAuthAccount {
+  v: 1;
+  signedIn: boolean;
+  provider?: string;
+  organizaOne?: boolean;
+  via?: 'sign-in' | 'key' | 'connection' | 'local' | 'custom' | 'environment';
+  modelId?: string;
+  deviceName?: string;
+  /** ISO 8601. */
+  keyExpiresAt?: string;
+  /** https only. */
+  accountUrl?: string;
+  externalEnvKey?: string;
+  savedKey?: boolean;
+  tunnel?: boolean;
+}
+
+/** Returned from `POST /workspace/auth/sign-out`. */
+export interface DaemonAuthSignOutResult {
+  v: 1;
+  account: DaemonAuthAccount;
+  runtimeSync?: { status: 'applied' | 'deferred' | 'failed' };
+}
+
 /** Returned from `GET /workspace/auth/status`. */
 export interface DaemonAuthStatusSnapshot {
   v: 1;

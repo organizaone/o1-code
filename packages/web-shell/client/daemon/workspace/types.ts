@@ -12,7 +12,9 @@ import type {
   DaemonAuthProviderInstallResult,
   DaemonAuthStatusSnapshot,
   DaemonLocalServerProbe,
+  DaemonAuthAccount,
   DaemonAuthLoginFlow,
+  DaemonAuthSignOutResult,
   DaemonCapabilities,
   DaemonClient,
   DaemonCreateAgentRequest,
@@ -675,6 +677,8 @@ export interface DaemonWorkspaceActions {
     req: { modelIds: string[]; wireApi?: 'chat-completions' | 'responses' },
   ): Promise<DaemonAuthProviderInstallResult>;
   cancelAuthLoginFlow(flowId: string): Promise<void>;
+  getAuthAccount(): Promise<DaemonAuthAccount>;
+  signOutAuthAccount(): Promise<DaemonAuthSignOutResult>;
   deleteModel(
     target: DaemonModelDeleteRequest,
   ): Promise<DaemonModelDeleteResult>;

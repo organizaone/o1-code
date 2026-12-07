@@ -620,6 +620,39 @@ export interface ServeAuthProviderPreparedInstall
   discoveredModels?: readonly ModelSpec[];
 }
 
+/**
+ * Returned from `GET /workspace/auth/account`: who the selected model is
+ * reached as. No key, masked or not, is ever part of it.
+ */
+export interface ServeAccountStatus {
+  v: 1;
+  signedIn: boolean;
+  /** The preset's name, or the endpoint's host for a provider given by URL. */
+  provider?: string;
+  organizaOne?: boolean;
+  via?: 'sign-in' | 'key' | 'connection' | 'local' | 'custom' | 'environment';
+  modelId?: string;
+  /** The device's name on the account page, after a sign-in. */
+  deviceName?: string;
+  /** ISO 8601: when the saved key stops working. */
+  keyExpiresAt?: string;
+  /** The OrganizaOne account page, https only. */
+  accountUrl?: string;
+  /** Set outside o1-code: a sign-out leaves it as it is. */
+  externalEnvKey?: string;
+  /** A sign-out removes a saved key from this machine. */
+  savedKey?: boolean;
+  /** A sign-out removes the o1-connect tunnel's configuration. */
+  tunnel?: boolean;
+}
+
+/** Returned from `POST /workspace/auth/sign-out`. */
+export interface ServeAccountSignOutResult {
+  v: 1;
+  account: ServeAccountStatus;
+  runtimeSync?: ServeModelProviderRuntimeSyncResult;
+}
+
 export interface ServeAuthProviderInstallResult {
   v: 1;
   providerId: string;
