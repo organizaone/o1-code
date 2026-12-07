@@ -72,7 +72,7 @@ import {
   type AcpSessionBridge,
 } from './acp-session-bridge.js';
 import {
-  type ServeAuthProviderInstallRequest,
+  type ServeAuthProviderPreparedInstall,
   type ServeAuthProviderInstallResult,
   type ServeModelProviderRuntimeSyncResult,
   type ServeOptions,
@@ -433,7 +433,7 @@ export interface ServeAppDeps {
    * case the route reports `not_implemented`.
    */
   installAuthProvider?: (
-    req: ServeAuthProviderInstallRequest,
+    req: ServeAuthProviderPreparedInstall,
     assertGenerationOpen?: () => void,
   ) => Promise<ServeAuthProviderInstallResult>;
   /**
@@ -2923,7 +2923,9 @@ export function createServeApp(
         stopScheduledTaskKeepalive?: () => void;
         stopWorkspaceGitState?: () => void;
         stopExtensionGenerationReconciler?: () => void;
+        stopOrganizaOneLoginFlows?: () => void;
       };
+      stopAppResource(locals.stopOrganizaOneLoginFlows);
       stopAppResource(locals.stopScheduledTaskKeepalive);
       stopAppResource(locals.stopWorkspaceGitState);
       stopAppResource(locals.stopExtensionGenerationReconciler);

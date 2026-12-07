@@ -156,6 +156,7 @@ import {
   type CapabilitiesEnvelope,
   type ServeAuthProviderInstallRequest,
   type ServeAuthProviderInstallResult,
+  type ServeAuthProviderPreparedInstall,
   type ServeOptions,
 } from './types.js';
 import type { WorkspaceFileSystemFactory } from './fs/index.js';
@@ -727,7 +728,7 @@ function normalizeInstallModelIds(
 }
 
 function buildProviderSetupInputs(
-  req: ServeAuthProviderInstallRequest,
+  req: ServeAuthProviderPreparedInstall,
   provider: ProviderConfig,
   helpers: {
     getDefaultModelIds: CoreRuntime['getDefaultModelIds'];
@@ -741,6 +742,8 @@ function buildProviderSetupInputs(
     ...(req.wireApi ? { wireApi: req.wireApi } : {}),
     baseUrl,
     apiKey: req.apiKey.trim(),
+    ...(req.credentialExtras ? { credentialExtras: req.credentialExtras } : {}),
+    ...(req.discoveredModels ? { discoveredModels: req.discoveredModels } : {}),
     modelIds: normalizeInstallModelIds(
       req,
       provider,

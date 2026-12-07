@@ -24,6 +24,7 @@ import type {
   ModelWireApi,
   InputModalities,
   MemoryProjectScope,
+  ModelSpec,
 } from '@organizaone/o1-code-core';
 
 /**
@@ -545,12 +546,23 @@ export interface ServeAuthProviderDescriptor {
   };
   /** Listed but not installable yet: shown disabled, "coming soon". */
   comingSoon?: true;
+  /** The account sign-in that brings the token: `POST /workspace/auth/sign-in`. */
+  signIn?: 'organizaone-device';
+  /** Set up from a connection code: `POST /workspace/auth/connection`. */
+  connection?: 'o1-connect';
   /** A server on the daemon host that `GET /workspace/auth/local-servers` probes. */
   localProbe?: { kind: 'ollama' | 'lmstudio' };
   /** The row of its group this provider shares with the rest of its family. */
   family?: { id: string; label: string; description: string };
   steps: Array<
-    'protocol' | 'wireApi' | 'baseUrl' | 'apiKey' | 'models' | 'advancedConfig'
+    | 'protocol'
+    | 'wireApi'
+    | 'baseUrl'
+    | 'signIn'
+    | 'connectionCode'
+    | 'apiKey'
+    | 'models'
+    | 'advancedConfig'
   >;
 }
 
@@ -596,6 +608,16 @@ export interface ServeAuthProviderInstallRequest {
     contextWindowSize?: number;
     maxTokens?: number;
   };
+}
+
+/**
+ * An install the daemon prepared itself, from a sign-in or a connection
+ * code. The extra fields are never read from a request body.
+ */
+export interface ServeAuthProviderPreparedInstall
+  extends ServeAuthProviderInstallRequest {
+  credentialExtras?: { expiresAt?: string | null; deviceName?: string };
+  discoveredModels?: readonly ModelSpec[];
 }
 
 export interface ServeAuthProviderInstallResult {

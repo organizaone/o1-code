@@ -249,6 +249,7 @@ export type {
   DaemonAuthProviderDescriptor,
   DaemonAuthProviderGroupId,
   DaemonLocalServerProbe,
+  DaemonAuthLoginFlow,
   DaemonAuthProviderInstallRequest,
   DaemonAuthProviderInstallResult,
   DaemonModelProviderRuntimeSyncResult,

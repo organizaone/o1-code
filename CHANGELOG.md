@@ -15,6 +15,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - On exit, a named session shows how to continue it by name, `o1-code --resume <name>` (quoted
   when the name has spaces), and then by its ID. A session without a name, or with one that is not safe to paste into a shell, still
   shows the ID alone.
+- Web Shell: the OrganizaOne group now offers "Sign in with your account" and the o1-gateway
+  connection code, as the terminal does. The daemon runs both on its own host: the token and the
+  device key are saved there and never reach the browser, which shows the sign-in code and the
+  fingerprints to confirm. The connection code is taken as text only, not as a file path.
 
 ### Changed
 

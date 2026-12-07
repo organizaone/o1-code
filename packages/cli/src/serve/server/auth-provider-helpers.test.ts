@@ -72,14 +72,22 @@ describe('auth provider catalog', () => {
     }
   });
 
-  it('marks the coming-soon entries, the local probes and the Alibaba Cloud family', () => {
+  it('offers the sign-in and the connection code, the local probes and the Alibaba Cloud family', () => {
     expect(descriptor('organizaone-login')).toMatchObject({
-      comingSoon: true,
+      signIn: 'organizaone-device',
+      steps: ['protocol', 'signIn', 'models'],
       description:
         'Approve this device in your browser; the models come from OrganizaOne',
     });
-    expect(descriptor('organizaone-o1gw')?.comingSoon).toBe(true);
+    expect(descriptor('organizaone-login')?.comingSoon).toBeUndefined();
+    expect(descriptor('organizaone-o1gw')).toMatchObject({
+      connection: 'o1-connect',
+      steps: ['protocol', 'connectionCode', 'models'],
+    });
+    expect(descriptor('organizaone-o1gw')?.comingSoon).toBeUndefined();
     expect(descriptor('organizaone')?.comingSoon).toBeUndefined();
+    expect(descriptor('organizaone')?.steps).toContain('apiKey');
+    expect(descriptor('organizaone')?.signIn).toBeUndefined();
     expect(descriptor('ollama')?.localProbe).toEqual({ kind: 'ollama' });
     expect(descriptor('lmstudio')?.localProbe).toEqual({ kind: 'lmstudio' });
     expect(descriptor('local-openai')?.localProbe).toBeUndefined();

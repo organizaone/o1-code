@@ -2168,6 +2168,41 @@ const EN: Messages = {
   'auth.organizaone.apiKey': 'API key',
   'auth.organizaone.apiKeyDesc':
     'Paste your key; the models come from OrganizaOne',
+  'auth.organizaone.signIn': 'Sign in with your account',
+  'auth.organizaone.signInDesc':
+    'Approve this device in your browser; the models come from OrganizaOne',
+  'auth.organizaone.connection': 'o1-gateway device code',
+  'auth.organizaone.connectionDesc': 'Paste an o1-gateway connection code',
+  'auth.step.signIn': 'Sign in',
+  'auth.step.connectionCode': 'Connection code',
+  'auth.login.starting': 'Asking OrganizaOne for a sign-in code…',
+  'auth.login.code': 'Your code',
+  'auth.login.open':
+    'Open this page, sign in and confirm that it shows the same code:',
+  'auth.login.waiting': 'Waiting for your approval…',
+  'auth.login.checking': 'Approved. Listing your models…',
+  'auth.login.done':
+    'Connected. The credential is saved on the daemon host, not in this browser.',
+  'auth.login.tryAgain': 'Try again',
+  'auth.login.startOver': 'Start over',
+  'auth.connection.prompt':
+    'Paste the connection code from the OrganizaOne console:',
+  'auth.connection.hint':
+    'A code works once, within 30 minutes of being made. The device key is made on the daemon host and never leaves it.',
+  'auth.connection.device': (v) =>
+    `Device ${v?.device ?? ''} at ${v?.url ?? ''}`,
+  'auth.connection.proxyKey': (v) => `Proxy key ${v?.n ?? ''}`,
+  'auth.connection.confirmHint':
+    'Compare every fingerprint with the console’s list, read on a device off this network. Save only if all of them match.',
+  'auth.connection.confirm': 'They match: save',
+  'auth.connection.reject': 'They do not match',
+  'auth.connection.checkingStore': 'Checking the secret store…',
+  'auth.connection.enrolling':
+    'Making the device key and enrolling it through the tunnel…',
+  'auth.connection.listing':
+    'Saved. Opening the tunnel and listing your models…',
+  'auth.connection.setAside': 'Keep the old file as .bak and try again',
+  'auth.connection.another': 'Paste another code',
   'auth.local.looking': '… looking',
   'auth.local.detected': (v) => `detected · ${v?.count ?? 0} models`,
   'auth.local.notRunning': 'not running',
@@ -5738,6 +5773,37 @@ const ZH: Messages = {
   'auth.comingSoon': '即将推出',
   'auth.organizaone.apiKey': 'API Key',
   'auth.organizaone.apiKeyDesc': '粘贴密钥；模型由 OrganizaOne 提供',
+  'auth.organizaone.signIn': '使用账号登录',
+  'auth.organizaone.signInDesc':
+    '在浏览器中批准此设备；模型由 OrganizaOne 提供',
+  'auth.organizaone.connection': 'o1-gateway 设备代码',
+  'auth.organizaone.connectionDesc': '粘贴 o1-gateway 连接代码',
+  'auth.step.signIn': '登录',
+  'auth.step.connectionCode': '连接代码',
+  'auth.login.starting': '正在向 OrganizaOne 请求登录代码…',
+  'auth.login.code': '你的代码',
+  'auth.login.open': '打开此页面，登录并确认显示的是同一个代码：',
+  'auth.login.waiting': '等待你的批准…',
+  'auth.login.checking': '已批准。正在列出你的模型…',
+  'auth.login.done':
+    '已连接。凭据保存在守护进程所在的主机上，而不是此浏览器中。',
+  'auth.login.tryAgain': '重试',
+  'auth.login.startOver': '重新开始',
+  'auth.connection.prompt': '粘贴 OrganizaOne 控制台中的连接代码：',
+  'auth.connection.hint':
+    '代码只能使用一次，且须在生成后 30 分钟内使用。设备密钥在守护进程主机上生成，永不离开该主机。',
+  'auth.connection.device': (v) =>
+    `设备 ${v?.device ?? ''}，地址 ${v?.url ?? ''}`,
+  'auth.connection.proxyKey': (v) => `代理密钥 ${v?.n ?? ''}`,
+  'auth.connection.confirmHint':
+    '请在不连接此网络的设备上查看控制台列表，逐一比对指纹。全部一致时才保存。',
+  'auth.connection.confirm': '一致：保存',
+  'auth.connection.reject': '不一致',
+  'auth.connection.checkingStore': '正在检查密钥存储…',
+  'auth.connection.enrolling': '正在生成设备密钥并通过隧道注册…',
+  'auth.connection.listing': '已保存。正在打开隧道并列出你的模型…',
+  'auth.connection.setAside': '将旧文件保留为 .bak 并重试',
+  'auth.connection.another': '粘贴其他代码',
   'auth.local.looking': '… 查找中',
   'auth.local.detected': (v) => `已检测 · ${v?.count ?? 0} 个模型`,
   'auth.local.notRunning': '未运行',
