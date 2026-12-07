@@ -15,6 +15,7 @@ import { AgentSessionForegroundController } from './foreground-controller.js';
 import { createSupervisorForegroundTransport } from './supervisor-foreground-transport.js';
 import { loadAgentSessionCatalog } from './session-catalog.js';
 import { runAgentSessionDashboard } from './session-dashboard.js';
+import { deleteAgentSession } from './session-delete.js';
 import { watchSupervisorChanges } from './foreground-change-watch.js';
 
 const PEEK_RETRY_BASE_MS = 1_000;
@@ -192,6 +193,13 @@ export async function runAgentSessionForeground(
           theme,
           readDashboardLanguage(snapshot),
           readDashboardThemeName(snapshot),
+          {
+            deleteSession: (row) =>
+              deleteAgentSession(row, {
+                removeManaged: (id) =>
+                  supervisor.remove(id, { refuseAttached: true }),
+              }),
+          },
         );
         if (target && target !== activeId) {
           const row = (await loadRows()).find(

@@ -2494,6 +2494,51 @@ describe('Agent View supervisor process helpers', () => {
     await fs.rm(globalDir, { recursive: true, force: true });
   });
 
+  it('refuses a remove that must not close a live attach, but not a stale flag', async () => {
+    const globalDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'o1-code-agent-view-store-'),
+    );
+    const handler = createAgentViewSupervisorHandler({
+      globalDir,
+      platform: 'linux',
+      launchPtyHost: async () => fakePtyHost(),
+    });
+    const result = (await handler.dispatch?.({
+      prompt: 'write tests',
+      cwd: globalDir,
+    })) as { sessionId: string };
+    const socket = new FakeAttachSocket();
+    const attached = handler.attachStream?.(
+      { sessionId: result.sessionId },
+      socket as unknown as Socket,
+      'request-1',
+    );
+    await socket.waitForOutput('request-1');
+
+    await expect(
+      handler.remove?.({ sessionId: result.sessionId, refuseAttached: true }),
+    ).rejects.toMatchObject({ code: 'session_attached' });
+    await expect(
+      readAgentViewSessionState(result.sessionId, { globalDir }),
+    ).resolves.toMatchObject({ ownership: 'managed' });
+
+    socket.closeInput();
+    await attached;
+    const state = await readAgentViewSessionState(result.sessionId, {
+      globalDir,
+    });
+    if (!state) throw new Error('Missing test session state.');
+    await writeAgentViewSessionState(
+      { ...state, attachState: 'attached' },
+      { globalDir },
+    );
+    await expect(
+      handler.remove?.({ sessionId: result.sessionId, refuseAttached: true }),
+    ).resolves.toEqual({ sessionId: result.sessionId, removed: true });
+
+    await fs.rm(globalDir, { recursive: true, force: true });
+  });
+
   it('attaches a stream to a running PTY host with a single lease', async () => {
     const globalDir = await fs.mkdtemp(
       path.join(os.tmpdir(), 'o1-code-agent-view-store-'),

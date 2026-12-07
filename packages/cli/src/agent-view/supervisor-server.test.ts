@@ -327,6 +327,39 @@ describe('Agent View supervisor server', () => {
     }
   });
 
+  it('preserves the attached error code so the sessions panel can name it', async () => {
+    const { dir, socketPath } = await makeSocketPath();
+    cleanupPaths.push(dir);
+    const server = createAgentViewSupervisorServer(
+      {
+        status: () => ({}),
+        list: () => [],
+        shutdown: () => ({}),
+        remove: () => {
+          throw Object.assign(new Error('attached to another terminal'), {
+            code: 'session_attached',
+          });
+        },
+      },
+      { socketPath },
+    );
+    await server.listen();
+    try {
+      await expect(
+        requestAgentViewSupervisor(socketPath, {
+          id: 'remove-request',
+          op: 'remove',
+          params: { sessionId: 'a', refuseAttached: true },
+        }),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'session_attached' },
+      });
+    } finally {
+      await server.close();
+    }
+  });
+
   it('returns internal_error when a handler result is not serializable', async () => {
     const { dir, socketPath } = await makeSocketPath();
     cleanupPaths.push(dir);

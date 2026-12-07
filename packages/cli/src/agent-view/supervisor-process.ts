@@ -1473,9 +1473,24 @@ class AgentViewSupervisorProcessHandler
       store,
       { allowRemoving: true },
     );
+    const refuseAttached = params?.['refuseAttached'] === true;
     await this.withAttachSetupLock(sessionId, () =>
       this.withPromptQueueLock(sessionId, () =>
         this.workers.withHostSetupLock(sessionId, async () => {
+          if (refuseAttached) {
+            // A stale attach flag must not block the removal: only a live
+            // attach socket or lease means another terminal holds it.
+            const current = await readAgentViewSessionState(sessionId, store);
+            if (current) await this.detachIfAttachIsStale(current);
+            if (this.hasLiveAttach(sessionId)) {
+              throw Object.assign(
+                new Error(
+                  `Agent View session ${sessionId} is attached to another terminal.`,
+                ),
+                { code: 'session_attached' },
+              );
+            }
+          }
           await patchAgentViewSessionStateIf(
             sessionId,
             (state) =>

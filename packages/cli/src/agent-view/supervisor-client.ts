@@ -116,7 +116,7 @@ export interface AgentViewSupervisorRequestMap {
   stop: { sessionId: string };
   kill: { sessionId: string };
   respawn: { sessionId: string } | { all: true };
-  remove: { sessionId: string };
+  remove: { sessionId: string; refuseAttached?: boolean };
   pin: { sessionId: string; pinned?: boolean };
   rename: { sessionId: string; displayName: string };
 }

@@ -42,6 +42,18 @@ export interface DashboardCopy {
   savedLater: string;
   waitingMessage: string;
   untitled: string;
+  /** The shortcut hint, placed before the footer's last hint. */
+  deleteKey: string;
+  /** `{title}` is the session's title. */
+  deletePrompt: string;
+  deleting: string;
+  deleted: string;
+  /** `{error}` is the failure's message. */
+  deleteFailed: string;
+  deleteCurrent: string;
+  deleteElsewhere: string;
+  deleteBusy: string;
+  deleteMissing: string;
 }
 
 const en: DashboardCopy = {
@@ -83,6 +95,18 @@ const en: DashboardCopy = {
   savedLater: 'Saved for later.',
   waitingMessage: 'Waiting for a new message.',
   untitled: 'Untitled task',
+  deleteKey: 'd delete',
+  deletePrompt:
+    'Delete "{title}"? This cannot be undone. y delete · other key cancels',
+  deleting: 'Deleting session…',
+  deleted: 'Session deleted.',
+  deleteFailed: 'Could not delete the session: {error}',
+  deleteCurrent: 'The current session cannot be deleted.',
+  deleteElsewhere:
+    'This session is open in another terminal. Close it there first.',
+  deleteBusy:
+    'This session cannot be deleted right now. Try again in a moment.',
+  deleteMissing: 'The session had already been deleted.',
 };
 
 const pt: DashboardCopy = {
@@ -124,6 +148,18 @@ const pt: DashboardCopy = {
   savedLater: 'Sessão salva para continuar.',
   waitingMessage: 'Aguardando nova mensagem.',
   untitled: 'Tarefa sem título',
+  deleteKey: 'd excluir',
+  deletePrompt:
+    'Excluir "{title}"? Não dá para desfazer. y exclui · outra tecla cancela',
+  deleting: 'Excluindo sessão…',
+  deleted: 'Sessão excluída.',
+  deleteFailed: 'Não foi possível excluir a sessão: {error}',
+  deleteCurrent: 'A sessão atual não pode ser excluída.',
+  deleteElsewhere:
+    'Esta sessão está aberta em outro terminal. Feche-a lá primeiro.',
+  deleteBusy:
+    'Esta sessão não pode ser excluída agora. Tente de novo em instantes.',
+  deleteMissing: 'A sessão já tinha sido excluída.',
 };
 
 const de: DashboardCopy = {
@@ -165,6 +201,18 @@ const de: DashboardCopy = {
   savedLater: 'Für später gespeichert.',
   waitingMessage: 'Wartet auf eine neue Nachricht.',
   untitled: 'Unbenannte Aufgabe',
+  deleteKey: 'd löschen',
+  deletePrompt:
+    '„{title}“ löschen? Nicht umkehrbar. y löschen · andere Taste: Abbruch',
+  deleting: 'Sitzung wird gelöscht…',
+  deleted: 'Sitzung gelöscht.',
+  deleteFailed: 'Die Sitzung konnte nicht gelöscht werden: {error}',
+  deleteCurrent: 'Die aktuelle Sitzung kann nicht gelöscht werden.',
+  deleteElsewhere:
+    'Diese Sitzung ist in einem anderen Terminal geöffnet. Schließen Sie sie dort zuerst.',
+  deleteBusy:
+    'Diese Sitzung kann gerade nicht gelöscht werden. Versuchen Sie es gleich noch einmal.',
+  deleteMissing: 'Die Sitzung war bereits gelöscht.',
 };
 
 const fr: DashboardCopy = {
@@ -207,6 +255,18 @@ const fr: DashboardCopy = {
   savedLater: 'Enregistrée pour plus tard.',
   waitingMessage: 'En attente d’un nouveau message.',
   untitled: 'Tâche sans titre',
+  deleteKey: 'd supprimer',
+  deletePrompt:
+    'Supprimer « {title} » ? Irréversible. y supprimer · autre touche annule',
+  deleting: 'Suppression de la session…',
+  deleted: 'Session supprimée.',
+  deleteFailed: 'Impossible de supprimer la session : {error}',
+  deleteCurrent: 'La session actuelle ne peut pas être supprimée.',
+  deleteElsewhere:
+    'Cette session est ouverte dans un autre terminal. Fermez-la d’abord là-bas.',
+  deleteBusy:
+    'Cette session ne peut pas être supprimée pour le moment. Réessayez dans un instant.',
+  deleteMissing: 'La session avait déjà été supprimée.',
 };
 
 const ca: DashboardCopy = {
@@ -248,6 +308,18 @@ const ca: DashboardCopy = {
   savedLater: 'Desada per a més tard.',
   waitingMessage: 'S’espera un missatge nou.',
   untitled: 'Tasca sense títol',
+  deleteKey: 'd suprimir',
+  deletePrompt:
+    'Suprimir «{title}»? No es pot desfer. y suprimir · altra tecla cancel·la',
+  deleting: 'S’està suprimint la sessió…',
+  deleted: 'Sessió suprimida.',
+  deleteFailed: 'No s’ha pogut suprimir la sessió: {error}',
+  deleteCurrent: 'La sessió actual no es pot suprimir.',
+  deleteElsewhere:
+    'Aquesta sessió està oberta en un altre terminal. Tanqueu-la allà primer.',
+  deleteBusy:
+    'Aquesta sessió no es pot suprimir ara. Torneu-ho a provar d’aquí a un moment.',
+  deleteMissing: 'La sessió ja s’havia suprimit.',
 };
 
 const ru: DashboardCopy = {
@@ -289,6 +361,17 @@ const ru: DashboardCopy = {
   savedLater: 'Сохранено на потом.',
   waitingMessage: 'Ожидается новое сообщение.',
   untitled: 'Без названия',
+  deleteKey: 'd удалить',
+  deletePrompt:
+    'Удалить «{title}»? Это нельзя отменить. y удалить · другая клавиша отменяет',
+  deleting: 'Сессия удаляется…',
+  deleted: 'Сессия удалена.',
+  deleteFailed: 'Не удалось удалить сессию: {error}',
+  deleteCurrent: 'Текущую сессию нельзя удалить.',
+  deleteElsewhere:
+    'Эта сессия открыта в другом терминале. Сначала закройте её там.',
+  deleteBusy: 'Сейчас эту сессию нельзя удалить. Повторите попытку чуть позже.',
+  deleteMissing: 'Сессия уже была удалена.',
 };
 
 const ja: DashboardCopy = {
@@ -330,6 +413,18 @@ const ja: DashboardCopy = {
   savedLater: '後で続けられるよう保存しました。',
   waitingMessage: '新しいメッセージを待っています。',
   untitled: '無題のタスク',
+  deleteKey: 'd 削除',
+  deletePrompt:
+    '「{title}」を削除しますか？元に戻せません。y 削除 · 他のキーで取消',
+  deleting: 'セッションを削除しています…',
+  deleted: 'セッションを削除しました。',
+  deleteFailed: 'セッションを削除できませんでした: {error}',
+  deleteCurrent: '現在のセッションは削除できません。',
+  deleteElsewhere:
+    'このセッションは別のターミナルで開かれています。先にそちらで閉じてください。',
+  deleteBusy:
+    'このセッションは今は削除できません。少し待ってから再試行してください。',
+  deleteMissing: 'セッションはすでに削除されていました。',
 };
 
 const zh: DashboardCopy = {
@@ -371,6 +466,15 @@ const zh: DashboardCopy = {
   savedLater: '已保存，稍后继续。',
   waitingMessage: '等待新消息。',
   untitled: '未命名任务',
+  deleteKey: 'd 删除',
+  deletePrompt: '删除“{title}”？此操作无法撤销。y 删除 · 其他键取消',
+  deleting: '正在删除会话…',
+  deleted: '会话已删除。',
+  deleteFailed: '无法删除会话：{error}',
+  deleteCurrent: '无法删除当前会话。',
+  deleteElsewhere: '此会话已在另一个终端中打开，请先在那里关闭。',
+  deleteBusy: '此会话暂时无法删除，请稍后重试。',
+  deleteMissing: '该会话已被删除。',
 };
 
 const zhTW: DashboardCopy = {
@@ -412,6 +516,15 @@ const zhTW: DashboardCopy = {
   savedLater: '已儲存，稍後繼續。',
   waitingMessage: '等待新訊息。',
   untitled: '未命名任務',
+  deleteKey: 'd 刪除',
+  deletePrompt: '刪除「{title}」？此操作無法復原。y 刪除 · 其他鍵取消',
+  deleting: '正在刪除對話…',
+  deleted: '對話已刪除。',
+  deleteFailed: '無法刪除對話：{error}',
+  deleteCurrent: '無法刪除目前對話。',
+  deleteElsewhere: '此對話已在另一個終端機中開啟，請先在那裡關閉。',
+  deleteBusy: '此對話暫時無法刪除，請稍後再試。',
+  deleteMissing: '該對話已被刪除。',
 };
 
 export function getDashboardCopy(language: string): DashboardCopy {

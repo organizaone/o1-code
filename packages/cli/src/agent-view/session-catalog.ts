@@ -32,6 +32,12 @@ export interface AgentSessionRow {
   summary?: string;
   lastMessage?: string;
   transcriptPath?: string;
+  /**
+   * The workspace whose session store holds the transcript. A worktree
+   * session records the worktree as its cwd, but its transcript lives in the
+   * repository's store.
+   */
+  storageWorkspace?: string;
   current: boolean;
   switchable: boolean;
   source: 'live' | 'saved' | 'direct';
@@ -76,7 +82,7 @@ export async function loadAgentSessionCatalog(
             await new SessionService(cwd).listSessions({
               size: MAX_SAVED_PER_WORKSPACE,
             })
-          ).items;
+          ).items.map((item) => ({ ...item, storageCwd: cwd }));
         } catch {
           return [];
         }
@@ -202,7 +208,7 @@ async function readTranscriptHeadCwd(
 }
 
 export function mergeAgentSessionCatalog(
-  saved: readonly SessionListItem[],
+  saved: ReadonlyArray<SessionListItem & { storageCwd?: string }>,
   live: readonly AgentViewSessionSnapshot[],
   currentSessionId: string,
   direct: readonly SessionRegistryRecord[] = [],
@@ -225,6 +231,9 @@ export function mergeAgentSessionCatalog(
       ...(item.gitBranch ? { branch: item.gitBranch } : {}),
       ...(item.prompt ? { lastMessage: item.prompt } : {}),
       transcriptPath: item.filePath,
+      ...(item.storageCwd
+        ? { storageWorkspace: path.resolve(item.storageCwd) }
+        : {}),
       current: item.sessionId.toLowerCase() === currentSessionId.toLowerCase(),
       switchable: true,
       source: 'saved',

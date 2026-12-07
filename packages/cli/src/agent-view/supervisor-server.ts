@@ -229,8 +229,8 @@ export async function handleAgentViewSupervisorRequest(
       request['id'],
       error instanceof Error &&
         'code' in error &&
-        error.code === 'capacity_reached'
-        ? 'capacity_reached'
+        (error.code === 'capacity_reached' || error.code === 'session_attached')
+        ? error.code
         : 'internal_error',
       error instanceof Error ? error.message : 'Supervisor request failed.',
     );

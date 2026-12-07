@@ -69,7 +69,14 @@ export interface AgentViewSupervisorClientHandle {
   stop(sessionId: string): Promise<unknown>;
   kill(sessionId: string): Promise<unknown>;
   respawn(sessionId?: string): Promise<unknown>;
-  remove(sessionId: string): Promise<unknown>;
+  /**
+   * With `refuseAttached`, a session a foreground terminal is attached to is
+   * kept and the call fails with code `session_attached`.
+   */
+  remove(
+    sessionId: string,
+    options?: { refuseAttached?: boolean },
+  ): Promise<unknown>;
   pin(sessionId: string, pinned?: boolean): Promise<unknown>;
   rename(sessionId: string, displayName: string): Promise<unknown>;
   shutdown(keepWorkers?: boolean): Promise<unknown>;
@@ -338,8 +345,15 @@ function createSupervisorHandle(
           timeoutMs: LONG_AGENT_VIEW_OPERATION_TIMEOUT_MS,
         },
       ),
-    remove: (sessionId: string) =>
-      callAgentViewSupervisor(socketPath, 'remove', { sessionId }, authOptions),
+    remove: (sessionId: string, options?: { refuseAttached?: boolean }) =>
+      callAgentViewSupervisor(
+        socketPath,
+        'remove',
+        options?.refuseAttached
+          ? { sessionId, refuseAttached: true }
+          : { sessionId },
+        authOptions,
+      ),
     pin: (sessionId: string, pinned?: boolean) =>
       callAgentViewSupervisor(
         socketPath,

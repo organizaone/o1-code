@@ -7,6 +7,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Agents panel: `d` (or Delete) deletes the selected session after you confirm with `y`. A running
+  session is closed first. The current session and a session open in another terminal cannot be
+  deleted.
+
 ## [0.37.0] - 2026-12-06
 
 ### Added
