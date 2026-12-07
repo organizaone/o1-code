@@ -37,6 +37,7 @@ describe('resumeNameArgument', () => {
     ['two\nlines'],
     ['-flag'],
     ['\u001b[31mred'],
+    ['ㅤㅤ'],
   ])('refuses %j', (name) => {
     expect(resumeNameArgument(name)).toBeUndefined();
   });

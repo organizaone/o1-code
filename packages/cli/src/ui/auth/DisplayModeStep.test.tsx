@@ -29,7 +29,7 @@ describe('<DisplayModeStep />', () => {
     });
   };
 
-  it('offers Detailed and Summary, preselected, with the question', () => {
+  it('offers Detailed and Summary with the question', () => {
     const frame =
       renderWithProviders(<DisplayModeStep onChoose={vi.fn()} />).lastFrame() ??
       '';

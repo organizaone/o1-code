@@ -5,6 +5,7 @@
  */
 
 import type React from 'react';
+import { useMemo } from 'react';
 import { Box, Text } from 'ink';
 import { StatsDisplay } from './StatsDisplay.js';
 import { useSessionStats } from '../contexts/SessionContext.js';
@@ -19,7 +20,10 @@ import {
   organizaoneProvider,
 } from '@organizaone/o1-code-core/providers/presets/organizaone.js';
 import { isOrganizaOneAccountLogin } from '../auth/organizaone-account.js';
-import { resumeNameArgument } from '../utils/resume-hint.js';
+import {
+  currentSessionName,
+  resumeNameArgument,
+} from '../utils/resume-hint.js';
 
 function formatConnectionType(
   connection: ContentGeneratorConfig | undefined,
@@ -87,9 +91,11 @@ export const SessionSummaryDisplay: React.FC<SessionSummaryDisplayProps> = ({
   // Only show the resume message if there were messages in the session AND
   // chat recording is enabled (otherwise there is nothing to resume).
   const hasMessages = stats.promptCount > 0;
-  const recording = config.getChatRecordingService();
-  const canResume = !!recording;
-  const resumeName = resumeNameArgument(recording?.getCurrentCustomTitle());
+  const canResume = !!config.getChatRecordingService();
+  const resumeName = useMemo(
+    () => resumeNameArgument(currentSessionName(config)),
+    [config],
+  );
 
   return (
     <>
