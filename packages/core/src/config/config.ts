@@ -396,6 +396,7 @@ import {
   type ResolvedModelConfig,
   type RuntimeModelSnapshot,
 } from '../models/index.js';
+import type { PromptProfile } from '../models/types.js';
 import { resolveModelId } from '../utils/modelId.js';
 import type { WebSearchSettings } from '../tools/web-search.js';
 import type { ClaudeMarketplaceConfig } from '../extension/claude-converter.js';
@@ -8178,6 +8179,23 @@ export class Config {
 
   setPromptAgentReachable(reachable: boolean): void {
     this.promptAgentReachable = reachable;
+  }
+
+  /**
+   * The system prompt profile for the session model: `O1CODE_PROMPT_PROFILE`
+   * when set (the harness eval compares profiles through it), else the
+   * model's `capabilities.promptProfile`, else `guided`.
+   */
+  getPromptProfile(): PromptProfile {
+    const forced = process.env['O1CODE_PROMPT_PROFILE'];
+    if (forced === 'lean' || forced === 'guided') return forced;
+    const authType = this.getContentGeneratorConfig()?.authType;
+    const model = this.getModel();
+    if (!authType || !model) return 'guided';
+    return (
+      this.modelsConfig.getResolvedModel(authType, model)?.capabilities
+        .promptProfile ?? 'guided'
+    );
   }
 
   /**

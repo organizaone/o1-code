@@ -91,6 +91,28 @@ configure two routes instead.
 A route marked `realtimeOnly: true` speaks a speech-to-speech protocol rather
 than chat. It is never offered as a chat, fast, vision, voice or image model.
 
+## Choose a prompt profile
+
+`capabilities.promptProfile` sets how much step-by-step guidance the system
+prompt gives the model. `guided`, the default, is the full prompt. `lean` leaves
+out the lines a strong model does not need: what to do after a second failed
+fix, how to search for every reference on a rename, how long a command should
+take, and the closing reminder. Running the build, lint and type-check stays,
+as the condition for calling a change finished. The profile is read whenever
+the system prompt is built.
+
+```json
+{
+  "id": "claude-sonnet-5-5",
+  "baseUrl": "https://api.anthropic.com",
+  "envKey": "ANTHROPIC_API_KEY",
+  "capabilities": { "promptProfile": "lean" }
+}
+```
+
+The `O1CODE_PROMPT_PROFILE` environment variable (`lean` or `guided`) overrides
+the model's profile for one run.
+
 ## Override reasoning capabilities
 
 Set `capabilities.reasoning` on a model entry to override its reasoning format,

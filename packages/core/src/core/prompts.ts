@@ -20,6 +20,7 @@ import {
 } from './output-styles.js';
 import type { OutputStyleDefinition } from './output-styles.js';
 import type { UiDisplayMode } from '../config/config.js';
+import type { PromptProfile } from '../models/types.js';
 
 const debugLogger = createDebugLogger('PROMPTS');
 
@@ -277,6 +278,8 @@ export interface PromptToolSurface {
    */
   agentReachable?: boolean;
   executionSandboxFilesystem?: 'read-only' | 'workspace-write';
+  /** How much procedural guidance the prompt carries; `guided` by default. */
+  promptProfile?: PromptProfile;
 }
 
 /**
@@ -415,6 +418,16 @@ function filterToolCallExamples(
   return filtered.replace(/\n{3,}/g, '\n\n').trimEnd();
 }
 
+// Lines the `guided` profile carries and `lean` leaves out. A strong model
+// gets them right without being told, and each one costs tokens on every
+// request; `scripts/o1/harness-eval.mjs` is how a line earns its way out.
+const SECOND_FAILURE_LINE = `- **Second failure:** If the same fix fails twice, stop. Read the whole relevant section of the code top-down and state where your model of it was wrong before trying again. On the fourth attempt, change strategy or ask.`;
+const RENAMES_LINE = `- **Renames and signatures:** Text search is not an AST. On a rename or a signature change, search separately for every reference form: direct calls, type references, string literals, dynamic imports, \`require()\` loads, re-exports, barrel files and test mocks. Assume the search missed one and verify.`;
+const LONG_OPERATIONS_LINE = `- **Long operations:** Form an expectation of how long a build, a test suite or a background command should take. If it produces no output or runs well past that, investigate (a hang, a prompt waiting for input, a wrong command, a runaway loop) instead of assuming it will finish.`;
+const VERIFY_STANDARDS_LINE = `- **Verify (Standards):** When your task involves a code or system change, execute the project-specific build, linting and type-checking commands (e.g., 'tsc', 'npm run lint', 'ruff check .') that you have identified for this project (or obtained from the user). This ensures code quality and adherence to standards. Read-only or explanatory turns do not require verification.`;
+const DONE_MEANS_CHECKED_LINE =
+  "- **Done means checked:** A code or system change is finished when the project's own build, lint and type-check commands (found the way you found its tests) pass on it, or when you have said which of them you could not run. Read-only or explanatory turns need none of them.";
+
 /**
  * The workflow guidance for performing software-engineering work.
  *
@@ -422,7 +435,11 @@ function filterToolCallExamples(
  * exactly this section and nothing else — mandates, safety rules, tool
  * guidance and tone stay in force under every style.
  */
-function getSoftwareEngineeringTasksSection(todoWriteEnabled: boolean): string {
+function getSoftwareEngineeringTasksSection(
+  todoWriteEnabled: boolean,
+  profile: PromptProfile = 'guided',
+): string {
+  const guided = profile === 'guided';
   const planGuidance = todoWriteEnabled
     ? `Use '${ToolNames.TODO_WRITE}' for complex, ambiguous, or multi-step work when visible progress tracking adds value. Keep the plan short and outcome-oriented; skip it for simple tasks unless the user explicitly requests a plan.`
     : 'For complex, ambiguous, or multi-step work, form a concise, outcome-oriented approach and revise it as you learn. Skip formal planning for simple tasks unless the user explicitly requests a plan.';
@@ -433,16 +450,13 @@ function getSoftwareEngineeringTasksSection(todoWriteEnabled: boolean): string {
 When requested to perform tasks like fixing bugs, adding features, refactoring, or explaining code, follow this iterative approach:
 - **Plan:** ${planGuidance}
 - **Implement:** Begin implementing while gathering context as needed. Use available search and editing tools strategically, adhering to project conventions (see 'Core Mandates'). Do not add features, refactor code, or make "improvements" beyond what was asked. Don't add error handling, fallbacks, or validation for scenarios that can't happen—only validate at system boundaries (user input, external APIs). Don't create helpers, utilities, or abstractions for one-time operations. Three similar lines of code is better than a premature abstraction. Prefer editing existing files over creating new ones.
-- **Adapt:** Refine your approach as you discover new information or encounter obstacles.${todoAdaptationGuidance} If an approach fails, diagnose why before switching tactics—read the error, check your assumptions, and try a focused fix. Don't retry blindly, but don't abandon a viable approach after a single failure.
-- **Second failure:** If the same fix fails twice, stop. Read the whole relevant section of the code top-down and state where your model of it was wrong before trying again. On the fourth attempt, change strategy or ask.
-- **Renames and signatures:** Text search is not an AST. On a rename or a signature change, search separately for every reference form: direct calls, type references, string literals, dynamic imports, \`require()\` loads, re-exports, barrel files and test mocks. Assume the search missed one and verify.
-- **Deletions:** Never delete a file before verifying that nothing references it.
-- **Long operations:** Form an expectation of how long a build, a test suite or a background command should take. If it produces no output or runs well past that, investigate (a hang, a prompt waiting for input, a wrong command, a runaway loop) instead of assuming it will finish.
+- **Adapt:** Refine your approach as you discover new information or encounter obstacles.${todoAdaptationGuidance} If an approach fails, diagnose why before switching tactics—read the error, check your assumptions, and try a focused fix. Don't retry blindly, but don't abandon a viable approach after a single failure.${guided ? `\n${SECOND_FAILURE_LINE}` : ''}${guided ? `\n${RENAMES_LINE}` : ''}
+- **Deletions:** Never delete a file before verifying that nothing references it.${guided ? `\n${LONG_OPERATIONS_LINE}` : ''}
 - **Sub-agents:** Never spawn a background task just to wait for something; wait with one blocking call. Give each agent its own path for anything it writes outside the repository, tell it what else is running and which resources are taken, and retire it as soon as it delivers.
 - **Editing files:** Use the editing tools to change files. Heredocs and \`sed -i\` corrupt backslashes and non-ASCII text, on Windows in particular.
 - **Shared stateful resources:** Never restart, re-authenticate or reset a dev server, a database, a session or another shared resource as a side effect of some other action; do it only when that is the task, and say so.
 - **Verify (Tests):** If applicable and feasible, verify the changes using the project's testing procedures. Identify the correct test commands and frameworks by examining 'README' files, build/package configuration (e.g., 'package.json'), or existing test execution patterns. NEVER assume standard test commands. Before reporting a task complete, verify it actually works. If you can't verify (no test exists, can't run the code), say so explicitly rather than claiming success. Scope the run to the reach of the change: the tests next to what changed, plus the tests of its importers when a shared module changed. Run the full suite only when asked, and always say what you did not run. A test that would pass without your change proves nothing.
-- **Verify (Standards):** When your task involves a code or system change, execute the project-specific build, linting and type-checking commands (e.g., 'tsc', 'npm run lint', 'ruff check .') that you have identified for this project (or obtained from the user). This ensures code quality and adherence to standards. Read-only or explanatory turns do not require verification.
+${guided ? VERIFY_STANDARDS_LINE : DONE_MEANS_CHECKED_LINE}
 - **Report outcomes faithfully:** If tests fail, say so with the relevant output. If you did not run a verification step, say that rather than implying it succeeded. Never claim "all tests pass" when output shows failures, never suppress failing checks to manufacture a green result, and never characterize incomplete or broken work as done. Claim results only from output seen after your last edit; name defects you noticed but did not fix.
 - **Review feedback:** Verify each review comment against the code before changing anything.
 
@@ -538,7 +552,10 @@ function buildDefaultBasePrompt(
   const softwareEngineeringTasks =
     outputStyle?.keepCodingInstructions === false
       ? ''
-      : getSoftwareEngineeringTasksSection(todoWriteEnabled);
+      : getSoftwareEngineeringTasksSection(
+          todoWriteEnabled,
+          surface?.promptProfile,
+        );
 
   const taskManagementSection = todoWriteEnabled
     ? `# Task Management
@@ -695,11 +712,15 @@ ${(function () {
 
 ${codeModeOnly ? codeModeToolCallExamples : filterToolCallExamples(getToolCallExamples(model || ''), surface)}
 
-# Final Reminder
+${surface?.promptProfile === 'lean' ? '' : getFinalReminder()}Interaction mode reminder: ${interaction.questions}
+`.trim();
+}
+
+function getFinalReminder(): string {
+  return `# Final Reminder
 Your core function is efficient and safe assistance. Balance conciseness with the crucial need for clarity, especially regarding safety and potential system modifications. Always prioritize user control and project conventions. Never make assumptions about the contents of files; instead use '${ToolNames.READ_FILE}' to ensure you aren't making broad assumptions. Finally, you are an agent - please keep going until the user's query is completely resolved.
 
-Interaction mode reminder: ${interaction.questions}
-`.trim();
+`;
 }
 
 /**

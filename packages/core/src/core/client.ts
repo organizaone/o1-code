@@ -403,6 +403,7 @@ type MainSessionPromptConfig = Pick<
       | 'getPromptAgentReachable'
       | 'getShellExecutionSandbox'
       | 'getDisplayMode'
+      | 'getPromptProfile'
     >
   >;
 
@@ -437,6 +438,7 @@ function getMainSessionPromptBody(config: MainSessionPromptConfig): string {
           agentReachable: config.getPromptAgentReachable?.(),
           executionSandboxFilesystem:
             config.getShellExecutionSandbox?.()?.filesystem,
+          promptProfile: config.getPromptProfile?.(),
         },
       );
 }
