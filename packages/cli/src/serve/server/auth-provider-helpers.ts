@@ -26,6 +26,8 @@ const AUTH_PROVIDER_STEPS: ServeAuthProviderDescriptor['steps'] = [
   'protocol',
   'wireApi',
   'baseUrl',
+  'signIn',
+  'connectionCode',
   'apiKey',
   'models',
   'advancedConfig',
@@ -34,9 +36,13 @@ const AUTH_PROVIDER_STEPS: ServeAuthProviderDescriptor['steps'] = [
 function buildAuthProviderDescriptor(
   provider: ProviderConfig,
 ): ServeAuthProviderDescriptor {
-  const steps = AUTH_PROVIDER_STEPS.filter((step) =>
-    shouldShowStep(provider, step),
-  );
+  const steps = AUTH_PROVIDER_STEPS.filter((step) => {
+    // The sign-in and the connection code replace the typed key; the
+    // daemon runs both and the page only answers them.
+    if (step === 'signIn') return Boolean(provider.signIn);
+    if (step === 'connectionCode') return Boolean(provider.connection);
+    return shouldShowStep(provider, step);
+  });
   return {
     id: provider.id,
     label: provider.label,
@@ -76,11 +82,9 @@ function buildAuthProviderDescriptor(
       ? { showAdvancedConfig: provider.showAdvancedConfig }
       : {}),
     ...(provider.uiLabels ? { uiLabels: provider.uiLabels } : {}),
-    // A sign-in needs its own routes and a page in the web shell; until then
-    // the daemon's catalog keeps it as coming soon, whatever the terminal does.
-    ...(provider.comingSoon || provider.signIn || provider.connection
-      ? { comingSoon: true as const }
-      : {}),
+    ...(provider.comingSoon ? { comingSoon: true as const } : {}),
+    ...(provider.signIn ? { signIn: provider.signIn } : {}),
+    ...(provider.connection ? { connection: provider.connection } : {}),
     ...(provider.localProbe
       ? { localProbe: { kind: provider.localProbe.kind } }
       : {}),

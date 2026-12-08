@@ -997,6 +997,80 @@ export function createDaemonWorkspaceActions({
       return client.installAuthProvider(req);
     },
 
+    async startAuthSignIn(req) {
+      const client = requireClient(getClient, 'Start sign-in failed');
+      return withActionTimeout(
+        client.startAuthSignIn(req),
+        'Start sign-in timed out',
+      );
+    },
+
+    async startAuthConnection(req) {
+      const client = requireClient(getClient, 'Start connection failed');
+      return withActionTimeout(
+        client.startAuthConnection(req),
+        'Start connection timed out',
+      );
+    },
+
+    async getAuthLoginFlow(flowId) {
+      const client = requireClient(getClient, 'Get sign-in failed');
+      return withActionTimeout(
+        client.getAuthLoginFlow(flowId),
+        'Get sign-in timed out',
+      );
+    },
+
+    async confirmAuthLoginFlow(flowId, confirmed) {
+      const client = requireClient(getClient, 'Confirm sign-in failed');
+      return withActionTimeout(
+        client.confirmAuthLoginFlow(flowId, confirmed),
+        'Confirm sign-in timed out',
+      );
+    },
+
+    async retryAuthLoginFlow(flowId) {
+      const client = requireClient(getClient, 'Retry sign-in failed');
+      return withActionTimeout(
+        client.retryAuthLoginFlow(flowId),
+        'Retry sign-in timed out',
+      );
+    },
+
+    async setAsideAuthLoginFlowStore(flowId) {
+      const client = requireClient(getClient, 'Set aside store failed');
+      return withActionTimeout(
+        client.setAsideAuthLoginFlowStore(flowId),
+        'Set aside store timed out',
+      );
+    },
+
+    async completeAuthLoginFlow(flowId, req) {
+      const client = requireClient(getClient, 'Save sign-in failed');
+      return client.completeAuthLoginFlow(flowId, req);
+    },
+
+    async cancelAuthLoginFlow(flowId) {
+      const client = requireClient(getClient, 'Cancel sign-in failed');
+      return withActionTimeout(
+        client.cancelAuthLoginFlow(flowId),
+        'Cancel sign-in timed out',
+      );
+    },
+
+    async getAuthAccount() {
+      const client = requireClient(getClient, 'Get account failed');
+      return withActionTimeout(
+        client.getAuthAccount(),
+        'Get account timed out',
+      );
+    },
+
+    async signOutAuthAccount() {
+      const client = requireClient(getClient, 'Sign out failed');
+      return client.signOutAuthAccount();
+    },
+
     async deleteModel(target) {
       const client = requireClient(getClient, 'Delete model failed');
       return client.deleteModel(target);

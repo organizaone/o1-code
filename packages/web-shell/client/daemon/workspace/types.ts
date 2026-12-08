@@ -12,6 +12,9 @@ import type {
   DaemonAuthProviderInstallResult,
   DaemonAuthStatusSnapshot,
   DaemonLocalServerProbe,
+  DaemonAuthAccount,
+  DaemonAuthLoginFlow,
+  DaemonAuthSignOutResult,
   DaemonCapabilities,
   DaemonClient,
   DaemonCreateAgentRequest,
@@ -652,6 +655,30 @@ export interface DaemonWorkspaceActions {
   installAuthProvider(
     req: DaemonAuthProviderInstallRequest,
   ): Promise<DaemonAuthProviderInstallResult>;
+  /** The OrganizaOne sign-ins, run by the daemon on its own host. */
+  startAuthSignIn(req: {
+    providerId: string;
+    protocol?: string;
+  }): Promise<DaemonAuthLoginFlow>;
+  startAuthConnection(req: {
+    providerId: string;
+    protocol?: string;
+    code: string;
+  }): Promise<DaemonAuthLoginFlow>;
+  getAuthLoginFlow(flowId: string): Promise<DaemonAuthLoginFlow>;
+  confirmAuthLoginFlow(
+    flowId: string,
+    confirmed: boolean,
+  ): Promise<DaemonAuthLoginFlow>;
+  retryAuthLoginFlow(flowId: string): Promise<DaemonAuthLoginFlow>;
+  setAsideAuthLoginFlowStore(flowId: string): Promise<DaemonAuthLoginFlow>;
+  completeAuthLoginFlow(
+    flowId: string,
+    req: { modelIds: string[]; wireApi?: 'chat-completions' | 'responses' },
+  ): Promise<DaemonAuthProviderInstallResult>;
+  cancelAuthLoginFlow(flowId: string): Promise<void>;
+  getAuthAccount(): Promise<DaemonAuthAccount>;
+  signOutAuthAccount(): Promise<DaemonAuthSignOutResult>;
   deleteModel(
     target: DaemonModelDeleteRequest,
   ): Promise<DaemonModelDeleteResult>;

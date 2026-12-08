@@ -12,6 +12,14 @@ const { actions, ownerGuard, ownerState } = vi.hoisted(() => {
       getAuthProviders: vi.fn(),
       getLocalAuthServers: vi.fn(),
       installAuthProvider: vi.fn(),
+      startAuthSignIn: vi.fn(),
+      startAuthConnection: vi.fn(),
+      getAuthLoginFlow: vi.fn(),
+      confirmAuthLoginFlow: vi.fn(),
+      retryAuthLoginFlow: vi.fn(),
+      setAsideAuthLoginFlowStore: vi.fn(),
+      completeAuthLoginFlow: vi.fn(),
+      cancelAuthLoginFlow: vi.fn(async () => undefined),
     },
     ownerGuard: {
       capture: vi.fn(() => {
@@ -220,16 +228,16 @@ const GROUPED_CATALOG = {
       label: 'Sign in with your account',
       description: 'Sign in to OrganizaOne in the browser',
       protocol: 'anthropic',
-      comingSoon: true,
-      steps: [],
+      signIn: 'organizaone-device',
+      steps: ['signIn', 'models'],
     },
     {
       id: 'organizaone-o1gw',
       label: 'o1-gateway device code',
       description: 'Paste an o1-gateway connection code',
       protocol: 'anthropic',
-      comingSoon: true,
-      steps: [],
+      connection: 'o1-connect',
+      steps: ['connectionCode', 'models'],
     },
     {
       id: 'coding-plan',
@@ -382,7 +390,7 @@ describe('AuthMessage groups', () => {
   it('opens on the four groups with their descriptions', async () => {
     await open();
     expect(buttons().map((button) => button.textContent)).toEqual([
-      'OrganizaOneConnect to OrganizaOne with your key',
+      'OrganizaOneYour account, a key or an o1-gateway connection code',
       'API keyAnthropic, OpenAI, Google Gemini, xAI and others',
       'LocalModels running on this machine',
       'CustomAny URL, OpenAI-compatible or Anthropic',
@@ -408,18 +416,273 @@ describe('AuthMessage groups', () => {
     expect(buttonStartingWith('自定义')).toBeDefined();
   });
 
-  it('shows the OrganizaOne key and the two coming-soon entries disabled', async () => {
+  it('offers the OrganizaOne key, the account sign-in and the connection code', async () => {
     await open();
     await click('OrganizaOne');
-    expect(buttonStartingWith('API key')?.disabled).toBe(false);
     for (const label of [
+      'API key',
       'Sign in with your account',
       'o1-gateway device code',
     ]) {
       const entry = buttonStartingWith(label);
-      expect(entry?.disabled).toBe(true);
-      expect(entry?.textContent).toContain('coming soon');
+      expect(entry?.disabled).toBe(false);
+      expect(entry?.textContent).not.toContain('coming soon');
     }
+  });
+
+  const listedModels = () =>
+    Array.from(container?.querySelectorAll('label') ?? [])
+      .filter((label) => label.querySelector('input[type="checkbox"]'))
+      .map((label) => [
+        label.textContent,
+        label.querySelector<HTMLInputElement>('input')?.checked,
+      ]);
+
+  const flow = (state: Record<string, unknown>) => ({
+    v: 1,
+    flowId: 'flow-1',
+    providerId: 'organizaone-login',
+    kind: 'sign-in',
+    ...state,
+  });
+
+  it('shows the sign-in code and the approval page the daemon got', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({
+        status: 'waiting',
+        userCode: 'BCDFGHJK',
+        verificationUri: 'https://id.organizaone.com/device',
+        verificationUriComplete: 'https://id.organizaone.com/device?c=1',
+        expiresAt: Date.now() + 60_000,
+      }),
+    );
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    expect(actions.startAuthSignIn).toHaveBeenCalledWith({
+      providerId: 'organizaone-login',
+      protocol: 'anthropic',
+    });
+    expect(container?.textContent).toContain('BCDF-GHJK');
+    const link = container?.querySelector('a[href^="https://id."]');
+    expect(link?.getAttribute('href')).toBe(
+      'https://id.organizaone.com/device?c=1',
+    );
+    expect(buttonStartingWith('next')?.disabled).toBe(true);
+  });
+
+  it('opens straight into the account sign-in when asked to', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({
+        status: 'waiting',
+        userCode: 'BCDFGHJK',
+        verificationUri: 'https://id.organizaone.com/device',
+        verificationUriComplete: 'https://id.organizaone.com/device?c=1',
+        expiresAt: Date.now() + 60_000,
+      }),
+    );
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <I18nProvider language="en">
+          <AuthMessage
+            onMessage={vi.fn()}
+            onClose={vi.fn()}
+            startWith="organizaone-sign-in"
+          />
+        </I18nProvider>,
+      );
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(actions.startAuthSignIn).toHaveBeenCalledWith({
+      providerId: 'organizaone-login',
+      protocol: 'anthropic',
+    });
+    expect(container.textContent).toContain('BCDF-GHJK');
+    // Back leads to the other OrganizaOne entries, not out of the dialog.
+    await click('previous');
+    expect(buttonStartingWith('o1-gateway device code')).toBeDefined();
+  });
+
+  it('never links an approval page that is not https', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({
+        status: 'waiting',
+        userCode: 'BCDFGHJK',
+        verificationUri: 'javascript:alert(1)',
+        verificationUriComplete: 'javascript:alert(1)',
+        expiresAt: Date.now() + 60_000,
+      }),
+    );
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    expect(container?.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  it('saves a finished sign-in through its flow, with the models it listed', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({ status: 'ready', models: ['model-a', 'model-b'] }),
+    );
+    actions.completeAuthLoginFlow.mockResolvedValue({
+      v: 1,
+      providerId: 'organizaone-login',
+      providerLabel: 'Sign in with your account',
+      authType: 'anthropic',
+      message: 'Provider saved.',
+    });
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    expect(listedModels()).toEqual([
+      ['model-a', true],
+      ['model-b', true],
+    ]);
+    expect(container?.textContent).toContain('2 of 2 models selected');
+    await click('next');
+    expect(actions.completeAuthLoginFlow).toHaveBeenCalledWith('flow-1', {
+      modelIds: ['model-a', 'model-b'],
+    });
+    expect(actions.installAuthProvider).not.toHaveBeenCalled();
+    expect(actions.cancelAuthLoginFlow).not.toHaveBeenCalled();
+  });
+
+  it('lets the listed models be ticked off and another one added', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({ status: 'ready', models: ['model-a', 'model-b', 'model-c'] }),
+    );
+    actions.completeAuthLoginFlow.mockResolvedValue({
+      v: 1,
+      providerId: 'organizaone-login',
+      providerLabel: 'Sign in with your account',
+      authType: 'anthropic',
+      message: 'Provider saved.',
+    });
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    const box = Array.from(
+      container?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ??
+        [],
+    )[1];
+    await act(async () => {
+      box?.click();
+    });
+    const extra = container?.querySelector<HTMLInputElement>(
+      'input[aria-label="Add"]',
+    );
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )?.set?.call(extra, 'model-x');
+      extra?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      extra?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    expect(listedModels()).toEqual([
+      ['model-a', true],
+      ['model-b', false],
+      ['model-c', true],
+      ['model-x', true],
+    ]);
+    await click('next');
+    expect(actions.completeAuthLoginFlow).toHaveBeenCalledWith('flow-1', {
+      modelIds: ['model-a', 'model-c', 'model-x'],
+    });
+  });
+
+  it('asks for the fingerprints of a connection code before it is used', async () => {
+    actions.startAuthConnection.mockResolvedValue(
+      flow({
+        kind: 'connection',
+        providerId: 'organizaone-o1gw',
+        status: 'confirm',
+        device: 'laptop',
+        url: 'https://gw.example.com',
+        fingerprints: ['fp-one', 'fp-two'],
+      }),
+    );
+    actions.confirmAuthLoginFlow.mockResolvedValue(
+      flow({
+        kind: 'connection',
+        providerId: 'organizaone-o1gw',
+        status: 'ready',
+        models: ['model-a'],
+      }),
+    );
+    await open();
+    await click('OrganizaOne');
+    await click('o1-gateway device code');
+    const input = container?.querySelector<HTMLInputElement>(
+      'input[aria-label="Connection code"]',
+    );
+    expect(input?.type).toBe('password');
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )?.set;
+      setValue?.call(input, 'o1gw2.secret');
+      input?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const submit = Array.from(
+      container?.querySelectorAll('button') ?? [],
+    ).filter((button) => button.textContent === 'next')[0];
+    await act(async () => {
+      submit?.click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(actions.startAuthConnection).toHaveBeenCalledWith({
+      providerId: 'organizaone-o1gw',
+      protocol: 'anthropic',
+      code: 'o1gw2.secret',
+    });
+    expect(container?.textContent).toContain('fp-one');
+    expect(container?.textContent).toContain('fp-two');
+    await click('They match');
+    expect(actions.confirmAuthLoginFlow).toHaveBeenCalledWith('flow-1', true);
+    expect(listedModels()).toEqual([['model-a', true]]);
+  });
+
+  it('drops a failed sign-in on the daemon when it starts over', async () => {
+    actions.startAuthSignIn
+      .mockResolvedValueOnce(
+        flow({ status: 'error', message: 'The code expired.' }),
+      )
+      .mockResolvedValueOnce(
+        flow({ flowId: 'flow-2', status: 'error', message: 'Again.' }),
+      );
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    expect(container?.textContent).toContain('The code expired.');
+    await click('Start over');
+    expect(actions.cancelAuthLoginFlow).toHaveBeenCalledWith('flow-1');
+    expect(actions.startAuthSignIn).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels an unsaved sign-in when the dialog closes', async () => {
+    actions.startAuthSignIn.mockResolvedValue(
+      flow({ status: 'ready', models: ['model-a'] }),
+    );
+    await open();
+    await click('OrganizaOne');
+    await click('Sign in with your account');
+    act(() => root?.unmount());
+    root = undefined;
+    expect(actions.cancelAuthLoginFlow).toHaveBeenCalledWith('flow-1');
   });
 
   it('folds the plans into one Alibaba Cloud row and keeps the plan choice inside it', async () => {

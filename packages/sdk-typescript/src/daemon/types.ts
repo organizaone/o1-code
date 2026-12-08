@@ -4352,6 +4352,34 @@ export interface DaemonAuthProviderStatus extends DaemonStatusCell {
   accountAlias?: string;
 }
 
+/**
+ * Returned from `GET /workspace/auth/account`: who the selected model is
+ * reached as. No key, masked or not, is part of it.
+ */
+export interface DaemonAuthAccount {
+  v: 1;
+  signedIn: boolean;
+  provider?: string;
+  organizaOne?: boolean;
+  via?: 'sign-in' | 'key' | 'connection' | 'local' | 'custom' | 'environment';
+  modelId?: string;
+  deviceName?: string;
+  /** ISO 8601. */
+  keyExpiresAt?: string;
+  /** https only. */
+  accountUrl?: string;
+  externalEnvKey?: string;
+  savedKey?: boolean;
+  tunnel?: boolean;
+}
+
+/** Returned from `POST /workspace/auth/sign-out`. */
+export interface DaemonAuthSignOutResult {
+  v: 1;
+  account: DaemonAuthAccount;
+  runtimeSync?: { status: 'applied' | 'deferred' | 'failed' };
+}
+
 /** Returned from `GET /workspace/auth/status`. */
 export interface DaemonAuthStatusSnapshot {
   v: 1;
@@ -4401,14 +4429,58 @@ export interface DaemonAuthProviderDescriptor {
   };
   /** Listed but not installable yet: shown disabled, "coming soon". */
   comingSoon?: true;
+  /** The account sign-in that brings the token: `startAuthSignIn`. */
+  signIn?: 'organizaone-device';
+  /** Set up from a connection code: `startAuthConnection`. */
+  connection?: 'o1-connect';
   /** A server on the daemon host that `getLocalAuthServers` probes. */
   localProbe?: { kind: 'ollama' | 'lmstudio' };
   /** The row of its group this provider shares with the rest of its family. */
   family?: { id: string; label: string; description: string };
   steps: Array<
-    'protocol' | 'wireApi' | 'baseUrl' | 'apiKey' | 'models' | 'advancedConfig'
+    | 'protocol'
+    | 'wireApi'
+    | 'baseUrl'
+    | 'signIn'
+    | 'connectionCode'
+    | 'apiKey'
+    | 'models'
+    | 'advancedConfig'
   >;
 }
+
+/**
+ * A sign-in the daemon runs for the page: the account's device
+ * authorization or an o1-gateway connection code. The token and the
+ * device's key stay on the daemon host; the page reads the state and
+ * answers it.
+ */
+export type DaemonAuthLoginFlow = {
+  v: 1;
+  flowId: string;
+  kind: 'sign-in' | 'connection';
+  providerId: string;
+} & (
+  | {
+      status: 'waiting';
+      userCode: string;
+      verificationUri: string;
+      verificationUriComplete: string;
+      expiresAt: number;
+    }
+  | { status: 'confirm'; device: string; url: string; fingerprints: string[] }
+  | {
+      status: 'working';
+      stage: 'starting' | 'checking' | 'enrolling' | 'listing';
+    }
+  | { status: 'ready'; models: string[] }
+  | {
+      status: 'error';
+      message: string;
+      retry?: boolean;
+      unreadableStore?: boolean;
+    }
+);
 
 export type DaemonAuthProviderGroupId =
   | 'organizaone'

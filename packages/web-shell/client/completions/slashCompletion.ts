@@ -452,6 +452,21 @@ function getCommandFzf(commands: CommandInfo[]) {
   return entry;
 }
 
+// fzf can score a longer name that merely contains the query ("workflow-
+// authoring" for "auth") above the command typed in full; Enter takes the
+// first row, so the exact name, then the names it starts, come first.
+function preferTypedName(matches: CommandInfo[], query: string): CommandInfo[] {
+  const lp = query.toLowerCase();
+  const tier = (command: CommandInfo) => {
+    const name = command.name.toLowerCase();
+    return name === lp ? 0 : name.startsWith(lp) ? 1 : 2;
+  };
+  return matches
+    .map((command, index) => ({ command, index, tier: tier(command) }))
+    .sort((a, b) => a.tier - b.tier || a.index - b.index)
+    .map(({ command }) => command);
+}
+
 function fuzzyRankCommands(
   commands: CommandInfo[],
   query: string,
@@ -463,7 +478,7 @@ function fuzzyRankCommands(
       const command = byName.get(result.item);
       if (command) matches.push(command);
     }
-    return matches;
+    return preferTypedName(matches, query);
   } catch (error) {
     console.warn(
       '[web-shell] slash fuzzy search failed, falling back to substring match:',

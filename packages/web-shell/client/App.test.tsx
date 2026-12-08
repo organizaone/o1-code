@@ -568,6 +568,8 @@ const {
       updateScheduledTask: vi.fn(),
       deleteScheduledTask: vi.fn(),
       deleteModel: vi.fn().mockResolvedValue(undefined),
+      getAuthAccount: vi.fn().mockResolvedValue({ v: 1, signedIn: false }),
+      signOutAuthAccount: vi.fn(),
       controlGoal: vi.fn().mockResolvedValue({
         snapshot: { v: 2, activity: 'idle', goal: null },
       }),
@@ -11109,6 +11111,10 @@ beforeEach(() => {
   });
   mockWorkspaceActions.loadPreflight.mockResolvedValue(null);
   mockWorkspaceActions.loadEnv.mockResolvedValue(null);
+  mockWorkspaceActions.getAuthAccount.mockResolvedValue({
+    v: 1,
+    signedIn: false,
+  });
   mockCollectSystemInfo.mockImplementation(() => ({
     nodeVersion: '',
     npmVersion: '',

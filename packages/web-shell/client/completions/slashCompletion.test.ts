@@ -217,6 +217,32 @@ describe('getSlashCommandCompletionResult', () => {
     );
   });
 
+  it('puts the command typed in full first, then the ones it starts', () => {
+    const commands: CommandInfo[] = [
+      {
+        name: 'workflow-authoring',
+        description: 'A skill',
+        source: 'skill-dir-command',
+      },
+      { name: 'authors', description: 'Authors', source: 'builtin-command' },
+      { name: 'auth', description: 'Connect', source: 'builtin-command' },
+    ];
+
+    const result = getSlashCommandCompletionResult(
+      '/auth',
+      5,
+      commands,
+      [],
+      'en',
+      getTranslator('en'),
+    );
+    expect(result?.items.map((item) => item.label)).toEqual([
+      '/auth',
+      '/authors',
+      '/workflow-authoring',
+    ]);
+  });
+
   it('drops section headers while searching but keeps them while browsing', () => {
     const commands: CommandInfo[] = [
       {

@@ -156,6 +156,7 @@ import {
   type CapabilitiesEnvelope,
   type ServeAuthProviderInstallRequest,
   type ServeAuthProviderInstallResult,
+  type ServeAuthProviderPreparedInstall,
   type ServeOptions,
 } from './types.js';
 import type { WorkspaceFileSystemFactory } from './fs/index.js';
@@ -727,7 +728,7 @@ function normalizeInstallModelIds(
 }
 
 function buildProviderSetupInputs(
-  req: ServeAuthProviderInstallRequest,
+  req: ServeAuthProviderPreparedInstall,
   provider: ProviderConfig,
   helpers: {
     getDefaultModelIds: CoreRuntime['getDefaultModelIds'];
@@ -741,6 +742,8 @@ function buildProviderSetupInputs(
     ...(req.wireApi ? { wireApi: req.wireApi } : {}),
     baseUrl,
     apiKey: req.apiKey.trim(),
+    ...(req.credentialExtras ? { credentialExtras: req.credentialExtras } : {}),
+    ...(req.discoveredModels ? { discoveredModels: req.discoveredModels } : {}),
     modelIds: normalizeInstallModelIds(
       req,
       provider,
@@ -5987,6 +5990,41 @@ async function runO1CodeServeImpl(
             size,
             assertGenerationOpen,
           );
+        }),
+      describeAccount: async () => {
+        const { describeActiveAccount } = await import(
+          './server/account-status.js'
+        );
+        const merged = loadSettingsForPersistence(boundWorkspace).merged;
+        return describeActiveAccount(
+          {
+            selectedType: merged.security?.auth?.selectedType,
+            modelName: merged.model?.name,
+            modelProviders: merged.modelProviders,
+          },
+          primaryRuntimeEnv.effectiveEnv,
+        ).status;
+      },
+      signOutAccount: (assertGenerationOpen) =>
+        withSettingsLock(boundWorkspace, async () => {
+          assertGenerationOpen?.();
+          const { describeActiveAccount, signOutActiveAccount } = await import(
+            './server/account-status.js'
+          );
+          const fresh = loadSettingsForPersistence(boundWorkspace);
+          const account = describeActiveAccount(
+            {
+              selectedType: fresh.merged.security?.auth?.selectedType,
+              modelName: fresh.merged.model?.name,
+              modelProviders: fresh.merged.modelProviders,
+            },
+            primaryRuntimeEnv.effectiveEnv,
+          );
+          if (!account.status.signedIn) return;
+          await signOutActiveAccount(account, fresh);
+          core.emitDaemonLog('Signed out.', {
+            'o1-code.daemon.auth.via': account.status.via ?? 'unknown',
+          });
         }),
       installAuthProvider: (req, assertGenerationOpen) =>
         withSettingsLock(

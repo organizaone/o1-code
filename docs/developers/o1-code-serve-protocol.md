@@ -3663,8 +3663,75 @@ a loopback `baseUrl` (`localhost`, `127.0.0.0/8`, `::1`) for the local presets (
 `local-openai`) without `--allow-private-auth-base-url`; any other private host still needs the flag.
 The catalog of `GET /workspace/auth/providers` lists its groups as `organizaone`, `apiKey`, `local` and
 `custom`; a descriptor carries `comingSoon: true` for an entry that cannot be installed yet,
-`localProbe` for a server this route probes, and `family` for the presets that share one row (the
-Alibaba Cloud plans).
+`localProbe` for a server this route probes, `family` for the presets that share one row (the
+Alibaba Cloud plans), and `signIn: "organizaone-device"` or `connection: "o1-connect"` for the
+OrganizaOne entries set up by the sign-in routes below instead of `POST /workspace/auth/provider`,
+which refuses them.
+
+#### OrganizaOne sign-in: `POST /workspace/auth/sign-in`, `POST /workspace/auth/connection`
+
+The account sign-in (the proxy's device authorization) and the o1-gateway connection code run on the
+daemon host. The device token and the device's key are made, checked and saved there, in the user's
+credential store, and never appear in a response: a client only reads the flow's state, answers it and
+picks the models. Ownership: process-global; the install a flow ends in binds the primary workspace,
+as `POST /workspace/auth/provider` does. Every route below is strict (operator authority).
+
+- `POST /workspace/auth/sign-in` `{ "providerId": "organizaone-login", "protocol"?: "anthropic" | "openai" }`
+- `POST /workspace/auth/connection` `{ "providerId": "organizaone-o1gw", "protocol"?, "code": "o1gw2.…" }`:
+  the code's text only; a path to a kit file is not read.
+- `GET /workspace/auth/login-flows/:flowId`: the state, polled by the client.
+- `POST /workspace/auth/login-flows/:flowId/confirm` `{ "confirmed": boolean }`: answers the
+  fingerprint question of a connection code; anything but `true` saves nothing.
+- `POST /workspace/auth/login-flows/:flowId/retry`: runs a failed step again when the state allows it.
+- `POST /workspace/auth/login-flows/:flowId/set-aside-store`: keeps a secret store this machine cannot
+  read as a `.bak` (the path is the one the store reported) and runs the step again.
+- `POST /workspace/auth/login-flows/:flowId/complete` `{ "modelIds": [...], "wireApi"? }`: installs the
+  provider with the chosen models; answers as `POST /workspace/auth/provider`. A failed install keeps
+  the flow, so the save can run again.
+- `DELETE /workspace/auth/login-flows/:flowId`: stops the flow and forgets its token.
+
+One flow runs at a time: starting one cancels the one before, except while a connection code is being
+enrolled or a flow is being saved, which answer `409 flow_state`. An enrolment spends the code and
+cannot be stopped: a cancel during it takes effect when it ends, and the device it saved stays on the
+host. A flow nobody moves for 15 minutes is dropped with its token; reading a `ready` flow keeps it.
+The state is one of:
+
+```json
+{ "v": 1, "flowId": "…", "kind": "sign-in", "providerId": "organizaone-login",
+  "status": "waiting", "userCode": "BCDFGHJK",
+  "verificationUri": "https://…", "verificationUriComplete": "https://…", "expiresAt": 1765000000000 }
+{ "status": "confirm", "device": "laptop", "url": "https://…", "fingerprints": ["…"] }
+{ "status": "working", "stage": "starting" | "checking" | "enrolling" | "listing" }
+{ "status": "ready", "models": ["…"] }
+{ "status": "error", "message": "…", "retry"?: true, "unreadableStore"?: true }
+```
+
+The approval page is passed on only when the proxy gave an `https` address. Errors: `400`
+`unsupported_provider`, `unsupported_protocol`, `invalid_code`, `invalid_request`; `404`
+`flow_not_found`; `409` `flow_state` (the flow is not in a state that takes this action).
+
+#### Account: `GET /workspace/auth/account`, `POST /workspace/auth/sign-out`
+
+`GET /workspace/auth/account` describes the provider the selected model is reached through, as the
+account indicator shows it. It never carries a key:
+
+```json
+{ "v": 1, "signedIn": true, "provider": "OrganizaOne", "organizaOne": true,
+  "via": "sign-in" | "connection" | "local" | "key" | "environment" | "custom",
+  "modelId": "…", "deviceName": "laptop", "keyExpiresAt": "2027-01-01T00:00:00.000Z",
+  "accountUrl": "https://…/account", "externalEnvKey": "…", "savedKey": true, "tunnel": false }
+{ "v": 1, "signedIn": false }
+```
+
+`accountUrl` is given only for an OrganizaOne provider whose address is `https`. `externalEnvKey`
+names an environment variable that holds the key and that sign-out leaves alone.
+
+`POST /workspace/auth/sign-out` (strict) does what the terminal's `/logout` does: it removes the saved
+key of the active provider and its references in the settings, the copy the daemon exported and, for
+an o1-gateway connection, the tunnel's configuration, and it clears the selected auth type in the user
+and workspace settings. The provider entries and their models stay. Nothing is revoked at the
+provider. It answers `{ "v": 1, "account": { …as above… }, "runtimeSync"? }`. A daemon built
+without these routes answers `501`.
 
 ## Streaming wire format
 

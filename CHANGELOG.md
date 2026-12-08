@@ -15,13 +15,32 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - On exit, a named session shows how to continue it by name, `o1-code --resume <name>` (quoted
   when the name has spaces), and then by its ID. A session without a name, or with one that is not safe to paste into a shell, still
   shows the ID alone.
+- Web Shell: the OrganizaOne group now offers "Sign in with your account" and the o1-gateway
+  connection code, as the terminal does. The daemon runs both on its own host: the token and the
+  device key are saved there and never reach the browser, which shows the sign-in code and the
+  fingerprints to confirm. The connection code is taken as text only, not as a file path. The
+  models the account lists come as a list to tick, with a filter and room for another model ID.
+- Web Shell: with no model connected, the empty chat shows a notice with "Sign in with
+  OrganizaOne", which opens the sign-in directly, and the other ways to connect. The model picker
+  ends with "Connect a provider…".
+- Web Shell: the foot of the sidebar shows the account the model is reached through, and opens a
+  menu with the account page, switching provider, models, language, color mode, settings and
+  "Sign out". Signing out says first what it removes and what it keeps, and never touches a key
+  set in the environment. The daemon serves it as `GET /workspace/auth/account` and
+  `POST /workspace/auth/sign-out`.
 
 ### Changed
 
+- Web Shell: the sidebar footer holds only the account. The color mode moved to the account menu,
+  the button that collapses the sidebar to its top row, and the overviews, split view, daemon
+  status and local files to the top-right corner of the main area.
 - The display-mode step at the end of connecting a provider now preselects Summary instead of
   Detailed.
 
 ### Fixed
+
+- Web Shell: typing `/auth` and pressing Enter picked a longer command that contains "auth"; the
+  command typed in full, then the ones it starts, now come first in the suggestions.
 
 - VS Code companion: each chat is now saved in its own file instead of one shared extension-state
   value, which grew with every message and slowed the editor. Existing chats move over on first

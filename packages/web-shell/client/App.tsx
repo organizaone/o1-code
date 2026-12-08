@@ -58,6 +58,7 @@ import {
 } from '@organizaone/o1-code-sdk/daemon';
 import type {
   DaemonAgentTrace,
+  DaemonAuthAccount,
   DaemonEvent,
   DaemonInputAnnotation,
   DaemonSessionAgentTaskStatus,
@@ -185,7 +186,9 @@ import {
 import { ModelFallbacksDialog } from './components/dialogs/ModelFallbacksDialog';
 import { AgentsManagerPage } from './components/agents/AgentsManagerPage';
 import { MemoryMessage } from './components/messages/MemoryMessage';
-import { AuthMessage } from './components/messages/AuthMessage';
+import { AuthMessage, type AuthStart } from './components/messages/AuthMessage';
+import { ConnectModelNotice } from './components/ConnectModelNotice';
+import { AccountMenu } from './components/sidebar/AccountMenu';
 import { ToolsDialog } from './components/dialogs/ToolsDialog';
 import { GitDialog, type GitDialogView } from './components/dialogs/GitDialog';
 import { SkillsManagerPage } from './components/skills/SkillsManagerPage';
@@ -9535,6 +9538,7 @@ export function App({
     !artifactPanelFullscreen;
   const [showMemoryDialog, setShowMemoryDialog] = useState(false);
   const [showAuthDialog, setShowAuthDialog] = useState(false);
+  const [authStart, setAuthStart] = useState<AuthStart>('groups');
   const showAuthDialogRef = useRef(showAuthDialog);
   const [memoryRefreshSignal, setMemoryRefreshSignal] = useState(0);
   const [memoryAddSignal, setMemoryAddSignal] = useState(0);
@@ -17291,8 +17295,74 @@ export function App({
     ],
   );
 
+  const openAuthDialog = useCallback((start: AuthStart) => {
+    setAuthStart(start);
+    setShowAuthDialog(true);
+  }, []);
+  const openProviderDialog = useCallback(
+    () => openAuthDialog('groups'),
+    [openAuthDialog],
+  );
+
+  // Who the model is reached as, for the account menu; `null` when the daemon
+  // cannot say (an older daemon, or none yet).
+  const [account, setAccount] = useState<DaemonAuthAccount | null>(null);
+  // The node the sidebar's tool buttons are carried to: the end of the chat
+  // header, or the top-right corner of the main area when there is none.
+  const [shellToolbarTarget, setShellToolbarTarget] =
+    useState<HTMLDivElement | null>(null);
+  const accountRequestRef = useRef(0);
+  const refreshAccount = useCallback(() => {
+    const request = ++accountRequestRef.current;
+    workspaceActions
+      .getAuthAccount()
+      .then((next) => {
+        if (accountRequestRef.current === request) setAccount(next);
+      })
+      .catch(() => {
+        if (accountRequestRef.current === request) setAccount(null);
+      });
+  }, [workspaceActions]);
+  const connectionModelCount = connection.models?.length;
+  useEffect(() => {
+    refreshAccount();
+  }, [refreshAccount, connectionModelCount, connection.currentModel]);
+  const handleSignOut = useCallback(async () => {
+    const result = await workspaceActions.signOutAuthAccount();
+    accountRequestRef.current += 1;
+    setAccount(result.account);
+    // A failed refresh leaves running sessions on the key just removed.
+    if (result.runtimeSync?.status === 'failed') {
+      pushToast(
+        'warning',
+        `${t('account.signedOut')} ${t('settings.models.runtimeSyncFailed')}`,
+      );
+    } else {
+      pushToast('success', t('account.signedOut'));
+    }
+    if (!projectFeaturesAvailable) return;
+    void reloadModelConfigurations().catch((error: unknown) =>
+      console.warn('[web-shell] failed to reload model configurations', error),
+    );
+    reloadProviders().catch((err: unknown) => {
+      console.warn(
+        '[web-shell] failed to reload providers after sign-out',
+        err,
+      );
+    });
+  }, [
+    projectFeaturesAvailable,
+    pushToast,
+    reloadModelConfigurations,
+    reloadProviders,
+    t,
+    workspaceActions,
+  ]);
+
   const handleCloseAuthDialog = useCallback(() => {
     setShowAuthDialog(false);
+    setAuthStart('groups');
+    refreshAccount();
     if (!projectFeaturesAvailable) return;
     void reloadModelConfigurations().catch((error: unknown) =>
       console.warn('[web-shell] failed to reload model configurations', error),
@@ -17305,7 +17375,12 @@ export function App({
         err,
       );
     });
-  }, [reloadProviders, reloadModelConfigurations, projectFeaturesAvailable]);
+  }, [
+    reloadProviders,
+    reloadModelConfigurations,
+    projectFeaturesAvailable,
+    refreshAccount,
+  ]);
 
   const handleFallbacksConfirm = useCallback(
     (baseIds: string[]) => {
@@ -17741,6 +17816,9 @@ export function App({
     ],
   );
 
+  // The daemon answered with no model at all: nothing can run until a provider
+  // is connected, so the empty chat says how.
+  const noModelConnected = connection.models?.length === 0;
   const welcomeHeader = useMemo(
     () => (
       <>
@@ -17749,9 +17827,10 @@ export function App({
         ) : (
           <WelcomeHeader {...welcomeHeaderProps} />
         )}
+        {noModelConnected && <ConnectModelNotice onConnect={openAuthDialog} />}
       </>
     ),
-    [renderWelcomeHeader, welcomeHeaderProps],
+    [noModelConnected, openAuthDialog, renderWelcomeHeader, welcomeHeaderProps],
   );
   const welcomeFooter = useMemo(
     () => renderWelcomeFooter?.(welcomeHeaderProps),
@@ -18622,6 +18701,7 @@ export function App({
                   ]);
                 }}
                 onClose={handleCloseAuthDialog}
+                startWith={authStart}
               />
             </DialogShell>
           )}
@@ -18852,6 +18932,53 @@ export function App({
                     !mobileDrawerOpen
                   }
                   onCollapsedChange={handleSidebarCollapsedChange}
+                  toolbarTarget={shellToolbarTarget}
+                  accountMenu={({ compact }) => (
+                    <AccountMenu
+                      account={account}
+                      collapsed={compact}
+                      language={selectedLanguage}
+                      onLanguageChange={(next) =>
+                        handleSettingsLanguageChange(next, 'user')
+                      }
+                      theme={selectedTheme}
+                      onThemeChange={(theme) => {
+                        handleThemeChange(theme);
+                        if (workspaceContextActive) {
+                          void setWorkspaceSetting(
+                            'workspace',
+                            THEME_SETTING_KEY,
+                            webShellThemeToSettingValue(theme),
+                          );
+                        }
+                      }}
+                      onConnect={() => {
+                        closeMobileDrawer();
+                        openProviderDialog();
+                      }}
+                      onOpenModels={
+                        projectFeaturesAvailable
+                          ? () => {
+                              closeMobileDrawer();
+                              setSettingsInitialCategory('Model');
+                              openPanel('settings');
+                            }
+                          : undefined
+                      }
+                      onOpenSettings={
+                        projectFeaturesAvailable
+                          ? () => {
+                              closeMobileDrawer();
+                              openPanel('settings');
+                            }
+                          : undefined
+                      }
+                      onOpenExternal={(url) => {
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                      }}
+                      onSignOut={handleSignOut}
+                    />
+                  )}
                   onOpenSettings={() => {
                     closeMobileDrawer();
                     openPanel('settings');
@@ -19183,7 +19310,22 @@ export function App({
                         {t('workflow.title')}
                       </Button>
                     )}
+                  <div
+                    ref={setShellToolbarTarget}
+                    className={styles.shellToolbarInline}
+                  />
                 </div>
+              )}
+              {!(
+                chatHeaderEnabled &&
+                !isChatEmptyState &&
+                !activePanel &&
+                (mainView === 'chat' || mainView === 'cockpit')
+              ) && (
+                <div
+                  ref={setShellToolbarTarget}
+                  className={styles.shellToolbarFloating}
+                />
               )}
               <div
                 ref={contextBodyRef}
@@ -20777,6 +20919,7 @@ export function App({
                           availableModels={availableModels}
                           onSelectMode={handleSetMode}
                           onSelectModel={handleModelSelect}
+                          onConnectModel={openProviderDialog}
                           reasoning={displayedReasoning}
                           onSelectReasoningEffort={
                             hasAuthoritativeReasoningContext

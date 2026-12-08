@@ -270,6 +270,8 @@ interface ChatEditorProps {
   availableModels?: Array<{ id: string; label?: string }>;
   onSelectMode?: (mode: string) => void;
   onSelectModel?: (model: string) => void;
+  /** Opens the provider dialog from the model picker. */
+  onConnectModel?: () => void;
   reasoning?: DaemonReasoningControls;
   onSelectReasoningEffort?: (
     value: ReasoningSelection,
@@ -740,6 +742,7 @@ function ToolbarPopover({
   searchLabel,
   noResultsLabel,
   header,
+  footer,
   submenu,
   compact = false,
 }: {
@@ -755,6 +758,7 @@ function ToolbarPopover({
   searchLabel?: string;
   noResultsLabel?: (query: string) => string;
   header?: ReactNode;
+  footer?: ReactNode;
   submenu?: {
     triggerLabel: string;
     triggerAriaLabel: string;
@@ -869,6 +873,7 @@ function ToolbarPopover({
         />
       )}
       {dropdownItems}
+      {footer}
     </>
   );
 
@@ -1432,6 +1437,7 @@ export const ChatEditor = memo(
       availableModels = [],
       onSelectMode,
       onSelectModel,
+      onConnectModel,
       reasoning,
       onSelectReasoningEffort,
       workspaces,
@@ -3461,7 +3467,25 @@ export const ChatEditor = memo(
                         searchable
                         searchLabel={t('common.search')}
                         noResultsLabel={(query) =>
-                          t('model.noMatch', { query })
+                          query
+                            ? t('model.noMatch', { query })
+                            : t('model.none')
+                        }
+                        footer={
+                          onConnectModel ? (
+                            <div className={styles.dropdownFooter}>
+                              <button
+                                type="button"
+                                className={styles.dropdownItem}
+                                onClick={() => {
+                                  setModelDropdownOpen(false);
+                                  onConnectModel();
+                                }}
+                              >
+                                {t('model.connect')}
+                              </button>
+                            </div>
+                          ) : undefined
                         }
                         submenu={
                           showReasoningOptions

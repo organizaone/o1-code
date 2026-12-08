@@ -11,6 +11,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   useActions,
   useConnection,
@@ -269,7 +270,6 @@ export interface WebShellSidebarFooterOptions {
 const DEFAULT_FOOTER_ITEMS: readonly WebShellSidebarFooterItem[] = [
   'settings',
   'version',
-  'theme',
   'sessionsOverview',
   'splitView',
   'daemonStatus',
@@ -390,6 +390,19 @@ export type { WorkspaceManagementTarget, WorkspaceOverviewItem };
 interface WebShellSidebarProps {
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
+  /**
+   * The account control at the foot of the sidebar; it takes the place of
+   * the settings button, which it offers in its menu. `compact` is set when
+   * the sidebar is collapsed and has room for an icon only; otherwise the
+   * account takes a row of its own above the action icons.
+   */
+  accountMenu?: (options: { compact: boolean }) => ReactNode;
+  /**
+   * Where the shell's tool buttons (overviews, split view, daemon status,
+   * local files) go: the top-right corner of the main area. Without it, and
+   * in the mobile drawer, they stay in the footer.
+   */
+  toolbarTarget?: HTMLElement | null;
   onOpenSettings: () => void;
   onOpenPlugins: () => void;
   onOpenDaemonStatus: () => void;
@@ -919,6 +932,8 @@ function SidebarSessionSurface({
 export function WebShellSidebar({
   collapsed,
   onCollapsedChange,
+  accountMenu,
+  toolbarTarget,
   onOpenSettings,
   onOpenPlugins,
   onOpenDaemonStatus,
@@ -2027,6 +2042,7 @@ export function WebShellSidebar({
   // point overflowed `.footerPrimary` into the action icons.
   const footerCompact =
     !collapsed && sidebarWidth < SIDEBAR_FOOTER_COMPACT_WIDTH;
+  const accountRow = Boolean(accountMenu) && !collapsed;
   const sidebarStyle = {
     '--web-shell-sidebar-width': `${sidebarWidth}px`,
     '--web-shell-sidebar-min-width': `${SIDEBAR_MIN_WIDTH}px`,
@@ -5011,6 +5027,95 @@ export function WebShellSidebar({
     t,
     toggleArchived,
   ]);
+  const toolButtons = (
+    <>
+      {projectFeaturesEnabled &&
+        canOpenSessionsOverview &&
+        footerItems.has('sessionsOverview') && (
+          <button
+            className={styles.collapseButton}
+            type="button"
+            title={t('sidebar.sessionsOverview')}
+            aria-label={t('sidebar.sessionsOverview')}
+            onClick={onOpenSessions}
+          >
+            <LayoutGridIcon size={16} strokeWidth={1.2} />
+          </button>
+        )}
+      {onOpenWorkspacesOverview &&
+        !lockedWorkspaceCwd &&
+        footerItems.has('workspacesOverview') && (
+          <button
+            className={styles.collapseButton}
+            type="button"
+            data-testid="footer-workspaces-overview"
+            title={t('sidebar.manageWorkspaces')}
+            aria-label={t('sidebar.manageWorkspaces')}
+            onClick={onOpenWorkspacesOverview}
+          >
+            <FolderKanbanIcon size={16} strokeWidth={1.2} />
+          </button>
+        )}
+      {projectFeaturesEnabled &&
+        canOpenSplitView &&
+        footerItems.has('splitView') && (
+          <button
+            className={styles.collapseButton}
+            type="button"
+            title={t('sidebar.splitView')}
+            aria-label={t('sidebar.splitView')}
+            onClick={onOpenSplitView}
+          >
+            <Columns2Icon size={16} strokeWidth={1.2} />
+          </button>
+        )}
+      {footerItems.has('daemonStatus') && (
+        <button
+          className={styles.collapseButton}
+          type="button"
+          title={t('sidebar.daemonStatus')}
+          aria-label={t('sidebar.daemonStatus')}
+          onClick={onOpenDaemonStatus}
+        >
+          <ActivityIcon size={16} strokeWidth={1.2} />
+        </button>
+      )}
+      {footerItems.has('localFiles') &&
+        // The browser-local bridge is only offered when the connected
+        // daemon is the page's own origin (see isPageOriginDaemon).
+        isPageOriginDaemon(workspace.baseUrl) && (
+          <LocalFilesControl
+            triggerClassName={styles.collapseButton}
+            workspaces={workspaces}
+          />
+        )}
+    </>
+  );
+  // The mobile drawer keeps everything in its footer: it has no main area
+  // beside it to hold a toolbar, and its brand row may be hidden.
+  const toolsInToolbar = Boolean(toolbarTarget) && !mobileOpen;
+  const collapseInTopRow = shouldRenderBrand && !mobileOpen;
+  const collapseButton = (mobileOpen || footerItems.has('collapse')) && (
+    <button
+      className={styles.collapseButton}
+      type="button"
+      title={
+        mobileOpen || !collapsed ? t('sidebar.collapse') : t('sidebar.expand')
+      }
+      aria-label={
+        mobileOpen || !collapsed ? t('sidebar.collapse') : t('sidebar.expand')
+      }
+      onClick={() =>
+        mobileOpen ? onMobileClose?.() : onCollapsedChange(!collapsed)
+      }
+    >
+      {collapsed && !mobileOpen ? (
+        <PanelLeftOpenIcon size={16} strokeWidth={1.2} />
+      ) : (
+        <PanelLeftCloseIcon size={16} strokeWidth={1.2} />
+      )}
+    </button>
+  );
   return (
     <>
       <aside
@@ -5355,6 +5460,9 @@ export function WebShellSidebar({
                 )}
               </>
             )}
+            {collapseInTopRow && collapseButton && (
+              <span className={styles.topRowCollapse}>{collapseButton}</span>
+            )}
           </div>
         )}
         {primaryNavItems.has('newTask') && (
@@ -5380,7 +5488,7 @@ export function WebShellSidebar({
           </div>
         )}
         <div
-          className={styles.body}
+          className={cx(styles.body, accountRow && styles.bodyAboveAccount)}
           onScroll={(event) =>
             setBodyScrolled(event.currentTarget.scrollTop > 0)
           }
@@ -6049,29 +6157,39 @@ export function WebShellSidebar({
 
         {(footer !== false || mobileOpen) && (
           <div
-            className={cx(styles.footer, footerCompact && styles.footerCompact)}
+            className={cx(
+              styles.footer,
+              footerCompact && styles.footerCompact,
+              accountRow && styles.footerWithAccount,
+            )}
           >
             <div className={styles.footerPrimary}>
               {footer && typeof footer === 'object' && footer.render?.()}
-              {projectFeaturesEnabled && footerItems.has('settings') && (
-                <button
-                  className={styles.footerButton}
-                  type="button"
-                  title={t('sidebar.settings')}
-                  aria-label={t('sidebar.settings')}
-                  onClick={onOpenSettings}
-                >
-                  <span className={`${styles.navIcon} ${styles.settingsIcon}`}>
-                    <SettingsIcon size={16} strokeWidth={1.2} />
-                  </span>
-                  {!collapsed && !footerCompact && (
-                    <span className={styles.footerButtonLabel}>
-                      {t('sidebar.settings')}
+              {accountMenu?.({ compact: collapsed })}
+              {!accountMenu &&
+                projectFeaturesEnabled &&
+                footerItems.has('settings') && (
+                  <button
+                    className={styles.footerButton}
+                    type="button"
+                    title={t('sidebar.settings')}
+                    aria-label={t('sidebar.settings')}
+                    onClick={onOpenSettings}
+                  >
+                    <span
+                      className={`${styles.navIcon} ${styles.settingsIcon}`}
+                    >
+                      <SettingsIcon size={16} strokeWidth={1.2} />
                     </span>
-                  )}
-                </button>
-              )}
-              {!collapsed &&
+                    {!collapsed && !footerCompact && (
+                      <span className={styles.footerButtonLabel}>
+                        {t('sidebar.settings')}
+                      </span>
+                    )}
+                  </button>
+                )}
+              {!accountMenu &&
+                !collapsed &&
                 !footerCompact &&
                 versionLabel &&
                 footerItems.has('version') && (
@@ -6113,96 +6231,17 @@ export function WebShellSidebar({
                   )}
                 </button>
               )}
-              {projectFeaturesEnabled &&
-                canOpenSessionsOverview &&
-                footerItems.has('sessionsOverview') && (
-                  <button
-                    className={styles.collapseButton}
-                    type="button"
-                    title={t('sidebar.sessionsOverview')}
-                    aria-label={t('sidebar.sessionsOverview')}
-                    onClick={onOpenSessions}
-                  >
-                    <LayoutGridIcon size={16} strokeWidth={1.2} />
-                  </button>
-                )}
-              {onOpenWorkspacesOverview &&
-                !lockedWorkspaceCwd &&
-                footerItems.has('workspacesOverview') && (
-                  <button
-                    className={styles.collapseButton}
-                    type="button"
-                    data-testid="footer-workspaces-overview"
-                    title={t('sidebar.manageWorkspaces')}
-                    aria-label={t('sidebar.manageWorkspaces')}
-                    onClick={onOpenWorkspacesOverview}
-                  >
-                    <FolderKanbanIcon size={16} strokeWidth={1.2} />
-                  </button>
-                )}
-              {projectFeaturesEnabled &&
-                canOpenSplitView &&
-                footerItems.has('splitView') && (
-                  <button
-                    className={styles.collapseButton}
-                    type="button"
-                    title={t('sidebar.splitView')}
-                    aria-label={t('sidebar.splitView')}
-                    onClick={onOpenSplitView}
-                  >
-                    <Columns2Icon size={16} strokeWidth={1.2} />
-                  </button>
-                )}
-              {footerItems.has('daemonStatus') && (
-                <button
-                  className={styles.collapseButton}
-                  type="button"
-                  title={t('sidebar.daemonStatus')}
-                  aria-label={t('sidebar.daemonStatus')}
-                  onClick={onOpenDaemonStatus}
-                >
-                  <ActivityIcon size={16} strokeWidth={1.2} />
-                </button>
-              )}
-              {footerItems.has('localFiles') &&
-                // The browser-local bridge is only offered when the connected
-                // daemon is the page's own origin (see isPageOriginDaemon).
-                isPageOriginDaemon(workspace.baseUrl) && (
-                  <LocalFilesControl
-                    triggerClassName={styles.collapseButton}
-                    workspaces={workspaces}
-                  />
-                )}
-              {(mobileOpen || footerItems.has('collapse')) && (
-                <button
-                  className={styles.collapseButton}
-                  type="button"
-                  title={
-                    mobileOpen || !collapsed
-                      ? t('sidebar.collapse')
-                      : t('sidebar.expand')
-                  }
-                  aria-label={
-                    mobileOpen || !collapsed
-                      ? t('sidebar.collapse')
-                      : t('sidebar.expand')
-                  }
-                  onClick={() =>
-                    mobileOpen
-                      ? onMobileClose?.()
-                      : onCollapsedChange(!collapsed)
-                  }
-                >
-                  {collapsed && !mobileOpen ? (
-                    <PanelLeftOpenIcon size={16} strokeWidth={1.2} />
-                  ) : (
-                    <PanelLeftCloseIcon size={16} strokeWidth={1.2} />
-                  )}
-                </button>
-              )}
+              {!toolsInToolbar && toolButtons}
+              {!collapseInTopRow && collapseButton}
             </div>
           </div>
         )}
+        {toolsInToolbar &&
+          toolbarTarget &&
+          createPortal(
+            <div className={styles.shellToolbar}>{toolButtons}</div>,
+            toolbarTarget,
+          )}
         <div
           className={styles.resizeHandle}
           role="separator"

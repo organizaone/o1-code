@@ -36,7 +36,9 @@ import {
 } from '../ui/select';
 import { isVoiceModelId } from '../../voice/voiceModels';
 import { Switch } from '../ui/switch';
+import { OrganizaOneLoginStep } from './OrganizaOneLoginStep';
 import styles from './AuthMessage.module.css';
+import { ModelChecklist } from './ModelChecklist';
 import { repoDocUrl } from '../../utils/repoLinks';
 
 const TOS_PRIVACY_URL = repoDocUrl('users/support/tos-privacy.md');
@@ -92,13 +94,24 @@ type AuthStep =
   | 'protocol'
   | 'wireApi'
   | 'baseUrl'
+  | 'signIn'
+  | 'connectionCode'
   | 'apiKey'
   | 'models'
   | 'advancedConfig';
 
+/** The steps the daemon runs itself: the page only answers them. */
+function isLoginStep(step: string | undefined): boolean {
+  return step === 'signIn' || step === 'connectionCode';
+}
+
+/** Where the dialog opens: the groups, or straight into the account sign-in. */
+export type AuthStart = 'groups' | 'organizaone-sign-in';
+
 interface AuthMessageProps {
   onMessage: (text: string, type?: 'status' | 'error') => void;
   onClose: () => void;
+  startWith?: AuthStart;
 }
 
 interface Option<T extends string> {
@@ -164,6 +177,8 @@ function titleForStep(
     if (provider.uiGroup === 'local') return t('auth.step.port');
     return provider.uiLabels?.baseUrlStepTitle ?? t('auth.step.baseUrl');
   }
+  if (step === 'signIn') return t('auth.step.signIn');
+  if (step === 'connectionCode') return t('auth.step.connectionCode');
   if (step === 'apiKey') return t('auth.step.apiKey');
   if (step === 'models') return t('auth.step.models');
   return t('auth.step.advanced');
@@ -189,7 +204,11 @@ function normalizeModelIds(value: string): string[] {
   ];
 }
 
-export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
+export function AuthMessage({
+  onMessage,
+  onClose,
+  startWith = 'groups',
+}: AuthMessageProps) {
   const { t } = useI18n();
   // The daemon's own text stands in for a key this shell does not know.
   const translated = (key: string, fallback: string) => {
@@ -226,6 +245,8 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [models, setModels] = useState('');
+  // What a sign-in or a connection code listed: offered as a list to tick.
+  const [offeredModels, setOfferedModels] = useState<string[]>([]);
   const [thinking, setThinking] = useState(false);
   const [modality, setModality] = useState(false);
   const [modalityImage, setModalityImage] = useState(true);
@@ -238,6 +259,36 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A finished sign-in or connection code whose models are still to be saved;
+  // the daemon holds its token until then.
+  const [loginFlowId, setLoginFlowId] = useState<string | null>(null);
+  const loginFlowIdRef = useRef<string | null>(null);
+  const replaceLoginFlow = useCallback(
+    (next: string | null) => {
+      const previous = loginFlowIdRef.current;
+      loginFlowIdRef.current = next;
+      setLoginFlowId(next);
+      if (previous && previous !== next) {
+        void workspaceActions
+          .cancelAuthLoginFlow(previous)
+          .catch(() => undefined);
+      }
+    },
+    [workspaceActions],
+  );
+  // Closing the dialog drops a sign-in that was not saved.
+  useEffect(
+    () => () => {
+      const flowId = loginFlowIdRef.current;
+      loginFlowIdRef.current = null;
+      if (flowId) {
+        void workspaceActions
+          .cancelAuthLoginFlow(flowId)
+          .catch(() => undefined);
+      }
+    },
+    [workspaceActions],
+  );
 
   useEffect(() => {
     workspaceActions
@@ -376,6 +427,7 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
           ? detectedModels.join(', ')
           : modelIds(nextProvider),
       );
+      setOfferedModels([]);
       setThinking(false);
       setModality(false);
       setModalityImage(true);
@@ -388,9 +440,10 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
       setStepIndex(0);
       setOptionIndex(0);
       setError(null);
+      replaceLoginFlow(null);
       setView(nextProvider.steps.length > 0 ? 'step' : 'review');
     },
-    [],
+    [replaceLoginFlow],
   );
 
   const goBack = useCallback(() => {
@@ -416,13 +469,17 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
       setStepIndex(Math.max(0, steps.length - 1));
       return;
     }
+    // Going back to the sign-in, or before it, starts it again: the one that
+    // finished is dropped with its token.
+    const loginIndex = steps.findIndex((step) => isLoginStep(step));
+    if (loginIndex >= 0 && stepIndex - 1 <= loginIndex) replaceLoginFlow(null);
     if (stepIndex > 0) {
       setStepIndex((idx) => idx - 1);
       setOptionIndex(0);
       return;
     }
     setView(setupBackView);
-  }, [onClose, setupBackView, stepIndex, steps.length, view]);
+  }, [onClose, replaceLoginFlow, setupBackView, stepIndex, steps, view]);
 
   const advancedConfig = useMemo<
     DaemonAuthProviderInstallRequest['advancedConfig']
@@ -534,19 +591,32 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
       saveOperationRef.current === operation && owner.isCurrent();
     setSaving(true);
     setError(null);
-    workspaceActions
-      .installAuthProvider({
-        providerId: provider.id,
-        protocol,
-        ...(protocol === 'openai' && provider.steps.includes('wireApi')
-          ? { wireApi }
-          : {}),
-        baseUrl: baseUrl.trim(),
-        apiKey: apiKey.trim(),
-        modelIds: normalizeModelIds(models),
-        advancedConfig,
-      })
+    const chosenWireApi =
+      protocol === 'openai' && provider.steps.includes('wireApi')
+        ? { wireApi }
+        : {};
+    const flowId = loginFlowIdRef.current;
+    // A sign-in saves through its flow: the daemon holds the token.
+    const install = flowId
+      ? workspaceActions.completeAuthLoginFlow(flowId, {
+          modelIds: normalizeModelIds(models),
+          ...chosenWireApi,
+        })
+      : workspaceActions.installAuthProvider({
+          providerId: provider.id,
+          protocol,
+          ...chosenWireApi,
+          baseUrl: baseUrl.trim(),
+          apiKey: apiKey.trim(),
+          modelIds: normalizeModelIds(models),
+          advancedConfig,
+        });
+    install
       .then((result) => {
+        // The daemon forgot the saved flow; nothing is left to cancel.
+        if (flowId && loginFlowIdRef.current === flowId) {
+          loginFlowIdRef.current = null;
+        }
         if (!isCurrent()) return;
         onMessage(
           result.runtimeSync?.status === 'failed'
@@ -603,6 +673,8 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
       setError(t('auth.apiKeyRequired'));
       return;
     }
+    // The sign-in moves on by itself once the daemon finished it.
+    if (isLoginStep(currentStep) && !loginFlowId) return;
     if (currentStep === 'models' && normalizeModelIds(models).length === 0) {
       setError(t('auth.modelsRequired'));
       return;
@@ -624,6 +696,7 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
     apiKey,
     baseUrl,
     currentStep,
+    loginFlowId,
     models,
     saving,
     validateAdvanced,
@@ -661,6 +734,33 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
     },
     [catalog, probeLocalServers, startProvider],
   );
+
+  // Opened for the account sign-in: go there once the catalog is in, with the
+  // OrganizaOne providers behind it so Back still finds the other ways in.
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current || !catalog || startWith !== 'organizaone-sign-in')
+      return;
+    startedRef.current = true;
+    const organizaOneIds =
+      groups.find((group: AuthGroup) => group.id === 'organizaone')
+        ?.providerIds ?? [];
+    const signIn = catalog.providers.find(
+      (item: DaemonAuthProviderDescriptor) =>
+        organizaOneIds.includes(item.id) &&
+        item.signIn !== undefined &&
+        item.comingSoon !== true,
+    );
+    if (!signIn) return;
+    setGroupId('organizaone');
+    setGroupIndex(
+      Math.max(
+        0,
+        groups.findIndex((group: AuthGroup) => group.id === 'organizaone'),
+      ),
+    );
+    startProvider(signIn, 'providers');
+  }, [catalog, groups, startProvider, startWith]);
 
   /** A provider that cannot be chosen now: coming soon, or not running. */
   const isUnavailable = useCallback(
@@ -938,6 +1038,31 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
         </>
       );
     }
+    if (currentStep === 'signIn' || currentStep === 'connectionCode') {
+      if (loginFlowId) {
+        return <div className={styles.muted}>{t('auth.login.done')}</div>;
+      }
+      return (
+        <OrganizaOneLoginStep
+          key={`${provider.id}:${protocol}`}
+          kind={currentStep === 'signIn' ? 'sign-in' : 'connection'}
+          providerId={provider.id}
+          protocol={protocol}
+          onReady={(flowId, listed) => {
+            replaceLoginFlow(flowId);
+            setOfferedModels(listed);
+            setModels(listed.join(', '));
+            setError(null);
+            if (stepIndex >= steps.length - 1) {
+              if (shouldReview) setView('review');
+            } else {
+              setStepIndex((idx) => idx + 1);
+              setOptionIndex(0);
+            }
+          }}
+        />
+      );
+    }
     if (currentStep === 'apiKey') {
       return (
         <>
@@ -982,6 +1107,19 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
       );
     }
     if (currentStep === 'models') {
+      if (loginFlowId && offeredModels.length > 0) {
+        return (
+          <ModelChecklist
+            offered={offeredModels}
+            value={models}
+            disabled={saving}
+            onChange={(next) => {
+              setModels(next);
+              setError(null);
+            }}
+          />
+        );
+      }
       const defaultIds = modelIds(provider);
       return (
         <>
@@ -1214,10 +1352,19 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
             ]
           : []),
         [t('auth.step.baseUrl'), baseUrl.trim()],
-        [
-          t('auth.step.apiKey'),
-          apiKey.trim() ? t('auth.apiKeySet') : t('auth.notSet'),
-        ],
+        provider.signIn || provider.connection
+          ? [
+              titleForStep(
+                provider.signIn ? 'signIn' : 'connectionCode',
+                provider,
+                t,
+              ),
+              loginFlowId ? t('auth.login.done') : t('auth.notSet'),
+            ]
+          : [
+              t('auth.step.apiKey'),
+              apiKey.trim() ? t('auth.apiKeySet') : t('auth.notSet'),
+            ],
         [t('auth.step.models'), normalizeModelIds(models).join(', ')],
         ...(steps.includes('advancedConfig')
           ? [[t('auth.purpose.label'), t(`auth.purpose.${purpose}`)]]
@@ -1331,12 +1478,17 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
             badge: { text: t('auth.comingSoon'), tone: 'warning' },
           };
         }
-        // The path already names OrganizaOne: its key entry says what to do.
+        // The path already names OrganizaOne: each entry says how it connects.
         if (groupId === 'organizaone') {
+          const entry = item.signIn
+            ? 'signIn'
+            : item.connection
+              ? 'connection'
+              : 'apiKey';
           return {
             ...option,
-            label: t('auth.organizaone.apiKey'),
-            description: t('auth.organizaone.apiKeyDesc'),
+            label: t(`auth.organizaone.${entry}`),
+            description: t(`auth.organizaone.${entry}Desc`),
           };
         }
         if (!item.localProbe) return option;
@@ -1456,7 +1608,11 @@ export function AuthMessage({ onMessage, onClose }: AuthMessageProps) {
           type="button"
           className={styles.actionButton}
           onClick={primaryAction}
-          disabled={loading || saving}
+          disabled={
+            loading ||
+            saving ||
+            (view === 'step' && isLoginStep(currentStep) && !loginFlowId)
+          }
         >
           {view === 'review'
             ? saving

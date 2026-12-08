@@ -24,6 +24,9 @@ import type {
   DaemonAuthProviderInstallResult,
   DaemonAuthStatusSnapshot,
   DaemonLocalServerProbe,
+  DaemonAuthAccount,
+  DaemonAuthLoginFlow,
+  DaemonAuthSignOutResult,
   DaemonBrand,
   DaemonCapabilities,
   DaemonCreateAgentRequest,
@@ -5829,6 +5832,171 @@ export class DaemonClient {
       this.hasExplicitFetchTimeout
         ? undefined
         : DEFAULT_PROVIDER_MUTATION_TIMEOUT_MS,
+    );
+  }
+
+  /** Starts the account sign-in on the daemon; any flow before it ends. */
+  async startAuthSignIn(req: {
+    providerId: string;
+    protocol?: string;
+  }): Promise<DaemonAuthLoginFlow> {
+    return await this.authLoginFlowRequest(
+      '/workspace/auth/sign-in',
+      'POST /workspace/auth/sign-in',
+      'POST',
+      req,
+    );
+  }
+
+  /** Starts an o1-gateway setup from a connection code's text. */
+  async startAuthConnection(req: {
+    providerId: string;
+    protocol?: string;
+    code: string;
+  }): Promise<DaemonAuthLoginFlow> {
+    return await this.authLoginFlowRequest(
+      '/workspace/auth/connection',
+      'POST /workspace/auth/connection',
+      'POST',
+      req,
+    );
+  }
+
+  async getAuthLoginFlow(flowId: string): Promise<DaemonAuthLoginFlow> {
+    return await this.authLoginFlowRequest(
+      `/workspace/auth/login-flows/${encodeURIComponent(flowId)}`,
+      'GET /workspace/auth/login-flows/:flowId',
+      'GET',
+    );
+  }
+
+  /** Answers the fingerprint question of a connection code. */
+  async confirmAuthLoginFlow(
+    flowId: string,
+    confirmed: boolean,
+  ): Promise<DaemonAuthLoginFlow> {
+    return await this.authLoginFlowRequest(
+      `/workspace/auth/login-flows/${encodeURIComponent(flowId)}/confirm`,
+      'POST /workspace/auth/login-flows/:flowId/confirm',
+      'POST',
+      { confirmed },
+    );
+  }
+
+  async retryAuthLoginFlow(flowId: string): Promise<DaemonAuthLoginFlow> {
+    return await this.authLoginFlowRequest(
+      `/workspace/auth/login-flows/${encodeURIComponent(flowId)}/retry`,
+      'POST /workspace/auth/login-flows/:flowId/retry',
+      'POST',
+      {},
+    );
+  }
+
+  /** Keeps an unreadable secret store as a `.bak` and tries again. */
+  async setAsideAuthLoginFlowStore(
+    flowId: string,
+  ): Promise<DaemonAuthLoginFlow> {
+    return await this.authLoginFlowRequest(
+      `/workspace/auth/login-flows/${encodeURIComponent(flowId)}/set-aside-store`,
+      'POST /workspace/auth/login-flows/:flowId/set-aside-store',
+      'POST',
+      {},
+    );
+  }
+
+  /** Saves the provider a ready flow produced, with the chosen models. */
+  async completeAuthLoginFlow(
+    flowId: string,
+    req: { modelIds: string[]; wireApi?: 'chat-completions' | 'responses' },
+  ): Promise<DaemonAuthProviderInstallResult> {
+    return await this.fetchWithTimeout(
+      `${this.baseUrl}/workspace/auth/login-flows/${encodeURIComponent(flowId)}/complete`,
+      {
+        method: 'POST',
+        headers: this.headers({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(req),
+      },
+      async (res) => {
+        if (!res.ok) {
+          throw await this.failOnError(
+            res,
+            'POST /workspace/auth/login-flows/:flowId/complete',
+          );
+        }
+        return (await res.json()) as DaemonAuthProviderInstallResult;
+      },
+      this.hasExplicitFetchTimeout
+        ? undefined
+        : DEFAULT_PROVIDER_MUTATION_TIMEOUT_MS,
+    );
+  }
+
+  async cancelAuthLoginFlow(flowId: string): Promise<void> {
+    await this.fetchWithTimeout(
+      `${this.baseUrl}/workspace/auth/login-flows/${encodeURIComponent(flowId)}`,
+      { method: 'DELETE', headers: this.headers() },
+      async (res) => {
+        if (!res.ok && res.status !== 404) {
+          throw await this.failOnError(
+            res,
+            'DELETE /workspace/auth/login-flows/:flowId',
+          );
+        }
+      },
+    );
+  }
+
+  /** Who the selected model is reached as; never a key. */
+  async getAuthAccount(): Promise<DaemonAuthAccount> {
+    return await this.fetchWithTimeout(
+      `${this.baseUrl}/workspace/auth/account`,
+      { method: 'GET', headers: this.headers() },
+      async (res) => {
+        if (!res.ok) {
+          throw await this.failOnError(res, 'GET /workspace/auth/account');
+        }
+        return (await res.json()) as DaemonAuthAccount;
+      },
+    );
+  }
+
+  /** Signs out as the terminal's `/logout` does. */
+  async signOutAuthAccount(): Promise<DaemonAuthSignOutResult> {
+    return await this.fetchWithTimeout(
+      `${this.baseUrl}/workspace/auth/sign-out`,
+      {
+        method: 'POST',
+        headers: this.headers({ 'Content-Type': 'application/json' }),
+        body: '{}',
+      },
+      async (res) => {
+        if (!res.ok) {
+          throw await this.failOnError(res, 'POST /workspace/auth/sign-out');
+        }
+        return (await res.json()) as DaemonAuthSignOutResult;
+      },
+    );
+  }
+
+  private async authLoginFlowRequest(
+    path: string,
+    label: string,
+    method: 'GET' | 'POST',
+    body?: unknown,
+  ): Promise<DaemonAuthLoginFlow> {
+    return await this.fetchWithTimeout(
+      `${this.baseUrl}${path}`,
+      body === undefined
+        ? { method, headers: this.headers() }
+        : {
+            method,
+            headers: this.headers({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(body),
+          },
+      async (res) => {
+        if (!res.ok) throw await this.failOnError(res, label);
+        return (await res.json()) as DaemonAuthLoginFlow;
+      },
     );
   }
 
