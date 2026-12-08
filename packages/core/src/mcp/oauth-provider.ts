@@ -149,6 +149,40 @@ interface PKCEParams {
 const HTTP_OK = 200;
 
 /**
+ * A callback listener bound to a loopback port, waiting for the redirect.
+ */
+interface CallbackListener {
+  port: number;
+  response: Promise<OAuthAuthorizationResponse>;
+  close(): void;
+}
+
+function loopbackRedirectUri(host: '127.0.0.1' | 'localhost', port: number) {
+  return `http://${host}:${port}${OAUTH_REDIRECT_PATH}`;
+}
+
+function loopbackPort(redirectUri: string | undefined): number | undefined {
+  if (!redirectUri) return undefined;
+  try {
+    const url = new URL(redirectUri);
+    if (
+      url.protocol !== 'http:' ||
+      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+      !url.port
+    ) {
+      return undefined;
+    }
+    return Number(url.port);
+  } catch {
+    return undefined;
+  }
+}
+
+function isAddressInUse(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === 'EADDRINUSE';
+}
+
+/**
  * Provider for handling OAuth authentication for MCP servers.
  */
 export class MCPOAuthProvider {
@@ -163,16 +197,14 @@ export class MCPOAuthProvider {
    *
    * @param registrationUrl The client registration endpoint URL
    * @param config OAuth configuration
+   * @param redirectUri The redirect URI to register
    * @returns The registered client information
    */
   private async registerClient(
     registrationUrl: string,
     config: MCPOAuthConfig,
+    redirectUri: string,
   ): Promise<OAuthClientRegistrationResponse> {
-    const redirectUri =
-      config.redirectUri ||
-      `http://localhost:${OAUTH_REDIRECT_PORT}${OAUTH_REDIRECT_PATH}`;
-
     const registrationRequest: OAuthClientRegistrationRequest = {
       client_name: MCP_OAUTH_CLIENT_NAME,
       redirect_uris: [redirectUri],
@@ -199,6 +231,76 @@ export class MCPOAuthProvider {
     }
 
     return (await response.json()) as OAuthClientRegistrationResponse;
+  }
+
+  /**
+   * Register a client for a loopback redirect on the given port: 127.0.0.1
+   * first (RFC 8252 §8.3), localhost when the server refuses it.
+   */
+  private async registerLoopbackClient(
+    registrationUrl: string,
+    config: MCPOAuthConfig,
+    port: number,
+  ): Promise<{
+    registration: OAuthClientRegistrationResponse;
+    redirectUri: string;
+  }> {
+    const ipRedirectUri = loopbackRedirectUri('127.0.0.1', port);
+    try {
+      return {
+        registration: await this.registerClient(
+          registrationUrl,
+          config,
+          ipRedirectUri,
+        ),
+        redirectUri: ipRedirectUri,
+      };
+    } catch (error) {
+      debugLogger.debug(
+        `Registration with ${ipRedirectUri} failed, retrying with localhost: ${getErrorMessage(error)}`,
+      );
+      const hostRedirectUri = loopbackRedirectUri('localhost', port);
+      return {
+        registration: await this.registerClient(
+          registrationUrl,
+          config,
+          hostRedirectUri,
+        ),
+        redirectUri: hostRedirectUri,
+      };
+    }
+  }
+
+  /**
+   * The client registered by an earlier sign-in to the same server, with the
+   * loopback redirect URI it was registered for.
+   */
+  private async readStoredLoopbackClient(
+    serverName: string,
+    config: MCPOAuthConfig,
+    mcpServerUrl: string | undefined,
+  ): Promise<{ clientId: string; redirectUri: string } | undefined> {
+    try {
+      const credentials = await this.tokenStorage.getCredentials(serverName);
+      if (
+        !credentials?.clientId ||
+        !credentials.redirectUri ||
+        loopbackPort(credentials.redirectUri) === undefined ||
+        credentials.tokenUrl !== config.tokenUrl ||
+        credentials.mcpServerUrl !== mcpServerUrl
+      ) {
+        return undefined;
+      }
+      return {
+        clientId: credentials.clientId,
+        redirectUri: credentials.redirectUri,
+      };
+    } catch (error) {
+      debugLogger.debug(
+        `Could not read the stored OAuth client: ${getErrorMessage(error)}`,
+      );
+      return undefined;
+    }
   }
 
   /**
@@ -236,14 +338,18 @@ export class MCPOAuthProvider {
   }
 
   /**
-   * Start a local HTTP server to handle OAuth callback.
+   * Start a local HTTP server on a loopback port to handle the OAuth callback.
    *
    * @param expectedState The state parameter to validate
-   * @returns Promise that resolves with the authorization code
+   * @param preferredPort The port to try first
+   * @param allowOtherPort Whether a busy preferred port falls back to a free one
+   * @returns The bound port and a promise of the authorization response
    */
   private async startCallbackServer(
     expectedState: string,
-  ): Promise<OAuthAuthorizationResponse> {
+    preferredPort: number,
+    allowOtherPort: boolean,
+  ): Promise<CallbackListener> {
     // Close any previously active callback server to avoid EADDRINUSE
     if (activeCallbackServer) {
       try {
@@ -258,14 +364,52 @@ export class MCPOAuthProvider {
       activeCallbackTimeout = null;
     }
 
-    return new Promise((resolve, reject) => {
+    try {
+      return await this.listenForCallback(expectedState, preferredPort);
+    } catch (error) {
+      if (!allowOtherPort || !isAddressInUse(error)) {
+        throw error;
+      }
+      debugLogger.debug(
+        `Port ${preferredPort} is in use; listening for the OAuth callback on a free port`,
+      );
+      return this.listenForCallback(expectedState, 0);
+    }
+  }
+
+  private listenForCallback(
+    expectedState: string,
+    port: number,
+  ): Promise<CallbackListener> {
+    return new Promise((resolveListening, rejectListening) => {
+      let resolve!: (value: OAuthAuthorizationResponse) => void;
+      let reject!: (reason: unknown) => void;
+      const response = new Promise<OAuthAuthorizationResponse>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      // The caller awaits the response only after registering and opening the
+      // browser; a timeout before that must not surface as unhandled.
+      response.catch(() => {});
+
+      let listening = false;
+      let closed = false;
+      let timeout: ReturnType<typeof setTimeout> | null = null;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        if (timeout) clearTimeout(timeout);
+        if (activeCallbackServer === server) {
+          activeCallbackServer = null;
+          activeCallbackTimeout = null;
+        }
+        server.close();
+      };
+
       const server = http.createServer(
         async (req: http.IncomingMessage, res: http.ServerResponse) => {
           try {
-            const url = new URL(
-              req.url!,
-              `http://localhost:${OAUTH_REDIRECT_PORT}`,
-            );
+            const url = new URL(req.url!, 'http://127.0.0.1');
 
             if (url.pathname !== OAUTH_REDIRECT_PATH) {
               res.writeHead(404);
@@ -295,12 +439,7 @@ export class MCPOAuthProvider {
                 </body>
               </html>
             `);
-              activeCallbackServer = null;
-              if (activeCallbackTimeout) {
-                clearTimeout(activeCallbackTimeout);
-                activeCallbackTimeout = null;
-              }
-              server.close();
+              close();
               reject(new Error(`OAuth error: ${error}`));
               return;
             }
@@ -323,45 +462,45 @@ export class MCPOAuthProvider {
             </html>
           `);
 
-            activeCallbackServer = null;
-            if (activeCallbackTimeout) {
-              clearTimeout(activeCallbackTimeout);
-              activeCallbackTimeout = null;
-            }
-            server.close();
+            close();
             resolve({ code, state });
           } catch (error) {
-            activeCallbackServer = null;
-            if (activeCallbackTimeout) {
-              clearTimeout(activeCallbackTimeout);
-              activeCallbackTimeout = null;
-            }
-            server.close();
+            close();
             reject(error);
           }
         },
       );
 
-      server.on('error', reject);
-      server.listen({ port: OAUTH_REDIRECT_PORT, host: '127.0.0.1' }, () => {
-        debugLogger.debug(
-          `OAuth callback server listening on port ${OAUTH_REDIRECT_PORT}`,
-        );
+      server.on('error', (error) => {
+        if (!listening) {
+          rejectListening(error);
+          return;
+        }
+        close();
+        reject(error);
       });
+      server.listen({ port, host: '127.0.0.1' }, () => {
+        listening = true;
+        const address = server.address();
+        const boundPort =
+          address && typeof address === 'object' ? address.port : port;
+        debugLogger.debug(
+          `OAuth callback server listening on port ${boundPort}`,
+        );
 
-      // Track the active server so it can be cleaned up if a new auth starts
-      activeCallbackServer = server;
+        // Track the active server so it can be cleaned up if a new auth starts
+        activeCallbackServer = server;
+        timeout = setTimeout(
+          () => {
+            close();
+            reject(new Error('OAuth callback timeout'));
+          },
+          5 * 60 * 1000,
+        );
+        activeCallbackTimeout = timeout;
 
-      // Timeout after 5 minutes
-      activeCallbackTimeout = setTimeout(
-        () => {
-          activeCallbackServer = null;
-          activeCallbackTimeout = null;
-          server.close();
-          reject(new Error('OAuth callback timeout'));
-        },
-        5 * 60 * 1000,
-      );
+        resolveListening({ port: boundPort, response, close });
+      });
     });
   }
 
@@ -791,8 +930,10 @@ export class MCPOAuthProvider {
     }
 
     // If no client ID is provided, try dynamic client registration
-    if (!config.clientId) {
-      let registrationUrl = config.registrationUrl;
+    const registersDynamically = !config.clientId;
+    let registrationUrl: string | undefined;
+    if (registersDynamically) {
+      registrationUrl = config.registrationUrl;
 
       // If no registration URL was previously discovered, try to discover it
       if (!registrationUrl) {
@@ -820,72 +961,130 @@ export class MCPOAuthProvider {
         registrationUrl = authServerMetadata.registration_endpoint;
       }
 
-      // Register client if registration endpoint is available
-      if (registrationUrl) {
-        const clientRegistration = await this.registerClient(
-          registrationUrl,
-          config,
-        );
-
-        config.clientId = clientRegistration.client_id;
-        if (clientRegistration.client_secret) {
-          config.clientSecret = clientRegistration.client_secret;
-        }
-
-        debugLogger.debug('✓ Dynamic client registration successful');
-      } else {
+      if (!registrationUrl) {
         throw new Error(
           'No client ID provided and dynamic registration not supported',
         );
       }
     }
 
-    // Validate configuration
-    if (!config.clientId || !config.authorizationUrl || !config.tokenUrl) {
-      throw new Error(
-        'Missing required OAuth configuration after discovery and registration',
-      );
-    }
+    // A configured redirect URI, or a configured client without one, keeps
+    // the fixed port it was registered with. A registered client follows the
+    // port actually bound, since the server compares the whole redirect URI.
+    const fixedPort = config.redirectUri
+      ? (loopbackPort(config.redirectUri) ?? OAUTH_REDIRECT_PORT)
+      : registersDynamically
+        ? undefined
+        : OAUTH_REDIRECT_PORT;
+    const storedClient =
+      registersDynamically && fixedPort === undefined
+        ? await this.readStoredLoopbackClient(serverName, config, mcpServerUrl)
+        : undefined;
 
     // Generate PKCE parameters
     const pkceParams = this.generatePKCEParams();
 
-    // Build authorization URL
-    const authUrl = this.buildAuthorizationUrl(
-      config,
-      pkceParams,
-      mcpServerUrl,
+    const listener = await this.startCallbackServer(
+      pkceParams.state,
+      fixedPort ??
+        loopbackPort(storedClient?.redirectUri) ??
+        OAUTH_REDIRECT_PORT,
+      fixedPort === undefined,
     );
 
-    displayMessage({
-      key: 'If the browser does not open, copy and paste this URL into your browser:',
-    });
-    displayMessage({
-      key: 'Make sure to copy the COMPLETE URL - it may wrap across multiple lines.',
-    });
-    if (events) {
-      // UI consumers render the URL from this event (as a clickable OSC 8
-      // hyperlink). Avoid also pushing the raw URL through displayMessage —
-      // hard-wrapping it inside the message list breaks link detection.
-      events.emit(OAUTH_AUTH_URL_EVENT, authUrl.toString());
-    } else {
-      displayMessage(`\n${authUrl.toString()}\n`);
-    }
-
-    // Start callback server
-    const callbackPromise = this.startCallbackServer(pkceParams.state);
-
-    // Open browser securely
+    let code: string;
+    // Saved with the token only for a client registered here without a
+    // secret, so a later sign-in on the same port can reuse it.
+    let reusableRedirectUri: string | undefined;
     try {
-      await openBrowserSecurely(authUrl);
-    } catch (error) {
-      debugLogger.warn(
-        `Failed to open browser automatically: ${getErrorMessage(error)}`,
-      );
-    }
+      if (registersDynamically) {
+        if (
+          storedClient &&
+          loopbackPort(storedClient.redirectUri) === listener.port
+        ) {
+          config = {
+            ...config,
+            clientId: storedClient.clientId,
+            redirectUri: storedClient.redirectUri,
+          };
+          reusableRedirectUri = storedClient.redirectUri;
+          debugLogger.debug('✓ Reusing the client registered for this port');
+        } else if (config.redirectUri) {
+          const clientRegistration = await this.registerClient(
+            registrationUrl!,
+            config,
+            config.redirectUri,
+          );
+          config = {
+            ...config,
+            clientId: clientRegistration.client_id,
+            clientSecret:
+              clientRegistration.client_secret ?? config.clientSecret,
+          };
+          debugLogger.debug('✓ Dynamic client registration successful');
+        } else {
+          const { registration, redirectUri } =
+            await this.registerLoopbackClient(
+              registrationUrl!,
+              config,
+              listener.port,
+            );
+          config = {
+            ...config,
+            clientId: registration.client_id,
+            clientSecret: registration.client_secret ?? config.clientSecret,
+            redirectUri,
+          };
+          if (!config.clientSecret) {
+            reusableRedirectUri = redirectUri;
+          }
+          debugLogger.debug('✓ Dynamic client registration successful');
+        }
+      }
 
-    // Wait for callback
-    const { code } = await callbackPromise;
+      // Validate configuration
+      if (!config.clientId || !config.authorizationUrl || !config.tokenUrl) {
+        throw new Error(
+          'Missing required OAuth configuration after discovery and registration',
+        );
+      }
+
+      // Build authorization URL
+      const authUrl = this.buildAuthorizationUrl(
+        config,
+        pkceParams,
+        mcpServerUrl,
+      );
+
+      displayMessage({
+        key: 'If the browser does not open, copy and paste this URL into your browser:',
+      });
+      displayMessage({
+        key: 'Make sure to copy the COMPLETE URL - it may wrap across multiple lines.',
+      });
+      if (events) {
+        // UI consumers render the URL from this event (as a clickable OSC 8
+        // hyperlink). Avoid also pushing the raw URL through displayMessage —
+        // hard-wrapping it inside the message list breaks link detection.
+        events.emit(OAUTH_AUTH_URL_EVENT, authUrl.toString());
+      } else {
+        displayMessage(`\n${authUrl.toString()}\n`);
+      }
+
+      // Open browser securely
+      try {
+        await openBrowserSecurely(authUrl);
+      } catch (error) {
+        debugLogger.warn(
+          `Failed to open browser automatically: ${getErrorMessage(error)}`,
+        );
+      }
+
+      // Wait for callback
+      ({ code } = await listener.response);
+    } finally {
+      listener.close();
+    }
 
     debugLogger.debug(
       '✓ Authorization code received, exchanging for tokens...',
@@ -924,6 +1123,7 @@ export class MCPOAuthProvider {
         config.clientId,
         config.tokenUrl,
         mcpServerUrl,
+        reusableRedirectUri,
       );
       debugLogger.debug('✓ Authentication successful! Token saved.');
 
@@ -1015,6 +1215,7 @@ export class MCPOAuthProvider {
           config.clientId,
           credentials.tokenUrl,
           credentials.mcpServerUrl,
+          credentials.redirectUri,
         );
 
         return newToken.accessToken;

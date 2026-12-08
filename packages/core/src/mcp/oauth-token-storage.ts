@@ -140,6 +140,7 @@ export class MCPOAuthTokenStorage implements TokenStorage {
    * @param clientId Optional client ID used for this token
    * @param tokenUrl Optional token URL used for this token
    * @param mcpServerUrl Optional MCP server URL
+   * @param redirectUri Optional loopback redirect URI the client was registered with
    */
   async saveToken(
     serverName: string,
@@ -147,6 +148,7 @@ export class MCPOAuthTokenStorage implements TokenStorage {
     clientId?: string,
     tokenUrl?: string,
     mcpServerUrl?: string,
+    redirectUri?: string,
   ): Promise<void> {
     await this.ensureConfigDir();
 
@@ -156,6 +158,7 @@ export class MCPOAuthTokenStorage implements TokenStorage {
       clientId,
       tokenUrl,
       mcpServerUrl,
+      ...(redirectUri ? { redirectUri } : {}),
       updatedAt: Date.now(),
     };
 
