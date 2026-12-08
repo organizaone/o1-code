@@ -1222,6 +1222,8 @@ export default {
     "No s'ha pogut comprimir l'historial del xat perquè el resum de compressió s'ha truncat.",
   'Could not compress chat history due to an API error.':
     "No s'ha pogut comprimir l'historial del xat per un error de l'API.",
+  'Could not compress chat history because the model refused the compression request.':
+    "No s'ha pogut comprimir l'historial del xat perquè el model ha rebutjat la sol·licitud de compressió.",
   // ============================================================================
   // Ordres - Directori
   // ============================================================================

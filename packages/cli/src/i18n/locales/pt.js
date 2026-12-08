@@ -2006,6 +2006,8 @@ export default {
     'Não foi possível comprimir o histórico do chat porque o resumo da compressão foi truncado.',
   'Could not compress chat history due to an API error.':
     'Não foi possível comprimir o histórico do chat devido a um erro da API.',
+  'Could not compress chat history because the model refused the compression request.':
+    'Não foi possível comprimir o histórico do chat porque o modelo recusou o pedido de compressão.',
   // ============================================================================
   // Commands - Directory
   // ============================================================================

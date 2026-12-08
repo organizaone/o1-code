@@ -846,6 +846,8 @@ export default {
     '圧縮サマリーが切り詰められたため、チャット履歴を圧縮できませんでした',
   'Could not compress chat history due to an API error.':
     'API エラーのため、チャット履歴を圧縮できませんでした',
+  'Could not compress chat history because the model refused the compression request.':
+    'モデルが圧縮リクエストを拒否したため、チャット履歴を圧縮できませんでした',
   // Directory
   'Configuration is not available.': '設定が利用できません',
   'Please provide at least one path to add.':

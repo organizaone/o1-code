@@ -662,6 +662,53 @@ describe('BaseLlmClient', () => {
       expect(result.hadToolCall).toBe(false);
     });
 
+    it('reports a refusal finish reason from a stream that carries no text', async () => {
+      // Anthropic's stop_reason "refusal" maps to SAFETY and arrives with zero
+      // output tokens. Callers must be able to tell it apart from a normal,
+      // merely empty answer.
+      mockGenerateContentStream.mockImplementation(async function* () {
+        yield {
+          candidates: [
+            { content: { role: 'model', parts: [] }, finishReason: 'SAFETY' },
+          ],
+          usageMetadata: {
+            promptTokenCount: 100,
+            candidatesTokenCount: 0,
+            totalTokenCount: 100,
+          },
+        } as unknown as GenerateContentResponse;
+      });
+      vi.mocked(getFunctionCalls).mockReturnValue(undefined);
+
+      const result = await client.generateText({
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+        model: 'test-model',
+        abortSignal: abortController.signal,
+        stream: true,
+      });
+
+      expect(result.text).toBe('');
+      expect(result.finishReason).toBe('SAFETY');
+    });
+
+    it('reports the finish reason of a non-streaming response', async () => {
+      mockGenerateContent.mockResolvedValue({
+        candidates: [
+          { content: { role: 'model', parts: [] }, finishReason: 'SAFETY' },
+        ],
+      } as unknown as GenerateContentResponse);
+      vi.mocked(getFunctionCalls).mockReturnValue(undefined);
+
+      const result = await client.generateText({
+        contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+        model: 'test-model',
+        abortSignal: abortController.signal,
+      });
+
+      expect(result.text).toBe('');
+      expect(result.finishReason).toBe('SAFETY');
+    });
+
     it('forwards tool declarations and reports function calls without executing them', async () => {
       const tools = [
         {

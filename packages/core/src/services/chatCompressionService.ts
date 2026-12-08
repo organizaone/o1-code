@@ -6,6 +6,7 @@
  */
 
 import type { Content, GenerateContentConfig } from '@google/genai';
+import { FinishReason } from '../core/genai-compat.js';
 import type { Config } from '../config/config.js';
 import { ApprovalMode } from '../config/config.js';
 import type { GenerateTextResult } from '../core/baseLlmClient.js';
@@ -98,8 +99,30 @@ export function computeCompactionOutputBudget(
   return Math.max(1, Math.min(COMPACT_MAX_OUTPUT_TOKENS, remaining));
 }
 
-const COMPRESSION_REQUEST_DIRECTIVE =
-  'First, reason in your <analysis> block. Then, produce the <state_snapshot> XML.';
+// Asks for the snapshot alone. A request to write out reasoning first is
+// refused by newer models (stop_reason `refusal`, `reasoning_extraction`).
+const COMPRESSION_REQUEST_DIRECTIVE = 'Produce the <state_snapshot> XML now.';
+
+/**
+ * Finish reasons that mean the provider declined or blocked the answer.
+ * Anthropic's `refusal` stop_reason and OpenAI's `content_filter` both map to
+ * SAFETY. A compaction that ends this way has no usable summary, whatever
+ * text came before the stop.
+ */
+const REFUSAL_FINISH_REASONS: ReadonlySet<FinishReason> = new Set([
+  FinishReason.SAFETY,
+  FinishReason.PROHIBITED_CONTENT,
+  FinishReason.BLOCKLIST,
+  FinishReason.SPII,
+  FinishReason.IMAGE_SAFETY,
+  FinishReason.IMAGE_PROHIBITED_CONTENT,
+]);
+
+function isRefusalFinishReason(
+  finishReason: FinishReason | undefined,
+): boolean {
+  return finishReason !== undefined && REFUSAL_FINISH_REASONS.has(finishReason);
+}
 
 /**
  * Default proportional auto-compaction threshold — the preferred trigger and an
@@ -884,7 +907,11 @@ export class ChatCompressionService {
           maxAttempts: 1,
           promptCacheSharing: true,
         });
-        if (!sharedResult.hadToolCall && hasStateSnapshot(sharedResult.text)) {
+        if (
+          !sharedResult.hadToolCall &&
+          !isRefusalFinishReason(sharedResult.finishReason) &&
+          hasStateSnapshot(sharedResult.text)
+        ) {
           summaryResult = sharedResult;
           usedCacheSharing = true;
           config
@@ -894,6 +921,10 @@ export class ChatCompressionService {
                 `cachedContentTokenCount=` +
                 `${sharedResult.usage?.cachedContentTokenCount ?? 0}`,
             );
+        } else if (isRefusalFinishReason(sharedResult.finishReason)) {
+          // The dedicated summarizer sends the same instruction, so it would
+          // most likely be refused too; report this refusal instead.
+          summaryResult = sharedResult;
         } else {
           config
             .getDebugLogger()
@@ -935,10 +966,28 @@ export class ChatCompressionService {
         };
       }
     }
+    if (isRefusalFinishReason(summaryResult.finishReason)) {
+      config
+        .getDebugLogger()
+        .warn(
+          `[chat-compression] the model refused the compression request ` +
+            `(finish reason ${summaryResult.finishReason}); keeping the ` +
+            `history uncompressed.`,
+        );
+      return {
+        newHistory: null,
+        info: {
+          originalTokenCount,
+          newTokenCount: originalTokenCount,
+          compressionStatus: CompressionStatus.COMPRESSION_FAILED_REFUSED,
+        },
+      };
+    }
     const summary = summaryResult.text;
-    // Check the PROCESSED summary: postProcessSummary strips <analysis>
-    // blocks, so a response that is ONLY <analysis>...</analysis> (no
-    // <state_snapshot>) has a non-empty RAW body but strips to nothing. If
+    // Check the PROCESSED summary: postProcessSummary strips any <analysis>
+    // block the model still emits, so a response that is ONLY
+    // <analysis>...</analysis> (no <state_snapshot>) has a non-empty RAW
+    // body but strips to nothing. If
     // we gated on the raw body, compaction would "succeed" and the agent
     // would resume with `[Summary unavailable]` as its only context — total
     // amnesia with green metrics. Treat strip-to-empty as an empty summary
@@ -1010,8 +1059,9 @@ export class ChatCompressionService {
     // TODO(finish_reason): the current `>= budget` check is a heuristic that
     // false-positives on legitimate summaries that happen to land exactly at
     // the budget. The proper signal is `finish_reason === 'length'` (OpenAI) /
-    // `MAX_TOKENS` (Gemini), but `runSideQuery` doesn't surface it today.
-    // Plumb it through and tighten this guard when that's available.
+    // `MAX_TOKENS` (Gemini). `runSideQuery` now returns `finishReason`
+    // (used above for refusals); tightening this guard with it is left for
+    // a separate change.
     const truncationThreshold =
       outputCountIsEstimated && coldOutputBudget > 1
         ? COMPACT_MAX_OUTPUT_TOKENS
@@ -1184,16 +1234,15 @@ export class ChatCompressionService {
       // that path uses the local visible-history delta below. On the cold path,
       // compressionInputTokenCount includes the entire compression
       // system prompt (the <state_snapshot> instructions, ~900 tokens) PLUS
-      // the short kick-off user turn ("First, reason in your <analysis>
-      // block. Then, produce the <state_snapshot> XML.", ~20 tokens) — the
-      // "approx. 1000 tokens" subtracted below is for that combined fixed
-      // overhead, not for any single instruction.
-      // compressionOutputTokenCount reflects the raw model response (i.e.
-      // <analysis> + <state_snapshot>); the <analysis> block is stripped
-      // by postProcessSummary before the summary enters history, so the
-      // real cost in newHistory is slightly lower than this count
-      // suggests. We accept that inaccuracy in favor of avoiding local
-      // token estimation.
+      // the short kick-off user turn ("Produce the <state_snapshot> XML
+      // now.", ~10 tokens) — the "approx. 1000 tokens" subtracted below is
+      // for that combined fixed overhead, not for any single instruction.
+      // compressionOutputTokenCount reflects the raw model response; an
+      // <analysis> block the model emits unasked is stripped by
+      // postProcessSummary before the summary enters history, so the real
+      // cost in newHistory can be slightly lower than this count suggests.
+      // We accept that inaccuracy in favor of avoiding local token
+      // estimation.
       if (
         !usedCacheSharing &&
         !opts.requestPayloadTooLarge &&
@@ -1319,7 +1368,7 @@ export class ChatCompressionService {
             : PostCompactTrigger.Auto;
         // Pass the stripped summary (Finding 8a) so hook consumers see
         // the same text that lands in history — not the raw side-query
-        // output with the <analysis> scratchpad still attached. The
+        // output with any <analysis> scratchpad still attached. The
         // resume trailer is NOT included; it is wrapper decoration for
         // the next agent turn, not state for downstream consumers.
         await config

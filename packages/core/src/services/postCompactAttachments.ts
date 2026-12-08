@@ -516,10 +516,10 @@ const RESUME_TRAILER =
 
 /**
  * Strip the model's drafting scratchpad before the summary becomes the new
- * post-compact context. The compression prompt instructs the summary model
- * to wrap its chain-of-thought reasoning in an `<analysis>...</analysis>`
- * block, which is purely for the model's own benefit; keeping it in history
- * wastes tokens and degrades signal-to-noise for the resuming agent.
+ * post-compact context. The compression prompt no longer asks for a
+ * reasoning block (newer models refuse that request), but a model may still
+ * emit an `<analysis>...</analysis>` scratchpad on its own; keeping it in
+ * history wastes tokens and degrades signal-to-noise for the resuming agent.
  *
  * Defensive design: if the strip removes everything (model produced ONLY an
  * analysis block with no summary content), fall back to the raw summary so
@@ -538,11 +538,11 @@ const RESUME_TRAILER =
  *  - `[\s\S]*?` (non-greedy) handles newlines inside the block AND
  *    stops at the first `</analysis>` — so multiple non-overlapping
  *    blocks each get stripped via the `/g` flag.
- *  - It matches the exact tag `<analysis>` only. If the prompt ever
- *    evolves to use attributes (e.g. `<analysis type="...">`) or
- *    nested `<analysis>` tags, this pattern will leak content. The
- *    compression prompt is under our control, so we keep the pattern
- *    strict rather than over-engineering.
+ *  - It matches the exact tag `<analysis>` only. If a model emits
+ *    attributes (e.g. `<analysis type="...">`) or
+ *    nested `<analysis>` tags, this pattern will leak content. The tag is
+ *    no longer requested, so we keep the pattern strict rather than
+ *    over-engineering.
  *  - The unclosed-tag fallback (`<analysis>[\s\S]*$`) catches the case
  *    where the model started an `<analysis>` block and ran out of
  *    output tokens before closing it. Without this, the closed-tag

@@ -489,6 +489,14 @@ export enum CompressionStatus {
    * apart from model output quality failures.
    */
   COMPRESSION_FAILED_API_ERROR,
+
+  /**
+   * The model declined the compression request (Anthropic stop_reason
+   * `refusal`, or another finish reason in the SAFETY family). Kept apart
+   * from an empty summary so the user is told the model refused rather than
+   * that it answered with nothing.
+   */
+  COMPRESSION_FAILED_REFUSED,
 }
 
 export function isCompressionFailureStatus(
@@ -499,7 +507,8 @@ export function isCompressionFailureStatus(
     status === CompressionStatus.COMPRESSION_FAILED_TOKEN_COUNT_ERROR ||
     status === CompressionStatus.COMPRESSION_FAILED_EMPTY_SUMMARY ||
     status === CompressionStatus.COMPRESSION_FAILED_OUTPUT_TRUNCATED ||
-    status === CompressionStatus.COMPRESSION_FAILED_API_ERROR
+    status === CompressionStatus.COMPRESSION_FAILED_API_ERROR ||
+    status === CompressionStatus.COMPRESSION_FAILED_REFUSED
   );
 }
 

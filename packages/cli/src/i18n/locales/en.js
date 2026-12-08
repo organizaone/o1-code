@@ -2011,6 +2011,8 @@ export default {
     'Could not compress chat history because the compression summary was truncated.',
   'Could not compress chat history due to an API error.':
     'Could not compress chat history due to an API error.',
+  'Could not compress chat history because the model refused the compression request.':
+    'Could not compress chat history because the model refused the compression request.',
   // ============================================================================
   // Commands - Directory
   // ============================================================================

@@ -210,6 +210,25 @@ describe('compressCommand', () => {
     });
   });
 
+  it('should report a model refusal as an explicit error (non-interactive)', async () => {
+    mockTryCompressChat.mockResolvedValue({
+      originalTokenCount: 100000,
+      newTokenCount: 100000,
+      compressionStatus: CompressionStatus.COMPRESSION_FAILED_REFUSED,
+    } satisfies ChatCompressionInfo);
+    const ctx = createMockCommandContext({
+      executionMode: 'non_interactive',
+      services: context.services,
+    });
+
+    await expect(compressCommand.action!(ctx, '')).resolves.toEqual({
+      type: 'message',
+      messageType: 'error',
+      content:
+        'Could not compress chat history because the model refused the compression request.',
+    });
+  });
+
   it('should yield an ACP error for compression failure statuses', async () => {
     const failedResult: ChatCompressionInfo = {
       originalTokenCount: 100000,
