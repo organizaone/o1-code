@@ -51,6 +51,7 @@ import { runWithAgentContext } from './runtime/agent-context.js';
 import {
   createApprovalModeOverride,
   stampBackgroundPromptPolicy,
+  stampReadOnlyShellPolicy,
 } from '../tools/agent/agent.js';
 import type { ApprovalMode } from '../config/config.js';
 import {
@@ -957,6 +958,7 @@ export class BackgroundAgentResumeService {
           this.config.isInteractive(),
       );
       stampBackgroundPromptPolicy(activeAgentConfig, shouldBubble);
+      stampReadOnlyShellPolicy(activeAgentConfig, target.subagentConfig);
 
       const records = await jsonl.read<ChatRecord>(outputFile);
       const recovery = recoverTranscript(records);

@@ -11335,6 +11335,16 @@ export class Config {
     return false;
   }
 
+  /**
+   * `read-only` for an agent whose shell calls must not change anything, such
+   * as Explore: the scheduler refuses any shell or monitor command that is
+   * not classified read-only, whatever the approval mode. Stamped on the
+   * agent's own config by `stampReadOnlyShellPolicy`.
+   */
+  getShellPolicy(): 'read-only' | undefined {
+    return undefined;
+  }
+
   getSkillManager(): SkillManager | null {
     return this.skillManager;
   }

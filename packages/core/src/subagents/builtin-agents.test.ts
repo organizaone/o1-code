@@ -70,8 +70,9 @@ describe('BuiltinAgentRegistry', () => {
       expect(exploreAgent?.tools).not.toContain(ToolNames.TODO_WRITE);
       expect(exploreAgent?.tools).not.toContain(ToolNames.MEMORY);
       expect(exploreAgent?.tools).not.toContain(ToolNames.ASK_USER_QUESTION);
+      expect(exploreAgent?.readOnlyShell).toBe(true);
       expect(exploreAgent?.systemPrompt).toContain(
-        'pipelines are allowed when every command is read-only',
+        'Pipelines of read-only commands are fine',
       );
       expect(exploreAgent?.systemPrompt).not.toContain('(>, >>, |)');
     });

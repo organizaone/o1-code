@@ -759,11 +759,26 @@ export function stampBackgroundPromptPolicy(
   config.getShouldAvoidPermissionPrompts = () => !shouldBubble;
 }
 
+/**
+ * Stamps the read-only shell policy of an agent whose definition asks for it
+ * onto its override config, the same way as the prompt policy above, so the
+ * scheduler of that agent (and of anything it launches) refuses a shell
+ * command that is not read-only even when the parent runs in yolo.
+ */
+export function stampReadOnlyShellPolicy(
+  config: Config,
+  subagentConfig: Pick<SubagentConfig, 'readOnlyShell'> | undefined,
+): void {
+  if (subagentConfig?.readOnlyShell) {
+    config.getShellPolicy = () => 'read-only';
+  }
+}
+
 // Until the tool is revealed, the deferred-tool list shows only the first line
 // of the description, so this line is the rule the model selects it by. The
 // constructor and the rebuilt description share it so they cannot drift.
 const AGENT_DESCRIPTION_FIRST_LINE =
-  'Delegate complex, independent work to a subagent: use for explicit parallel requests or broad codebase research that clearly needs more than 3 searches.';
+  'Delegate complex, independent work to a subagent: use for explicit parallel requests or for broad research whose results would crowd your own context.';
 
 /**
  * Agent tool that enables primary agents to delegate tasks to specialized agents.
@@ -3437,6 +3452,7 @@ class AgentToolInvocation extends BaseToolInvocation<AgentParams, ToolResult> {
       if (shouldRunInBackground) {
         stampBackgroundPromptPolicy(agentConfig, shouldBubble);
       }
+      stampReadOnlyShellPolicy(agentConfig, subagentConfig);
 
       // Background agents need a dedicated emitter so their transcript never
       // receives events from concurrent agents using the parent tool emitter.
