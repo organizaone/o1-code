@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-12-08
+
 ### Fixed
 
 - Signing in to an MCP server with OAuth no longer fails with "invalid redirect_uri" when the
