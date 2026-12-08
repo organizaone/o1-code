@@ -7,51 +7,37 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-08
+
 ### Added
 
-- Agents panel: `d` (or Delete) deletes the selected session after you confirm with `y`. A running
-  session is closed first. The current session and a session open in another terminal cannot be
-  deleted.
-- On exit, a named session shows how to continue it by name, `o1-code --resume <name>` (quoted
-  when the name has spaces), and then by its ID. A session without a name, or with one that is not safe to paste into a shell, still
-  shows the ID alone.
-- Web Shell: the OrganizaOne group now offers "Sign in with your account" and the o1-gateway
-  connection code, as the terminal does. The daemon runs both on its own host: the token and the
-  device key are saved there and never reach the browser, which shows the sign-in code and the
-  fingerprints to confirm. The connection code is taken as text only, not as a file path. The
-  models the account lists come as a list to tick, with a filter and room for another model ID.
-- Web Shell: with no model connected, the empty chat shows a notice with "Sign in with
-  OrganizaOne", which opens the sign-in directly, and the other ways to connect. The model picker
-  ends with "Connect a provider…".
-- Web Shell: the foot of the sidebar shows the account the model is reached through, and opens a
-  menu with the account page, switching provider, models, language, color mode, settings and
-  "Sign out". Signing out says first what it removes and what it keeps, and never touches a key
-  set in the environment. The daemon serves it as `GET /workspace/auth/account` and
-  `POST /workspace/auth/sign-out`.
+- Agents panel: press `d` (or Delete) and confirm with `y` to delete the selected session. The
+  current session and one open in another terminal cannot be deleted.
+- On exit, a named session shows how to resume it by name: `o1-code --resume <name>`.
+- Web Shell: sign in with your OrganizaOne account or with a connection code, as in the terminal.
+  The token and keys stay on the machine that runs the daemon and never reach the browser.
+- Web Shell: with no model connected, the empty chat offers "Sign in with OrganizaOne" and the
+  other ways to connect.
+- Web Shell: an account menu at the foot of the sidebar, with the account page, provider, models,
+  language, color mode, settings and "Sign out".
 
 ### Changed
 
-- Web Shell: the sidebar footer holds only the account. The color mode moved to the account menu,
-  the button that collapses the sidebar to its top row, and the overviews, split view, daemon
-  status and local files to the top-right corner of the main area.
-- The display-mode step at the end of connecting a provider now preselects Summary instead of
-  Detailed.
+- Web Shell: the sidebar footer shows only the account; the other controls moved to the account
+  menu and to the top-right corner.
+- When you connect a provider, the display mode now starts on Summary.
 
 ### Fixed
 
-- Web Shell: typing `/auth` and pressing Enter picked a longer command that contains "auth"; the
-  command typed in full, then the ones it starts, now come first in the suggestions.
-
-- VS Code companion: each chat is now saved in its own file instead of one shared extension-state
-  value, which grew with every message and slowed the editor. Existing chats move over on first
-  use, and empty chats opened without a message are no longer saved.
-- Commands typed while the conversation is idle, such as `/fork`, `/branch`, `/cd`, `/recap` and
-  `/advisor`, no longer refuse to run as if a response or tool call were in progress.
-- Footer: after switching from a GitHub Copilot model to one billed by tokens, the usage counts
-  tokens again instead of staying on the previous AI Credits.
-- MCP sign-in with OAuth now works when the authorization server's address has a path, as
-  Supabase Auth's `/auth/v1` does. It stopped before opening the browser with "Failed to fetch
-  authorization server metadata for client registration".
+- Web Shell: typing `/auth` and pressing Enter runs `/auth`, not a longer command that contains it.
+- VS Code companion: each chat is saved in its own file, so the editor no longer slows down as
+  chats grow. Existing chats move over on first use.
+- Commands typed while idle, such as `/fork` and `/branch`, no longer refuse to run as if a
+  response were in progress.
+- Footer: after switching from a GitHub Copilot model to one billed by tokens, usage counts tokens
+  again.
+- MCP: OAuth sign-in works when the authorization server's address has a path, such as Supabase
+  Auth's `/auth/v1`.
 
 ## [0.37.0] - 2026-12-06
 
