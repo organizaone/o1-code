@@ -24,6 +24,8 @@ export interface OAuthCredentials {
   clientId?: string;
   tokenUrl?: string;
   mcpServerUrl?: string;
+  /** Loopback redirect URI the dynamically registered client was registered with. */
+  redirectUri?: string;
   updatedAt: number;
 }
 

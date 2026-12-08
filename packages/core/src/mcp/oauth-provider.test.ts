@@ -115,6 +115,7 @@ const mockHttpServer = {
   listen: vi.fn(),
   close: vi.fn(),
   on: vi.fn(),
+  address: vi.fn(() => null),
 };
 vi.mock('node:http', () => ({
   createServer: vi.fn(() => mockHttpServer),
@@ -249,6 +250,7 @@ describe('MCPOAuthProvider', () => {
         'test-client-id',
         'https://auth.example.com/token',
         undefined,
+        undefined,
       );
     });
 
@@ -296,6 +298,7 @@ describe('MCPOAuthProvider', () => {
         expect.objectContaining({ expiresAt: 1_700_000_000_000 }),
         'test-client-id',
         'https://auth.example.com/token',
+        undefined,
         undefined,
       );
     });
@@ -1267,6 +1270,7 @@ describe('MCPOAuthProvider', () => {
         'test-client-id',
         'https://auth.example.com/token',
         undefined,
+        undefined,
       );
     });
 
@@ -1312,6 +1316,7 @@ describe('MCPOAuthProvider', () => {
         expect.objectContaining({ expiresAt: 1_700_000_000_000 }),
         'test-client-id',
         'https://auth.example.com/token',
+        undefined,
         undefined,
       );
     });

@@ -7,6 +7,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Signing in to an MCP server with OAuth no longer fails with "invalid redirect_uri" when the
+  callback port changes. The browser now returns to `http://127.0.0.1` on a free port, and
+  O1-Code registers again when that port is not the one it was registered with.
+
 ## [0.38.0] - 2026-12-08
 
 ### Added
