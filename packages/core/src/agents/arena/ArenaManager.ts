@@ -8,6 +8,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { GitWorktreeService } from '../../services/gitWorktreeService.js';
 import { Storage } from '../../config/storage.js';
+import type { AuthType } from '../../core/contentGenerator.js';
 import {
   APPROVAL_MODES,
   type ApprovalMode,
@@ -1119,6 +1120,13 @@ export class ArenaManager {
                 this.resolvePeerOutputStyle(),
                 this.config.isTodoWriteEnabled(),
                 this.config.getCodeModeOnly(),
+                // Optional call: stub configs in tests may omit the method.
+                {
+                  promptProfile: this.config.getPromptProfileFor?.(
+                    model.authType as AuthType,
+                    model.modelId,
+                  ),
+                },
               ),
               contextFiles: this.config.getUserMemory(),
             }),

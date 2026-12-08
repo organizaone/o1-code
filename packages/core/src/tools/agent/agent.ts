@@ -28,6 +28,7 @@ import type {
 import type { PermissionDecision } from '../../permissions/types.js';
 import type { SubagentManager } from '../../subagents/subagent-manager.js';
 import type { SubagentConfig } from '../../subagents/types.js';
+import { stampReadOnlyShellPolicy } from '../../core/read-only-shell-policy.js';
 import { BUBBLE_APPROVAL_MODE } from '../../subagents/types.js';
 import { AgentTerminateMode } from '../../agents/runtime/agent-types.js';
 import type {
@@ -757,21 +758,6 @@ export function stampBackgroundPromptPolicy(
   shouldBubble: boolean,
 ): void {
   config.getShouldAvoidPermissionPrompts = () => !shouldBubble;
-}
-
-/**
- * Stamps the read-only shell policy of an agent whose definition asks for it
- * onto its override config, the same way as the prompt policy above, so the
- * scheduler of that agent (and of anything it launches) refuses a shell
- * command that is not read-only even when the parent runs in yolo.
- */
-export function stampReadOnlyShellPolicy(
-  config: Config,
-  subagentConfig: Pick<SubagentConfig, 'readOnlyShell'> | undefined,
-): void {
-  if (subagentConfig?.readOnlyShell) {
-    config.getShellPolicy = () => 'read-only';
-  }
 }
 
 // Until the tool is revealed, the deferred-tool list shows only the first line

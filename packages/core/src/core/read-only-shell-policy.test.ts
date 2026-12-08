@@ -10,8 +10,11 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Config } from '../config/config.js';
 import { ToolNames } from '../tools/tool-names.js';
-import { stampReadOnlyShellPolicy } from '../tools/agent/agent.js';
-import { evaluateReadOnlyShellPolicy } from './read-only-shell-policy.js';
+import {
+  evaluateReadOnlyShellPolicy,
+  stampReadOnlyShellPolicy,
+  withoutDevNullRedirects,
+} from './read-only-shell-policy.js';
 
 const workspace = mkdtempSync(path.join(tmpdir(), 'read-only-shell-'));
 afterAll(() => rmSync(workspace, { recursive: true, force: true }));
@@ -41,6 +44,16 @@ describe('evaluateReadOnlyShellPolicy', () => {
     expect(await evaluate('grep -rn foo src | wc -l')).toBeUndefined();
   });
 
+  it('lets output thrown away into /dev/null through', async () => {
+    expect(await evaluate('grep -rn foo src 2>/dev/null')).toBeUndefined();
+    expect(
+      await evaluate('find . -name "*.ts" 2>/dev/null | head'),
+    ).toBeUndefined();
+    expect(await evaluate('git log -1 >/dev/null 2>&1')).toBeUndefined();
+    expect(await evaluate('cat a > /dev/null; rm b')).toMatch(/writes files/);
+    expect(await evaluate('cat a > /dev/nullx')).toMatch(/writes files/);
+  });
+
   it('refuses commands that write', async () => {
     for (const command of [
       'rm -rf build',
@@ -49,7 +62,7 @@ describe('evaluateReadOnlyShellPolicy', () => {
       'git commit -m wip',
     ]) {
       expect(await evaluate(command)).toMatch(
-        /read-only, so the shell command was not run: it changes files/,
+        /read-only, so the shell command was not run: it writes files/,
       );
     }
   });
@@ -69,6 +82,18 @@ describe('evaluateReadOnlyShellPolicy', () => {
     expect(
       await evaluate('rm -rf build', 'read-only', ToolNames.READ_FILE),
     ).toBeUndefined();
+  });
+});
+
+describe('withoutDevNullRedirects', () => {
+  it('removes only redirections whose target is /dev/null', () => {
+    const squeeze = (command: string) =>
+      withoutDevNullRedirects(command).replace(/\s+/g, ' ').trim();
+    expect(squeeze('ls 2>/dev/null')).toBe('ls');
+    expect(squeeze('ls &> /dev/null | wc')).toBe('ls | wc');
+    expect(withoutDevNullRedirects('ls >> /dev/null.log')).toBe(
+      'ls >> /dev/null.log',
+    );
   });
 });
 

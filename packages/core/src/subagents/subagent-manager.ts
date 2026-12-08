@@ -82,6 +82,7 @@ import {
   ToolNames,
 } from '../tools/tool-names.js';
 import { O1CODE_DIR, Storage } from '../config/storage.js';
+import { stampReadOnlyShellPolicy } from '../core/read-only-shell-policy.js';
 import {
   hasRebuiltToolRegistry,
   rebuildToolRegistryOnOverride,
@@ -1299,6 +1300,9 @@ export class SubagentManager {
     cleanup?: () => Promise<void>;
   }> {
     const subagentContext = deriveConfig(runtimeContext);
+    // Every launch path that builds the agent here (Agent tool, workflows)
+    // gets the definition's shell policy on the config its scheduler reads.
+    stampReadOnlyShellPolicy(subagentContext, config);
 
     // Session Workflow plan-revision state is session-global on the base
     // Config. The prototype set/clear assign

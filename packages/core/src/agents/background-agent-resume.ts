@@ -51,8 +51,8 @@ import { runWithAgentContext } from './runtime/agent-context.js';
 import {
   createApprovalModeOverride,
   stampBackgroundPromptPolicy,
-  stampReadOnlyShellPolicy,
 } from '../tools/agent/agent.js';
+import { stampReadOnlyShellPolicy } from '../core/read-only-shell-policy.js';
 import type { ApprovalMode } from '../config/config.js';
 import {
   FORK_AGENT,

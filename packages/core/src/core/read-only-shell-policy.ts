@@ -11,6 +11,7 @@ import {
   type ShellCommandSafety,
 } from '../utils/shellAstParser.js';
 import { normalizeMonitorCommand } from '../utils/shell-utils.js';
+import type { SubagentConfig } from '../subagents/types.js';
 
 /**
  * Why a read-only agent's shell call was refused. An agent such as Explore
@@ -22,9 +23,21 @@ export function readOnlyShellBlockMessage(
 ): string {
   const reason =
     classification === 'write'
-      ? 'it changes files or system state'
-      : 'it could not be shown to be read-only';
+      ? 'it writes files or changes system state (output redirection counts, except to /dev/null)'
+      : 'it could not be shown to be read-only (find -exec and unusual syntax cannot be checked)';
   return `This agent is read-only, so the shell command was not run: ${reason}. Use read-only commands (ls, cat, grep, find, git log, git diff) or the search tools, and leave any change to the caller in your report.`;
+}
+
+/**
+ * Drops redirections to /dev/null, which discard output rather than write
+ * it: `grep -rn x src 2>/dev/null` is how a search silences unreadable
+ * files, and the classifier would otherwise count it as a write.
+ */
+export function withoutDevNullRedirects(command: string): string {
+  return command.replace(
+    /(^|[\s;|&(])(?:\d+|&)?>>?\s*\/dev\/null(?=$|[\s;|&)])/g,
+    '$1',
+  );
 }
 
 /**
@@ -59,11 +72,29 @@ export async function evaluateReadOnlyShellPolicy(input: {
       : input.config.getTargetDir();
   let classification: ShellCommandSafety;
   try {
-    classification = await classifyShellCommandSafetyInDirectory(command, cwd);
+    classification = await classifyShellCommandSafetyInDirectory(
+      withoutDevNullRedirects(command),
+      cwd,
+    );
   } catch {
     classification = 'unknown';
   }
   return classification === 'read-only'
     ? undefined
     : readOnlyShellBlockMessage(classification);
+}
+
+/**
+ * Puts the read-only shell policy of an agent whose definition asks for it
+ * on the config that agent's scheduler reads. Configs are derived through
+ * the prototype chain, so a stamp on the agent's own config reaches what it
+ * launches and nothing above it.
+ */
+export function stampReadOnlyShellPolicy(
+  config: Config,
+  definition: Pick<SubagentConfig, 'readOnlyShell'> | undefined,
+): void {
+  if (definition?.readOnlyShell) {
+    config.getShellPolicy = () => 'read-only';
+  }
 }

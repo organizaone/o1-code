@@ -8187,15 +8187,26 @@ export class Config {
    * model's `capabilities.promptProfile`, else `guided`.
    */
   getPromptProfile(): PromptProfile {
-    const forced = process.env['O1CODE_PROMPT_PROFILE'];
-    if (forced === 'lean' || forced === 'guided') return forced;
-    const authType = this.getContentGeneratorConfig()?.authType;
-    const model = this.getModel();
-    if (!authType || !model) return 'guided';
-    return (
-      this.modelsConfig.getResolvedModel(authType, model)?.capabilities
-        .promptProfile ?? 'guided'
+    return this.getPromptProfileFor(
+      this.getContentGeneratorConfig()?.authType,
+      this.getModel(),
     );
+  }
+
+  /** {@link getPromptProfile} for a model other than the session's. */
+  getPromptProfileFor(
+    authType: AuthType | undefined,
+    model: string | undefined,
+  ): PromptProfile {
+    const isProfile = (value: unknown): value is PromptProfile =>
+      value === 'lean' || value === 'guided';
+    const forced = process.env['O1CODE_PROMPT_PROFILE'];
+    if (isProfile(forced)) return forced;
+    if (!authType || !model) return 'guided';
+    // Settings are user-typed: anything but a known profile is the default.
+    const declared = this.modelsConfig.getResolvedModel(authType, model)
+      ?.capabilities.promptProfile;
+    return isProfile(declared) ? declared : 'guided';
   }
 
   /**

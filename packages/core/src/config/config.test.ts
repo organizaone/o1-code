@@ -9142,6 +9142,13 @@ describe('Server Config (config.ts)', () => {
         expect(withModel().getPromptProfile()).toBe('lean');
       });
 
+      it('treats an unknown profile in settings as guided', () => {
+        vi.stubEnv('O1CODE_PROMPT_PROFILE', '');
+        expect(withModel('Lean' as unknown as 'lean').getPromptProfile()).toBe(
+          'guided',
+        );
+      });
+
       it('ignores an unknown O1CODE_PROMPT_PROFILE value', () => {
         vi.stubEnv('O1CODE_PROMPT_PROFILE', 'terse');
         expect(withModel('lean').getPromptProfile()).toBe('lean');

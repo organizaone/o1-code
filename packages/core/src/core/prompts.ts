@@ -439,7 +439,7 @@ function getSoftwareEngineeringTasksSection(
   todoWriteEnabled: boolean,
   profile: PromptProfile = 'guided',
 ): string {
-  const guided = profile === 'guided';
+  const guided = profile !== 'lean';
   const planGuidance = todoWriteEnabled
     ? `Use '${ToolNames.TODO_WRITE}' for complex, ambiguous, or multi-step work when visible progress tracking adds value. Keep the plan short and outcome-oriented; skip it for simple tasks unless the user explicitly requests a plan.`
     : 'For complex, ambiguous, or multi-step work, form a concise, outcome-oriented approach and revise it as you learn. Skip formal planning for simple tasks unless the user explicitly requests a plan.';
