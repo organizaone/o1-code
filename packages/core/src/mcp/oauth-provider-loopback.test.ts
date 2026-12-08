@@ -37,6 +37,9 @@ function memoryStorage(initial?: OAuthCredentials) {
   let current = initial ?? null;
   const storage = {
     getCredentials: vi.fn(async () => current),
+    setCredentials: vi.fn(async (credentials: OAuthCredentials) => {
+      current = credentials;
+    }),
     saveToken: vi.fn(
       async (
         serverName: string,
@@ -62,6 +65,7 @@ function memoryStorage(initial?: OAuthCredentials) {
   return {
     storage: storage as unknown as MCPOAuthTokenStorage,
     saved,
+    current: () => current,
   };
 }
 
@@ -265,6 +269,94 @@ describe('MCPOAuthProvider loopback redirect', () => {
     await expect(
       hit(`http://127.0.0.1:${lastCallbackPort}/oauth/callback`),
     ).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+  });
+
+  it('does not reuse a stored client of another authorization server', async () => {
+    const port = await freePort();
+    const { storage } = memoryStorage({
+      ...storedClient(port, 'other-client'),
+      tokenUrl: 'https://other.example.com/token',
+    });
+
+    await new MCPOAuthProvider(storage).authenticate('o1-lists', oauthConfig());
+
+    expect(registrations).toHaveLength(1);
+    expect(lastRedirectUri).toBe(registrations[0]);
+  });
+
+  it('does not save a client that came with a secret for reuse', async () => {
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        if (String(input) !== REGISTER_URL) return realFetch(input, init);
+        const body = JSON.parse(String(init?.body)) as {
+          redirect_uris: string[];
+        };
+        registrations.push(body.redirect_uris[0]);
+        return json({
+          client_id: 'confidential',
+          client_secret: 'secret',
+          redirect_uris: body.redirect_uris,
+          grant_types: ['authorization_code'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'client_secret_post',
+        });
+      }),
+    );
+    const { storage, saved } = memoryStorage();
+
+    await new MCPOAuthProvider(storage).authenticate('o1-lists', oauthConfig());
+
+    expect(saved[0]?.clientId).toBe('confidential');
+    expect(saved[0]?.redirectUri).toBeUndefined();
+  });
+
+  it('stops reusing a stored client after a sign-in with it fails', async () => {
+    const port = await freePort();
+    const { storage, current } = memoryStorage(
+      storedClient(port, 'dropped-client'),
+    );
+    mockOpenBrowserSecurely.mockImplementation(async (authUrl: string) => {
+      const url = new URL(authUrl);
+      const callback = new URL(url.searchParams.get('redirect_uri')!);
+      callback.searchParams.set('error', 'invalid_client');
+      callback.searchParams.set('state', url.searchParams.get('state')!);
+      await hit(callback.toString());
+    });
+
+    await expect(
+      new MCPOAuthProvider(storage).authenticate('o1-lists', oauthConfig()),
+    ).rejects.toThrow(/invalid_client/);
+
+    expect(registrations).toEqual([]);
+    expect(current()).toMatchObject({ clientId: 'dropped-client' });
+    expect(current()?.redirectUri).toBeUndefined();
+  });
+
+  it('fails a pending sign-in when a newer one starts', async () => {
+    const port = await freePort();
+    const first = memoryStorage(storedClient(port, 'first-client'));
+    mockOpenBrowserSecurely.mockImplementationOnce(async () => {});
+
+    const pending = new MCPOAuthProvider(first.storage)
+      .authenticate('o1-lists', oauthConfig())
+      .then(
+        () => undefined,
+        (error: Error) => error.message,
+      );
+    await vi.waitFor(() =>
+      expect(mockOpenBrowserSecurely).toHaveBeenCalledTimes(1),
+    );
+
+    const second = memoryStorage();
+    await new MCPOAuthProvider(second.storage).authenticate(
+      'o1-lists',
+      oauthConfig(),
+    );
+
+    expect(await pending).toMatch(/replaced by a newer one/);
+    expect(second.saved[0]?.token.accessToken).toBe('new-token');
   });
 
   it('closes the listener when registration fails', async () => {

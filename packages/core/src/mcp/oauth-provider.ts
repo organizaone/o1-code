@@ -38,12 +38,10 @@ export type OAuthDisplayPayload = string | OAuthDisplayMessage;
 
 const debugLogger = createDebugLogger('MCP_OAUTH');
 
-// Module-level reference to the active OAuth callback server.
-// This ensures that if a new authentication is started before the previous one
-// finishes (e.g. user navigated back and re-entered), the old server is closed
-// first to avoid EADDRINUSE errors.
-let activeCallbackServer: http.Server | null = null;
-let activeCallbackTimeout: ReturnType<typeof setTimeout> | null = null;
+// Cancels the active OAuth callback listener. If a new authentication starts
+// before the previous one finishes (e.g. user navigated back and re-entered),
+// the old listener is closed and its sign-in fails instead of waiting forever.
+let cancelActiveCallback: (() => void) | null = null;
 
 /**
  * OAuth configuration for an MCP server.
@@ -167,7 +165,8 @@ function loopbackPort(redirectUri: string | undefined): number | undefined {
     const url = new URL(redirectUri);
     if (
       url.protocol !== 'http:' ||
-      !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
+      // The listener binds IPv4 only, so an IPv6 loopback redirect cannot work.
+      !['127.0.0.1', 'localhost'].includes(url.hostname) ||
       !url.port
     ) {
       return undefined;
@@ -304,6 +303,23 @@ export class MCPOAuthProvider {
   }
 
   /**
+   * Keep the stored token but stop reusing its client for new sign-ins.
+   */
+  private async forgetStoredLoopbackClient(serverName: string): Promise<void> {
+    try {
+      const credentials = await this.tokenStorage.getCredentials(serverName);
+      if (credentials?.redirectUri) {
+        const { redirectUri: _dropped, ...rest } = credentials;
+        await this.tokenStorage.setCredentials(rest);
+      }
+    } catch (error) {
+      debugLogger.debug(
+        `Could not forget the stored OAuth client: ${getErrorMessage(error)}`,
+      );
+    }
+  }
+
+  /**
    * Discover OAuth configuration from an MCP server URL.
    *
    * @param mcpServerUrl The MCP server URL
@@ -350,19 +366,7 @@ export class MCPOAuthProvider {
     preferredPort: number,
     allowOtherPort: boolean,
   ): Promise<CallbackListener> {
-    // Close any previously active callback server to avoid EADDRINUSE
-    if (activeCallbackServer) {
-      try {
-        activeCallbackServer.close();
-      } catch {
-        // Ignore errors when closing stale server
-      }
-      activeCallbackServer = null;
-    }
-    if (activeCallbackTimeout) {
-      clearTimeout(activeCallbackTimeout);
-      activeCallbackTimeout = null;
-    }
+    cancelActiveCallback?.();
 
     try {
       return await this.listenForCallback(expectedState, preferredPort);
@@ -399,11 +403,14 @@ export class MCPOAuthProvider {
         if (closed) return;
         closed = true;
         if (timeout) clearTimeout(timeout);
-        if (activeCallbackServer === server) {
-          activeCallbackServer = null;
-          activeCallbackTimeout = null;
+        if (cancelActiveCallback === cancel) {
+          cancelActiveCallback = null;
         }
         server.close();
+      };
+      const cancel = () => {
+        close();
+        reject(new Error('OAuth sign-in replaced by a newer one'));
       };
 
       const server = http.createServer(
@@ -488,8 +495,7 @@ export class MCPOAuthProvider {
           `OAuth callback server listening on port ${boundPort}`,
         );
 
-        // Track the active server so it can be cleaned up if a new auth starts
-        activeCallbackServer = server;
+        cancelActiveCallback = cancel;
         timeout = setTimeout(
           () => {
             close();
@@ -497,7 +503,6 @@ export class MCPOAuthProvider {
           },
           5 * 60 * 1000,
         );
-        activeCallbackTimeout = timeout;
 
         resolveListening({ port: boundPort, response, close });
       });
@@ -992,10 +997,11 @@ export class MCPOAuthProvider {
       fixedPort === undefined,
     );
 
-    let code: string;
+    let tokenResponse: OAuthTokenResponse;
     // Saved with the token only for a client registered here without a
     // secret, so a later sign-in on the same port can reuse it.
     let reusableRedirectUri: string | undefined;
+    let reusedStoredClient = false;
     try {
       if (registersDynamically) {
         if (
@@ -1008,6 +1014,7 @@ export class MCPOAuthProvider {
             redirectUri: storedClient.redirectUri,
           };
           reusableRedirectUri = storedClient.redirectUri;
+          reusedStoredClient = true;
           debugLogger.debug('✓ Reusing the client registered for this port');
         } else if (config.redirectUri) {
           const clientRegistration = await this.registerClient(
@@ -1081,22 +1088,30 @@ export class MCPOAuthProvider {
       }
 
       // Wait for callback
-      ({ code } = await listener.response);
+      const { code } = await listener.response;
+      listener.close();
+
+      debugLogger.debug(
+        '✓ Authorization code received, exchanging for tokens...',
+      );
+
+      // Exchange code for tokens
+      tokenResponse = await this.exchangeCodeForToken(
+        config,
+        code,
+        pkceParams.codeVerifier,
+        mcpServerUrl,
+      );
+    } catch (error) {
+      // The server may have dropped the stored client; register a new one
+      // next time instead of failing the same way again.
+      if (reusedStoredClient) {
+        await this.forgetStoredLoopbackClient(serverName);
+      }
+      throw error;
     } finally {
       listener.close();
     }
-
-    debugLogger.debug(
-      '✓ Authorization code received, exchanging for tokens...',
-    );
-
-    // Exchange code for tokens
-    const tokenResponse = await this.exchangeCodeForToken(
-      config,
-      code,
-      pkceParams.codeVerifier,
-      mcpServerUrl,
-    );
 
     // Convert to our token format
     if (!tokenResponse.access_token) {
