@@ -7186,6 +7186,34 @@ describe('Server Config (config.ts)', () => {
       expect(registeredNames).not.toContain(ToolNames.ASK_USER_QUESTION);
       expect(registeredNames).not.toContain(ToolNames.ENTER_PLAN_MODE);
       expect(registeredNames).not.toContain(ToolNames.EXIT_PLAN_MODE);
+      // Nobody watches the run, so problems go into its result instead.
+      expect(registeredNames).toContain(ToolNames.REPORT_PROBLEM);
+    });
+
+    it('does not register report_problem where a person is watching', async () => {
+      const config = new Config({
+        ...baseParams,
+        interactive: true,
+        experimentalZedIntegration: false,
+        inputFormat: InputFormat.TEXT,
+      });
+      await config.initialize();
+
+      const registeredNames = (
+        ToolRegistry.prototype.registerFactory as Mock
+      ).mock.calls.map((call) => call[0]);
+      expect(registeredNames).not.toContain(ToolNames.REPORT_PROBLEM);
+    });
+
+    it('shares problem reports with derived configs', () => {
+      const config = new Config(baseParams);
+      const child = Object.create(config) as Config;
+      child.recordProblemReport({
+        kind: 'other',
+        summary: 'x',
+        at: '2026-12-08T00:00:00.000Z',
+      });
+      expect(config.getProblemReports()).toHaveLength(1);
     });
 
     it('keeps exit_plan_mode available for plan-required teammate filtering', async () => {

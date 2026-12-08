@@ -325,6 +325,23 @@ The model is told about the limits it runs against before it hits them, so it ca
 - **Single-shot vs `--input-format stream-json`:** in stream-json input mode the daemon resets the budget counters at the start of every user message; the budget is per-message, not per-process.
 - **`o1-code serve` / ACP sessions:** the daemon ACP session path does NOT currently consult `--max-wall-time` / `--max-tool-calls` from settings.json. These budgets only apply to single-shot `o1-code -p` runs and to `--input-format stream-json` sessions. (`o1-code serve` does emit the YOLO-no-sandbox warning at boot if `tools.approvalMode: 'yolo'` is set in settings.)
 
+### Problems the model reports
+
+Nobody watches a headless run, so a problem the model only works around in silence is never fixed. Headless runs give the model a `report_problem` tool for that: a broken or missing dependency, tests that fail before any change, instructions that contradict each other or the code, a tool that misbehaves, access it was not given. A report does not stop the run; the model carries on with what it can still do. Each report is in the session transcript as a tool call and, with `--output-format json` or `stream-json`, in the result message:
+
+```json
+"problem_reports": [
+  {
+    "kind": "environment",
+    "summary": "The test suite fails before any change.",
+    "details": "npm test: 3 failures in src/date.test.js",
+    "at": "2026-12-08T21:04:11.000Z"
+  }
+]
+```
+
+`kind` is one of `environment`, `instructions`, `tooling`, `access` or `other`. The field is absent when nothing was reported. Interactive sessions do not have the tool: there the model tells the person in front of it.
+
 ### Recommended combinations
 
 - **Trusted, isolated environment (ephemeral CI runner, container):** `o1-code -p "..." --yolo --max-session-turns N --max-wall-time 10m --output-format json`. Pin a turn budget and a wall-clock budget so a stuck agent can't burn through your CI minutes, and capture `--output-format json` for post-run usage / tool-call auditing.

@@ -76,7 +76,7 @@ export class RunBudgetReminders {
       !this.turnStage
     ) {
       this.turnStage = 1;
-      return `${left} of the ${maxTurns} turns this session allows are left after this one. Plan to finish inside them: bring the work to a state that builds and can be picked up, rather than starting something you cannot complete, and keep the last turn for your report.`;
+      return `${left} of the ${maxTurns} turns this session allows ${left === 1 ? 'is' : 'are'} left after this one. Plan to finish inside them: bring the work to a state that builds and can be picked up, rather than starting something you cannot complete, and keep the last turn for your report.`;
     }
     return undefined;
   }
