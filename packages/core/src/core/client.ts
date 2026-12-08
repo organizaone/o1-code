@@ -136,6 +136,8 @@ import type {
   MemoryRecallDiscardReason,
 } from '../telemetry/types.js';
 import { uiTelemetryService } from '../telemetry/uiTelemetry.js';
+import { RunBudgetReminders } from './run-budget-reminders.js';
+import { computeThresholds } from '../services/chatCompressionService.js';
 import {
   extractTurnBudgetDirectiveText,
   parseTurnBudgetDirective,
@@ -463,6 +465,9 @@ export class LlmClient {
     undo?: { sessionId: string; snapshot: UiTelemetryReplaySnapshot };
   };
   private sessionTurnCount = 0;
+  private readonly runBudgetReminders = new RunBudgetReminders();
+  /** The run start the time reminders were last measured from. */
+  private runStartedAt: number | undefined;
   /**
    * In-flight Stop-hook chains keyed by prompt id. An entry means the last
    * Stop check blocked: `has()` supplies `stop_hook_active`, and the same
@@ -2010,6 +2015,40 @@ export class LlmClient {
    * prefixes mark a call that never started; one that ran and then failed or
    * was cancelled carries a plain error and still counts.
    */
+  /**
+   * The run-limit reminders due before this request: turns left under
+   * `maxSessionTurns`, time left under a headless wall-clock budget, and the
+   * context nearing automatic compaction. Each fires once per threshold.
+   */
+  private takeRunBudgetReminders(): string[] {
+    // Optional calls: stub configs in tests may omit these getters.
+    const runStartedAt = this.config.getRunStartedAt?.();
+    if (runStartedAt !== this.runStartedAt) {
+      this.runStartedAt = runStartedAt;
+      this.runBudgetReminders.restartClock();
+    }
+    const maxWallTimeSeconds =
+      runStartedAt === undefined || this.config.isInteractive()
+        ? -1
+        : (this.config.getMaxWallTimeSeconds?.() ?? -1);
+    const { warn, auto } = computeThresholds(
+      this.config.getContentGeneratorConfig()?.contextWindowSize ??
+        DEFAULT_TOKEN_LIMIT,
+      this.config.getAutoCompactThreshold?.(),
+    );
+    return this.runBudgetReminders
+      .take({
+        turnsUsed: this.sessionTurnCount,
+        maxTurns: this.config.getMaxSessionTurns(),
+        elapsedMs: runStartedAt === undefined ? 0 : Date.now() - runStartedAt,
+        maxDurationMs: maxWallTimeSeconds > 0 ? maxWallTimeSeconds * 1000 : -1,
+        promptTokens: this.chat?.getLastPromptTokenCount?.() ?? 0,
+        compactionWarnTokens: warn,
+        compactionAutoTokens: auto,
+      })
+      .map(wrapSystemReminder);
+  }
+
   private carriesAgentToolResult(parts: ReadonlyArray<string | Part>): boolean {
     const bridgedResponseIds = new Set<string>();
     for (const part of parts) {
@@ -4418,6 +4457,10 @@ export class LlmClient {
           }
         }
 
+        if (!isGoalRuntimeTurn) {
+          systemReminders.push(...this.takeRunBudgetReminders());
+        }
+
         // Remind the model of the style its system prompt carries: the
         // section sits in the cached prompt and fades over a long
         // conversation without a nudge next to the newest user text.
@@ -4604,6 +4647,11 @@ export class LlmClient {
         if (explorationReminder) {
           // After the tool results, which must directly follow the calls.
           requestToSend.push({ text: explorationReminder });
+        }
+        if (!isGoalRuntimeTurn) {
+          for (const reminder of this.takeRunBudgetReminders()) {
+            requestToSend.push({ text: reminder });
+          }
         }
         if (activeTodoReminder) {
           const insertAt = requestToSend.findIndex(

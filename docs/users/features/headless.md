@@ -315,6 +315,8 @@ O1-Code can abort an unattended run when it crosses one of the following thresho
 | `--max-tool-calls`    | `model.maxToolCalls`       | Cumulative top-level tool calls dispatched by the main run loop (counts successes _and_ failures — the model still consumes tokens on errors). See "Scope" below for subagent / structured-output exemptions. |
 | `--max-session-turns` | `model.maxSessionTurns`    | Number of user/model/tool turns; pre-existing. Exits with code 53 on overrun (distinct from budget exit 55).                                                                                                  |
 
+The model is told about the limits it runs against before it hits them, so it can leave the work in a state someone can pick up instead of stopping mid-edit: once when a quarter of `--max-session-turns` is left and again on the last turn, at 50%, 75% and 90% of `--max-wall-time`, and once when the conversation nears automatic compaction (in interactive sessions too).
+
 #### Scope
 
 - **`--max-tool-calls` counts top-level dispatches only.** When the model calls the `agent` tool, the dispatch counts as **1**; inner tool calls performed by the spawned subagent are **not** counted. A model that funnels work through subagents can do unbounded inner work under a small top-level budget. Combine with `--exclude-tools agent` if you need a tighter cap.

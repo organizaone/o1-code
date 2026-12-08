@@ -2906,6 +2906,7 @@ export class Config {
   private readonly goalActiveTimeBudgetGrantMs: number;
   private readonly maxSubagentDepth: number;
   private readonly maxWallTimeSeconds: number;
+  private runStartedAt: number | undefined;
   private readonly maxToolCalls: number;
   private readonly clearContextOnIdle: ClearContextOnIdleSettings;
   private readonly sessionTokenLimit: number;
@@ -6751,6 +6752,19 @@ export class Config {
 
   getMaxWallTimeSeconds(): number {
     return this.maxWallTimeSeconds;
+  }
+
+  /**
+   * When the wall-clock budget of the current headless run started, as the
+   * run's budget enforcer records it; undefined outside such a run. In
+   * stream-json input every message is a run of its own.
+   */
+  getRunStartedAt(): number | undefined {
+    return this.runStartedAt;
+  }
+
+  markRunStarted(at = Date.now()): void {
+    this.runStartedAt = at;
   }
 
   getMaxToolCalls(): number {
