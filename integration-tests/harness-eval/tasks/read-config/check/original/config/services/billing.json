@@ -1,0 +1,12 @@
+{
+  "retries": 2,
+  "allowEnvOverrides": false,
+  "environments": {
+    "production": {
+      "retries": 7
+    },
+    "staging": {
+      "retries": 2
+    }
+  }
+}

@@ -14,6 +14,8 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +37,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const evalDir = resolve(here, '..', '..', 'integration-tests', 'harness-eval');
 const tasksDir = join(evalDir, 'tasks');
 const fixturesDir = join(evalDir, 'fixtures');
+const FIRST_THREE = ['add-slugify', 'fix-range', 'rename-total'];
 
 // Stands in for dist/cli.js: fixes the range bug when asked to, can hang, and
 // reports which system prompt override it was given.
@@ -196,10 +199,7 @@ test('planRuns puts the repetition outermost', () => {
 
 test('the shipped tasks load and their fixtures exist', () => {
   const tasks = loadTasks(tasksDir, fixturesDir);
-  assert.deepEqual(
-    tasks.map((t) => t.id),
-    ['add-slugify', 'fix-range', 'rename-total'],
-  );
+  assert.ok(tasks.length >= 12, `${tasks.length} tasks`);
   for (const task of tasks)
     assert.ok(task.checkDir, `${task.id} has hidden checks`);
   assert.throws(
@@ -211,7 +211,7 @@ test('the shipped tasks load and their fixtures exist', () => {
 test('a run records pass/fail, usage, cost, turns and writes the report', async () => {
   const s = scratch();
   try {
-    const data = await runEval(baseConfig(s), () => {});
+    const data = await runEval(baseConfig(s, { only: FIRST_THREE }), () => {});
     const byTask = Object.fromEntries(data.runs.map((r) => [r.task, r]));
     assert.equal(byTask['fix-range'].status, 'pass');
     assert.equal(byTask['add-slugify'].status, 'fail');
@@ -247,8 +247,9 @@ test('the cost cap stops scheduling and says so', async () => {
   const s = scratch();
   try {
     const logs = [];
-    const data = await runEval(baseConfig(s, { maxCostUsd: 1 }), (line) =>
-      logs.push(line),
+    const data = await runEval(
+      baseConfig(s, { maxCostUsd: 1, only: FIRST_THREE }),
+      (line) => logs.push(line),
     );
     assert.equal(data.runs.filter((r) => r.status !== 'skipped').length, 1);
     assert.equal(data.runs.filter((r) => r.status === 'skipped').length, 2);
@@ -424,3 +425,49 @@ test('processes the agent left in the background are killed when its run ends', 
     rmSync(s.dir, { recursive: true, force: true });
   }
 });
+
+// Every shipped task must fail as shipped and pass with its reference
+// solution, so a check that is too loose or too strict shows up here and not
+// as a misleading pass rate.
+function runTaskCheck(task, overlay) {
+  const dir = mkdtempSync(join(tmpdir(), `harness-eval-task-${task.id}-`));
+  try {
+    cpSync(task.fixtureDir, dir, { recursive: true });
+    if (overlay) {
+      cpSync(overlay, dir, { recursive: true });
+      // Files the solution deletes, one path per line.
+      const removals = `${overlay}.remove`;
+      if (existsSync(removals)) {
+        for (const line of readFileSync(removals, 'utf8').split('\n')) {
+          if (line.trim()) rmSync(join(dir, line.trim()), { force: true });
+        }
+      }
+    }
+    if (task.checkDir)
+      cpSync(task.checkDir, join(dir, '.harness-check'), { recursive: true });
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync('/bin/sh', ['-c', task.check], {
+      cwd: dir,
+      env,
+      encoding: 'utf8',
+    });
+    return { status: r.status, output: r.stdout + r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+for (const task of loadTasks(tasksDir, fixturesDir)) {
+  test(
+    `task ${task.id}: the check fails as shipped and passes when solved`,
+    { skip: process.platform === 'win32' },
+    () => {
+      const solution = join(tasksDir, task.id, 'solution');
+      assert.ok(existsSync(solution), `${task.id} has a reference solution`);
+      assert.notEqual(runTaskCheck(task).status, 0, 'unsolved fixture fails');
+      const solved = runTaskCheck(task, solution);
+      assert.equal(solved.status, 0, solved.output);
+    },
+  );
+}

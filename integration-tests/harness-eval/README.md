@@ -60,3 +60,9 @@ A task is a directory under `tasks/` with a `task.json`:
 The fixture is copied into a fresh temporary git repository for each run. Files in the task's
 `check/` directory are copied into `.harness-check/` after the agent is done, over anything it put
 there, so the check cannot be passed by editing it. Keep fixtures small and free of dependencies.
+
+Each task also has a reference solution in `solution/`: files laid over the fixture, plus an optional
+`solution.remove` next to it that lists files the solution deletes. `scripts/o1/harness-eval.test.mjs`
+checks that every task fails as shipped and passes with its solution, so a check that is too loose
+or too strict is caught before it skews a pass rate. The runner never shows the solution to the
+agent.

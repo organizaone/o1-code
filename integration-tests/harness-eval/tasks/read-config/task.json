@@ -1,0 +1,6 @@
+{
+  "prompt": "In this project, what is the effective retry count of the billing service in the production environment? Work it out from the code and the configuration (the docs may be out of date). Write only the number to a new file ANSWER.txt and change no other file.",
+  "fixture": "read-config",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 300
+}

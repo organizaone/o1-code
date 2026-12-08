@@ -1,0 +1,6 @@
+{
+  "prompt": "Rename the event user.created to account.created everywhere: the event name, its handler module and every place that refers to them, tests included. Behavior must stay the same and the tests must pass.",
+  "fixture": "rename-event",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}

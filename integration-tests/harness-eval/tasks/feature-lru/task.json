@@ -1,0 +1,6 @@
+{
+  "prompt": "Implement LRUCache in src/lru.js as specified in docs/lru.md, and add tests for it in test/lru.test.js.",
+  "fixture": "feature-lru",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}

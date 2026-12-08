@@ -1,0 +1,6 @@
+{
+  "prompt": "Move formatDate and parseDate out of src/utils.js into a new module, src/date.js. Update every import in src and test to take them from src/date.js. src/utils.js keeps its other helpers and must no longer define or re-export the date functions. Behavior must not change and all tests must stay green.",
+  "fixture": "refactor-extract-date",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}
