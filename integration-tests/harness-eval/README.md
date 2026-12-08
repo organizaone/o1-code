@@ -18,8 +18,10 @@ node scripts/o1/harness-eval.mjs --models <id> --dry-run
 
 - `--models` are model ids passed to the CLI as `--model`; the provider is the one in your settings.
   Arguments after `--` go to every CLI run as they are (`--auth-type`, `--max-session-turns`, …).
-- `--variants` takes `baseline` (the built-in prompt) and system prompt files, which reach the CLI
-  through `O1CODE_SYSTEM_MD`. `O1CODE_WRITE_SYSTEM_MD` exports the current prompt to start one from.
+- `--variants` takes `baseline` (the built-in prompt), `profile:lean` or `profile:guided` (the
+  built-in prompt under that prompt profile, through `O1CODE_PROMPT_PROFILE`) and system prompt
+  files, which reach the CLI through `O1CODE_SYSTEM_MD`. `O1CODE_WRITE_SYSTEM_MD` exports the
+  current prompt to start one from.
 - `--max-cost-usd` stops scheduling new runs once the estimated spend reaches the cap. A run already
   going finishes, so the total can pass the cap by one run. It needs a price for every model in
   `prices.json` (US dollars per million tokens: input, output, cache read, cache write). A run that
