@@ -489,6 +489,153 @@ describe('MCPOAuthProvider', () => {
       );
     });
 
+    it('registers at the endpoint found through WWW-Authenticate when the issuer has a path', async () => {
+      const config: MCPOAuthConfig = { ...mockConfig };
+      delete config.clientId;
+      delete config.clientSecret;
+      delete config.authorizationUrl;
+      delete config.tokenUrl;
+      delete config.registrationUrl;
+
+      const issuer = 'https://project.example.co/auth/v1';
+      const mcpUrl = 'https://api.example.app/functions/v1/mcp';
+      const resourceMetadataUrl = `${mcpUrl}/.well-known/oauth-protected-resource`;
+      const json = (body: unknown) =>
+        createMockResponse({
+          ok: true,
+          contentType: 'application/json',
+          text: JSON.stringify(body),
+          json: body,
+        });
+      const routes: Record<string, () => unknown> = {
+        [mcpUrl]: () => ({
+          ok: false,
+          status: 401,
+          headers: {
+            get: (name: string) =>
+              name.toLowerCase() === 'www-authenticate'
+                ? `Bearer resource_metadata="${resourceMetadataUrl}"`
+                : null,
+          },
+        }),
+        [resourceMetadataUrl]: () =>
+          json({ resource: mcpUrl, authorization_servers: [issuer] }),
+        // Only the path-inserted document exists; the origin's are 404.
+        'https://project.example.co/.well-known/oauth-authorization-server/auth/v1':
+          () =>
+            json({
+              issuer,
+              authorization_endpoint: `${issuer}/oauth/authorize`,
+              token_endpoint: `${issuer}/oauth/token`,
+              registration_endpoint: `${issuer}/oauth/clients/register`,
+            }),
+        [`${issuer}/oauth/clients/register`]: () =>
+          json({
+            client_id: 'dynamic_client_id',
+            redirect_uris: ['http://localhost:7777/oauth/callback'],
+            grant_types: ['authorization_code', 'refresh_token'],
+            response_types: ['code'],
+            token_endpoint_auth_method: 'none',
+          }),
+        [`${issuer}/oauth/token`]: () => json(mockTokenResponse),
+      };
+      mockFetch.mockImplementation(async (input: string | URL) => {
+        const route = routes[String(input)];
+        return route ? route() : createMockResponse({ ok: false, status: 404 });
+      });
+
+      let callbackHandler: unknown;
+      vi.mocked(http.createServer).mockImplementation((handler) => {
+        callbackHandler = handler;
+        return mockHttpServer as unknown as http.Server;
+      });
+      mockHttpServer.listen.mockImplementation((port, callback) => {
+        callback?.();
+        setTimeout(() => {
+          (callbackHandler as (req: unknown, res: unknown) => void)(
+            {
+              url: '/oauth/callback?code=auth_code_123&state=bW9ja19zdGF0ZV8xNl9ieXRlcw',
+            },
+            { writeHead: vi.fn(), end: vi.fn() },
+          );
+        }, 10);
+      });
+
+      const authProvider = new MCPOAuthProvider();
+      await authProvider.authenticate('o1-lists', config, mcpUrl);
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        `${issuer}/oauth/clients/register`,
+        expect.objectContaining({ method: 'POST' }),
+      );
+      expect(mockFetch).not.toHaveBeenCalledWith(
+        'https://project.example.co/.well-known/oauth-authorization-server',
+      );
+    });
+
+    it('finds the registration endpoint of a configured authorization URL whose issuer has a path', async () => {
+      const issuer = 'https://project.example.co/auth/v1';
+      const config: MCPOAuthConfig = {
+        authorizationUrl: `${issuer}/oauth/authorize`,
+        tokenUrl: `${issuer}/oauth/token`,
+        scopes: [],
+      };
+      const json = (body: unknown) =>
+        createMockResponse({
+          ok: true,
+          contentType: 'application/json',
+          text: JSON.stringify(body),
+          json: body,
+        });
+      const routes: Record<string, () => unknown> = {
+        'https://project.example.co/.well-known/oauth-authorization-server/auth/v1':
+          () =>
+            json({
+              issuer,
+              authorization_endpoint: `${issuer}/oauth/authorize`,
+              token_endpoint: `${issuer}/oauth/token`,
+              registration_endpoint: `${issuer}/oauth/clients/register`,
+            }),
+        [`${issuer}/oauth/clients/register`]: () =>
+          json({
+            client_id: 'dynamic_client_id',
+            redirect_uris: ['http://localhost:7777/oauth/callback'],
+            grant_types: ['authorization_code', 'refresh_token'],
+            response_types: ['code'],
+            token_endpoint_auth_method: 'none',
+          }),
+        [`${issuer}/oauth/token`]: () => json(mockTokenResponse),
+      };
+      mockFetch.mockImplementation(async (input: string | URL) => {
+        const route = routes[String(input)];
+        return route ? route() : createMockResponse({ ok: false, status: 404 });
+      });
+
+      let callbackHandler: unknown;
+      vi.mocked(http.createServer).mockImplementation((handler) => {
+        callbackHandler = handler;
+        return mockHttpServer as unknown as http.Server;
+      });
+      mockHttpServer.listen.mockImplementation((port, callback) => {
+        callback?.();
+        setTimeout(() => {
+          (callbackHandler as (req: unknown, res: unknown) => void)(
+            {
+              url: '/oauth/callback?code=auth_code_123&state=bW9ja19zdGF0ZV8xNl9ieXRlcw',
+            },
+            { writeHead: vi.fn(), end: vi.fn() },
+          );
+        }, 10);
+      });
+
+      await new MCPOAuthProvider().authenticate('o1-lists', config);
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        `${issuer}/oauth/clients/register`,
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
     it('should perform dynamic client registration when no client ID is provided but registration URL is provided', async () => {
       const configWithoutClient: MCPOAuthConfig = {
         ...mockConfig,

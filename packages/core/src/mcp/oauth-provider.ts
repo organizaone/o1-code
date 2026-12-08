@@ -745,6 +745,11 @@ export class MCPOAuthProvider {
                 authorizationUrl: discoveredConfig.authorizationUrl,
                 tokenUrl: discoveredConfig.tokenUrl,
                 scopes: discoveredConfig.scopes || config.scopes || [],
+                // Keep the registration endpoint found here, unless the user
+                // set one: rediscovering it later from the authorization URL
+                // alone loses an issuer path.
+                registrationUrl:
+                  config.registrationUrl ?? discoveredConfig.registrationUrl,
                 // Preserve existing client credentials
                 clientId: config.clientId,
                 clientSecret: config.clientSecret,
@@ -798,14 +803,14 @@ export class MCPOAuthProvider {
           );
         }
 
-        const authUrl = new URL(config.authorizationUrl);
-        const serverUrl = `${authUrl.protocol}//${authUrl.host}`;
-
         debugLogger.debug('→ Attempting dynamic client registration...');
 
-        // Get the authorization server metadata for registration
+        // The issuer may carry a path (e.g. /auth/v1): look for it along the
+        // authorization URL's path before falling back to its origin.
         const authServerMetadata =
-          await OAuthUtils.discoverAuthorizationServerMetadata(serverUrl);
+          await OAuthUtils.discoverAuthorizationServerMetadataForEndpoint(
+            config.authorizationUrl,
+          );
 
         if (!authServerMetadata) {
           throw new Error(

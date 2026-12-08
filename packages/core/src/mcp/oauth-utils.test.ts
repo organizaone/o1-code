@@ -142,6 +142,106 @@ describe('OAuthUtils', () => {
     });
   });
 
+  describe('discoverAuthorizationServerMetadataForEndpoint', () => {
+    const issuer = 'https://project.example.co/auth/v1';
+    const metadata: OAuthAuthorizationServerMetadata = {
+      issuer,
+      authorization_endpoint: `${issuer}/oauth/authorize`,
+      token_endpoint: `${issuer}/oauth/token`,
+      registration_endpoint: `${issuer}/oauth/clients/register`,
+    };
+
+    it('finds an issuer with a path along the endpoint path', async () => {
+      mockFetch.mockImplementation(async (url: string) =>
+        url ===
+        'https://project.example.co/.well-known/oauth-authorization-server/auth/v1'
+          ? { ok: true, json: () => Promise.resolve(metadata) }
+          : { ok: false },
+      );
+
+      const result =
+        await OAuthUtils.discoverAuthorizationServerMetadataForEndpoint(
+          `${issuer}/oauth/authorize`,
+        );
+
+      expect(result).toEqual(metadata);
+      // The deeper prefix /auth/v1/oauth is tried first and is not the issuer.
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://project.example.co/.well-known/oauth-authorization-server/auth/v1/oauth',
+      );
+    });
+
+    it('skips a document whose issuer is not the tried prefix', async () => {
+      mockFetch.mockImplementation(async (url: string) =>
+        url.startsWith(
+          'https://project.example.co/.well-known/oauth-authorization-server/auth/v1/oauth',
+        )
+          ? {
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  ...metadata,
+                  issuer: 'https://other.example',
+                }),
+            }
+          : url ===
+              'https://project.example.co/.well-known/oauth-authorization-server/auth/v1'
+            ? { ok: true, json: () => Promise.resolve(metadata) }
+            : { ok: false },
+      );
+
+      const result =
+        await OAuthUtils.discoverAuthorizationServerMetadataForEndpoint(
+          `${issuer}/oauth/authorize`,
+        );
+
+      expect(result?.issuer).toBe(issuer);
+    });
+
+    it('skips a document for the prefix that does not own the endpoint', async () => {
+      mockFetch.mockImplementation(async (url: string) =>
+        url ===
+        'https://project.example.co/.well-known/oauth-authorization-server/auth/v1'
+          ? {
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  ...metadata,
+                  authorization_endpoint: `${issuer}/elsewhere`,
+                }),
+            }
+          : { ok: false },
+      );
+
+      const result =
+        await OAuthUtils.discoverAuthorizationServerMetadataForEndpoint(
+          `${issuer}/oauth/authorize`,
+        );
+
+      expect(result).toBeNull();
+    });
+
+    it('falls back to the origin when no path prefix is an issuer', async () => {
+      const rootMetadata = { ...metadata, issuer: 'https://auth.example.com' };
+      mockFetch.mockImplementation(async (url: string) =>
+        url ===
+        'https://auth.example.com/.well-known/oauth-authorization-server'
+          ? { ok: true, json: () => Promise.resolve(rootMetadata) }
+          : { ok: false },
+      );
+
+      const result =
+        await OAuthUtils.discoverAuthorizationServerMetadataForEndpoint(
+          'https://auth.example.com/oauth2/v1/authorize',
+        );
+
+      expect(result).toEqual(rootMetadata);
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://auth.example.com/oauth2/v1/.well-known/openid-configuration',
+      );
+    });
+  });
+
   describe('discoverAuthorizationServerMetadata', () => {
     const mockAuthServerMetadata: OAuthAuthorizationServerMetadata = {
       issuer: 'https://auth.example.com',
