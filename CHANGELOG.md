@@ -30,6 +30,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `/advisor`, no longer refuse to run as if a response or tool call were in progress.
 - Footer: after switching from a GitHub Copilot model to one billed by tokens, the usage counts
   tokens again instead of staying on the previous AI Credits.
+- MCP sign-in with OAuth now works when the authorization server's address has a path, as
+  Supabase Auth's `/auth/v1` does. It stopped before opening the browser with "Failed to fetch
+  authorization server metadata for client registration".
 
 ## [0.37.0] - 2026-12-06
 

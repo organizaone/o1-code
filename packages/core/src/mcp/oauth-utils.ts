@@ -10,6 +10,15 @@ import { createDebugLogger } from '../utils/debugLogger.js';
 
 const debugLogger = createDebugLogger('MCP_OAUTH');
 
+// A trailing slash is the one difference tolerated: servers publish
+// `https://host/path/` and `https://host/path` for the same issuer.
+function sameIssuer(declared: unknown, expected: string): boolean {
+  return (
+    typeof declared === 'string' &&
+    declared.replace(/\/+$/, '') === expected.replace(/\/+$/, '')
+  );
+}
+
 function splitAuthParams(value: string): string[] {
   const params: string[] = [];
   let start = 0;
@@ -289,6 +298,47 @@ export class OAuthUtils {
       `Metadata discovery failed for authorization server ${authServerUrl}`,
     );
     return null;
+  }
+
+  /**
+   * Discover the metadata of the authorization server that owns an endpoint
+   * (such as its authorization URL) when the issuer is not known. The issuer
+   * may carry a path, as `https://host/auth/v1` does: each prefix of the
+   * endpoint's path is tried as the issuer, deepest first, and a document is
+   * taken only when its `issuer` is that prefix (RFC 8414 §3.3). The origin
+   * comes last.
+   *
+   * @param endpointUrl An endpoint of the authorization server
+   * @returns The authorization server metadata or null if not found
+   */
+  static async discoverAuthorizationServerMetadataForEndpoint(
+    endpointUrl: string,
+  ): Promise<OAuthAuthorizationServerMetadata | null> {
+    const url = new URL(endpointUrl);
+    const segments = url.pathname.split('/').filter(Boolean);
+    // The last segment names the endpoint itself, never the issuer.
+    for (let depth = segments.length - 1; depth >= 1; depth--) {
+      const path = `/${segments.slice(0, depth).join('/')}`;
+      const issuer = `${url.origin}${path}`;
+      for (const endpoint of [
+        `${url.origin}/.well-known/oauth-authorization-server${path}`,
+        `${url.origin}/.well-known/openid-configuration${path}`,
+        `${issuer}/.well-known/openid-configuration`,
+      ]) {
+        const metadata = await this.fetchAuthorizationServerMetadata(endpoint);
+        // The document must name the tried prefix as its issuer and own the
+        // endpoint we started from, so another tenant's path on the same
+        // host cannot hand over its registration endpoint.
+        if (
+          metadata &&
+          sameIssuer(metadata.issuer, issuer) &&
+          metadata.authorization_endpoint === endpointUrl
+        ) {
+          return metadata;
+        }
+      }
+    }
+    return this.discoverAuthorizationServerMetadata(url.origin);
   }
 
   /**
