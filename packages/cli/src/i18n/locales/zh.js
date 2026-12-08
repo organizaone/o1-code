@@ -1652,6 +1652,8 @@ export default {
     '由于压缩摘要被截断，无法压缩聊天历史。',
   'Could not compress chat history due to an API error.':
     '由于 API 错误，无法压缩聊天历史。',
+  'Could not compress chat history because the model refused the compression request.':
+    '模型拒绝了压缩请求，无法压缩聊天历史。',
   // ============================================================================
   // Commands - Directory
   // ============================================================================

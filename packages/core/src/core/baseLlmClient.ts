@@ -14,7 +14,10 @@ import type {
   Tool,
   Schema,
 } from '@google/genai';
-import { FunctionCallingConfigMode } from './genai-compat.js';
+import {
+  type FinishReason,
+  FunctionCallingConfigMode,
+} from './genai-compat.js';
 import type { Config } from '../config/config.js';
 import type {
   ContentGenerator,
@@ -315,6 +318,12 @@ export interface GenerateTextResult {
   usage: GenerateContentResponseUsageMetadata | undefined;
   /** Whether the response contained a function call. No call is executed here. */
   hadToolCall?: boolean;
+  /**
+   * The last finish reason the provider reported. SAFETY (and its family)
+   * marks a refusal, which can come with empty text; callers that need a
+   * real answer must check it rather than read empty text as success.
+   */
+  finishReason?: FinishReason;
 }
 
 /**
@@ -661,14 +670,17 @@ export class BaseLlmClient {
             let text = '';
             let usage: GenerateContentResponseUsageMetadata | undefined;
             let hadToolCall = false;
+            let finishReason: FinishReason | undefined;
             for await (const chunk of responseStream) {
               text += getResponseText(chunk) ?? '';
               hadToolCall ||= (getFunctionCalls(chunk)?.length ?? 0) > 0;
+              finishReason =
+                chunk.candidates?.[0]?.finishReason ?? finishReason;
               if (chunk.usageMetadata) {
                 usage = chunk.usageMetadata;
               }
             }
-            return { text, usage, hadToolCall };
+            return { text, usage, hadToolCall, finishReason };
           }
         : async () => {
             const result = await contentGenerator.generateContent(
@@ -679,6 +691,7 @@ export class BaseLlmClient {
               text: getResponseText(result) ?? '',
               usage: result.usageMetadata,
               hadToolCall: (getFunctionCalls(result)?.length ?? 0) > 0,
+              finishReason: result.candidates?.[0]?.finishReason,
             };
           };
 
@@ -713,6 +726,7 @@ export class BaseLlmClient {
         text: result.text.trim(),
         usage: result.usage,
         hadToolCall: result.hadToolCall,
+        finishReason: result.finishReason,
       };
     } catch (error) {
       if (abortSignal.aborted) {

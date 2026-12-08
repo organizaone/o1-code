@@ -2080,12 +2080,16 @@ describe('getCompressionPrompt', () => {
     expect(prompt).toContain('<next_step>');
   });
 
-  it('instructs the model to wrap reasoning in an <analysis> block', () => {
+  it('does not ask the model to write out its reasoning', () => {
+    // Newer models refuse a request to write their reasoning in a block
+    // (stop_reason "refusal", category "reasoning_extraction"), which left
+    // every compaction with an empty summary. The word check is deliberately
+    // broad: any mention of reasoning in this prompt deserves a second look.
     const prompt = getCompressionPrompt();
-    expect(prompt).toContain('<analysis>');
-    // Must signal that <analysis> is stripped (so the model knows it is a
-    // drafting scratchpad, not part of the final summary).
-    expect(prompt).toMatch(/<analysis>.*stripped|stripped.*<analysis>/is);
+    expect(prompt).not.toContain('<analysis>');
+    expect(prompt).not.toMatch(
+      /\breasoning\b|scratchpad|chain[- ]of[- ]thought/i,
+    );
   });
 
   it('asks for the <all_user_messages> section to be chronological and inclusive', () => {

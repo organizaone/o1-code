@@ -7,6 +7,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `/compress` and automatic compaction work again with newer models such as claude-fable-5-2, which
+  refused the summary request. When a model refuses, the message now says so instead of reporting
+  an empty summary.
+
 ## [0.38.0] - 2026-12-08
 
 ### Added

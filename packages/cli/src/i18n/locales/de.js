@@ -1092,6 +1092,8 @@ export default {
     'Chatverlauf konnte nicht komprimiert werden, da die Komprimierungszusammenfassung abgeschnitten wurde.',
   'Could not compress chat history due to an API error.':
     'Chatverlauf konnte aufgrund eines API-Fehlers nicht komprimiert werden.',
+  'Could not compress chat history because the model refused the compression request.':
+    'Chatverlauf konnte nicht komprimiert werden, weil das Modell die Komprimierungsanfrage abgelehnt hat.',
   // ============================================================================
   // Commands - Directory
   // ============================================================================

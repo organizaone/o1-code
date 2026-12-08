@@ -12,6 +12,7 @@ import type {
   Part,
 } from '@google/genai';
 import type { Config } from '../config/config.js';
+import type { FinishReason } from '../core/genai-compat.js';
 import { DEFAULT_O1CODE_MODEL } from './default-model.js';
 import { SchemaValidator } from './schemaValidator.js';
 import type { GatewayOperationPurpose } from '../providers/gateway-request.js';
@@ -150,6 +151,8 @@ export interface SideQueryTextOptions {
 export interface SideQueryTextResult {
   text: string;
   usage: GenerateContentResponseUsageMetadata | undefined;
+  /** The provider's last finish reason; see GenerateTextResult. */
+  finishReason?: FinishReason;
 }
 
 export type SideQueryOptions<TResponse> = SideQueryJsonOptions<TResponse>;

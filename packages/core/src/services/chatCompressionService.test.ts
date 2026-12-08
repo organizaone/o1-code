@@ -19,7 +19,7 @@ import {
   PAYLOAD_OVERFLOW_SIDE_QUERY_TEXT_CAP,
 } from './chatCompressionService.js';
 import type { Content } from '@google/genai';
-import { CompressionStatus } from '../core/turn.js';
+import { CompressionStatus, isCompressionFailureStatus } from '../core/turn.js';
 import { uiTelemetryService } from '../telemetry/uiTelemetry.js';
 import { tokenLimit } from '../core/tokenLimits.js';
 import type { LlmChat } from '../core/llm-chat.js';
@@ -408,6 +408,90 @@ describe('ChatCompressionService', () => {
       CompressionStatus.COMPRESSION_FAILED_EMPTY_SUMMARY,
     );
     expect(result.newHistory).toBeNull();
+  });
+
+  describe('when the model refuses the compression request', () => {
+    const refusalHistory: Content[] = [
+      { role: 'user', parts: [{ text: 'do the thing' }] },
+      { role: 'model', parts: [{ text: 'working' }] },
+      { role: 'user', parts: [{ text: 'continue' }] },
+      { role: 'model', parts: [{ text: 'more' }] },
+    ];
+
+    async function compressWith(response: {
+      text: string;
+      finishReason?: string;
+    }) {
+      vi.mocked(mockChat.getHistory).mockReturnValue(refusalHistory);
+      const generateText = vi.fn().mockResolvedValue({
+        ...response,
+        usage: {
+          promptTokenCount: 49_000,
+          candidatesTokenCount: 0,
+          totalTokenCount: 49_000,
+        },
+      });
+      vi.mocked(mockConfig.getBaseLlmClient).mockReturnValue({
+        generateText,
+      } as unknown as BaseLlmClient);
+      const result = await service.compress(mockChat, {
+        promptId: mockPromptId,
+        force: true,
+        config: mockConfig,
+        consecutiveFailures: 0,
+        originalTokenCount: 100_000,
+      });
+      return { result, generateText };
+    }
+
+    it('fails with an explicit refusal status instead of an empty summary', async () => {
+      // Anthropic stop_reason "refusal" maps to SAFETY and comes with zero
+      // output tokens; it used to surface as "the summary was empty".
+      const { result } = await compressWith({
+        text: '',
+        finishReason: 'SAFETY',
+      });
+
+      expect(result.info.compressionStatus).toBe(
+        CompressionStatus.COMPRESSION_FAILED_REFUSED,
+      );
+      expect(result.newHistory).toBeNull();
+      expect(isCompressionFailureStatus(result.info.compressionStatus)).toBe(
+        true,
+      );
+    });
+
+    it('drops a refused response even when it carries snapshot text', async () => {
+      const { result } = await compressWith({
+        text: '<state_snapshot>partial</state_snapshot>',
+        finishReason: 'SAFETY',
+      });
+
+      expect(result.info.compressionStatus).toBe(
+        CompressionStatus.COMPRESSION_FAILED_REFUSED,
+      );
+      expect(result.newHistory).toBeNull();
+    });
+
+    it('does not ask the model for an <analysis> block', async () => {
+      const { generateText } = await compressWith({
+        text: '',
+        finishReason: 'SAFETY',
+      });
+
+      expect(generateText).toHaveBeenCalled();
+      for (const [request] of generateText.mock.calls) {
+        const contents = request.contents as Content[];
+        const lastText = (contents.at(-1)?.parts ?? [])
+          .map((part) => part.text ?? '')
+          .join('');
+        expect(lastText).toContain('<state_snapshot>');
+        expect(lastText).not.toContain('<analysis>');
+        expect(JSON.stringify(request.systemInstruction ?? '')).not.toContain(
+          '<analysis>',
+        );
+      }
+    });
   });
 
   it('manual /compress strips a trailing orphaned functionCall from the post-compact history', async () => {
@@ -2977,6 +3061,32 @@ describe('ChatCompressionService.compress cache sharing', () => {
       }),
     ).rejects.toThrow();
     expect(coldSpy).not.toHaveBeenCalled();
+  });
+
+  it('reports a refused cache-sharing request without retrying cold', async () => {
+    const { chat, config, generateText } = makeFixture();
+    generateText.mockResolvedValue({
+      text: '',
+      usage: {},
+      hadToolCall: false,
+      finishReason: 'SAFETY',
+    });
+    const coldSpy = vi.spyOn(sideQueryModule, 'runSideQuery');
+
+    const result = await new ChatCompressionService().compress(chat, {
+      promptId: 'p',
+      force: true,
+      config,
+      consecutiveFailures: 0,
+      originalTokenCount: 180_000,
+    });
+
+    expect(generateText).toHaveBeenCalledTimes(1);
+    expect(coldSpy).not.toHaveBeenCalled();
+    expect(result.info.compressionStatus).toBe(
+      CompressionStatus.COMPRESSION_FAILED_REFUSED,
+    );
+    expect(result.newHistory).toBeNull();
   });
 
   it('falls back once when the cache-sharing request fails', async () => {

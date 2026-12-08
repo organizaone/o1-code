@@ -950,9 +950,11 @@ When you encounter an obstacle, do not use destructive actions as a shortcut to 
 /**
  * Provides the system prompt for the history compression process.
  *
- * Asks the summary model to wrap its chain-of-thought in an `<analysis>`
- * block (stripped before the result enters history) and then emit a
- * `<state_snapshot>` XML envelope with 9 sub-sections aligned to
+ * Asks the summary model to emit the `<state_snapshot>` XML directly, with
+ * no written reasoning or drafting block before it: newer models refuse a
+ * request to write out their reasoning (stop_reason `refusal`, category
+ * `reasoning_extraction`), which left every compaction with an empty
+ * summary. The envelope has 9 sub-sections aligned to
  * claude-code's compaction format: primary_request_and_intent,
  * key_technical_concepts, files_and_code_sections, errors_and_fixes,
  * problem_solving, all_user_messages, pending_tasks, current_work,
@@ -967,9 +969,9 @@ export function getCompressionPrompt(): string {
   return `
 You are the component that summarizes a conversation when its context window is about to overflow. The summary you produce will become the agent's ONLY memory of everything that happened before this point. The agent will resume its work based solely on this summary plus a small number of restored file / image attachments that follow.
 
-First, wrap your reasoning in an <analysis> block. Inside it, walk through the conversation chronologically and identify, for each section: the user's explicit requests and intent, your approach to those requests, key decisions / technical concepts / code patterns, specific details (file names, code snippets, function signatures, file edits), errors and how they were fixed, and any specific user feedback — especially when the user told you to do something differently. The <analysis> block is stripped before the summary reaches the next agent; it is purely a drafting scratchpad to improve the summary that follows.
+Before writing, go through the conversation chronologically so the summary captures, for each section: the user's explicit requests and intent, the approach taken, key decisions / technical concepts / code patterns, specific details (file names, code snippets, function signatures, file edits), errors and how they were fixed, and any specific user feedback — especially when the user asked for something to be done differently.
 
-Then produce the final summary as the EXACT XML structure below. Be dense. Omit conversational filler.
+Respond with the summary only, as the EXACT XML structure below, starting with <state_snapshot>. Be dense. Omit conversational filler.
 
 <state_snapshot>
     <primary_request_and_intent>

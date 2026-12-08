@@ -76,6 +76,10 @@ export function getCompressionStatusText({
       );
     case CompressionStatus.COMPRESSION_FAILED_API_ERROR:
       return t('Could not compress chat history due to an API error.');
+    case CompressionStatus.COMPRESSION_FAILED_REFUSED:
+      return t(
+        'Could not compress chat history because the model refused the compression request.',
+      );
     case CompressionStatus.NOOP:
       return 'Nothing to compress.';
     default:

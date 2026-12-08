@@ -1232,6 +1232,8 @@ export default {
     "Impossible de compresser l'historique du chat, car le résumé de compression a été tronqué.",
   'Could not compress chat history due to an API error.':
     "Impossible de compresser l'historique du chat en raison d'une erreur d'API.",
+  'Could not compress chat history because the model refused the compression request.':
+    "Impossible de compresser l'historique du chat, car le modèle a refusé la demande de compression.",
   // ============================================================================
   // Commandes - Répertoire
   // ============================================================================
