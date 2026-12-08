@@ -109,6 +109,12 @@ describe('AccountMenu', () => {
     );
   });
 
+  it('does not offer an account page that is not https', async () => {
+    render({ account: { ...signedIn, accountUrl: 'javascript:alert(1)' } });
+    const menu = await openMenu();
+    expect(menu.textContent).not.toContain('Manage account');
+  });
+
   it('confirms before signing out and closes once the daemon answered', async () => {
     const props = render();
     const menu = await openMenu();

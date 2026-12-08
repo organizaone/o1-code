@@ -645,6 +645,8 @@ export class OrganizaOneLoginFlows {
     let deps: LoginFlowDeps | undefined;
     const run = async () => {
       deps = await this.loadDeps();
+      // A cancel while the modules loaded must not open the tunnel at all.
+      if (!this.live(flow)) return;
       this.update(flow, { status: 'working', stage: 'listing' });
       const session = await deps.openO1Connect();
       let check: ProviderKeyCheck;

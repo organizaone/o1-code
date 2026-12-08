@@ -77,6 +77,16 @@ function initialOf(account: DaemonAuthAccount | null): string {
   return name?.trim().charAt(0).toUpperCase() || '?';
 }
 
+/** The daemon already sends https only; a mismatched daemon may not. */
+function httpsUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    return new URL(value).protocol === 'https:' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function daysUntil(iso: string | undefined, now = Date.now()): number | null {
   if (!iso) return null;
   const at = Date.parse(iso);
@@ -106,6 +116,7 @@ export function AccountMenu({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const signedIn = account?.signedIn === true;
+  const accountUrl = signedIn ? httpsUrl(account.accountUrl) : undefined;
 
   const status = !account
     ? t('account.status.unknown')
@@ -218,10 +229,8 @@ export function AccountMenu({
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            {signedIn && account.accountUrl && (
-              <DropdownMenuItem
-                onSelect={() => onOpenExternal(account.accountUrl ?? '')}
-              >
+            {accountUrl && (
+              <DropdownMenuItem onSelect={() => onOpenExternal(accountUrl)}>
                 <ExternalLinkIcon />
                 {t('account.manage')}
               </DropdownMenuItem>

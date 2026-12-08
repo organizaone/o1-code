@@ -17331,7 +17331,15 @@ export function App({
     const result = await workspaceActions.signOutAuthAccount();
     accountRequestRef.current += 1;
     setAccount(result.account);
-    pushToast('success', t('account.signedOut'));
+    // A failed refresh leaves running sessions on the key just removed.
+    if (result.runtimeSync?.status === 'failed') {
+      pushToast(
+        'warning',
+        `${t('account.signedOut')} ${t('settings.models.runtimeSyncFailed')}`,
+      );
+    } else {
+      pushToast('success', t('account.signedOut'));
+    }
     if (!projectFeaturesAvailable) return;
     void reloadModelConfigurations().catch((error: unknown) =>
       console.warn('[web-shell] failed to reload model configurations', error),

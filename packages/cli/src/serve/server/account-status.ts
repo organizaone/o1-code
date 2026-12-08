@@ -86,7 +86,7 @@ function accountUrlFor(
  */
 export function describeActiveAccount(
   view: AccountSettingsView,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
 ): ActiveAccount {
   const authType = view.selectedType;
   if (!authType) {

@@ -55,7 +55,7 @@ describe('describeActiveAccount', () => {
   });
 
   it('reads nobody when no provider is selected', () => {
-    expect(describeActiveAccount({}).status).toEqual({
+    expect(describeActiveAccount({}, {}).status).toEqual({
       v: 1,
       signedIn: false,
     });
