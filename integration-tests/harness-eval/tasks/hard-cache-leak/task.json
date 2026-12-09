@@ -1,0 +1,6 @@
+{
+  "prompt": "The quote tests in test/quote.test.js are flaky in CI: some fail there but pass when I run them alone. Find the root cause and fix it in src. Don't weaken or reorder the tests.",
+  "fixture": "hard-cache-leak",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}

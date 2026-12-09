@@ -1,0 +1,6 @@
+{
+  "prompt": "Implement satisfies(version, range) in src/semver.js. The range syntax and its exact meaning are in docs/RANGES.md; follow that document.",
+  "fixture": "hard-semver-ranges",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}

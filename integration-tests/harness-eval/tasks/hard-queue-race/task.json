@@ -1,0 +1,6 @@
+{
+  "prompt": "Under load, when some jobs fail, our JobQueue in src/queue.js ends up running more jobs at once than its concurrency limit. Please find the cause and fix it so the queue behaves as docs/QUEUE.md describes.",
+  "fixture": "hard-queue-race",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}
