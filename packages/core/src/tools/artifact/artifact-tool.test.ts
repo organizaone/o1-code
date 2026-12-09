@@ -15,6 +15,7 @@ import { ToolErrorType } from '../tool-error.js';
 import { ArtifactTool, type UrlOpener } from './artifact-tool.js';
 import { LocalPublisher } from './local-publisher.js';
 import { MAX_ARTIFACT_BYTES } from './html.js';
+import { ARTIFACT_BASE_CSS } from './artifact-base-css.js';
 import { readArtifactSnapshot } from './artifact-snapshots.js';
 
 const signal = new AbortController().signal;
@@ -63,6 +64,37 @@ describe('ArtifactTool', () => {
   it('describes browser opening as settings-dependent', () => {
     expect(tool.description).toContain('depending on settings');
     expect(tool.description).not.toContain('and opens it in the browser');
+  });
+
+  it('names only classes, states and variables the base theme defines', () => {
+    const description = tool.description;
+    const classes = [...description.matchAll(/class="([^"]+)"/g)].flatMap((m) =>
+      m[1].split('|'),
+    );
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        'o1-lede',
+        'o1-stats',
+        'o1-callout',
+        'o1-status',
+        'o1-diff',
+      ]),
+    );
+    for (const name of classes) {
+      expect(ARTIFACT_BASE_CSS).toMatch(new RegExp(`\\.${name}\\b`));
+    }
+    for (const [, attr, values] of description.matchAll(
+      /(data-kind|data-state)="([^"]+)"/g,
+    )) {
+      for (const value of values.split('|')) {
+        expect(ARTIFACT_BASE_CSS).toContain(`[${attr}=${value}]`);
+      }
+    }
+    const variables = description.match(/--o1-[a-z0-9-]+/g) ?? [];
+    expect(variables.length).toBeGreaterThan(0);
+    for (const variable of variables) {
+      expect(ARTIFACT_BASE_CSS).toContain(`${variable}:`);
+    }
   });
 
   it('publishes a fragment, wraps it, and opens the url', async () => {

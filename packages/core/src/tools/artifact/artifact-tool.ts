@@ -58,10 +58,20 @@ const DESCRIPTION = `Publishes a self-contained HTML page as an interactive Arti
 
 Workflow:
 - Write the page to a file first (via Write/Edit), then call Artifact with that file's absolute path.
-- Write a BODY-ONLY fragment: no <!doctype>, <html>, <head>, or <body> tags — they are added at publish time, along with a minimal CSS reset.
+- Write a BODY-ONLY fragment: no <!doctype>, <html>, <head>, or <body> tags — they are added at publish time, along with a base theme.
 - Self-contained only: inline all CSS and JS; embed images/fonts as data: URIs. No external scripts, stylesheets, fonts, or remote images.
 - Responsive: relative units, flex/grid, max-width:100% on media; wide content (tables, diagrams, code) scrolls inside its own overflow-x:auto container.
 - Set a concise \`title\` — it names the browser tab.
+
+Styling — the base theme already makes semantic HTML read as a sober report, following the viewer's light or dark mode: text blocks placed directly in the page (or in a top-level <main>/<article>) sit in a 760px reading column, and headings, tables, code, lists, <details>, <dl>, <blockquote> and <kbd> are styled. Use it instead of inventing a palette: no gradients, colored section backgrounds, decorative icons or extra fonts. Add page CSS only for a layout, chart or interactive app the theme does not cover, and take colors from its variables (--o1-bg, --o1-surface, --o1-ink, --o1-ink-2, --o1-muted, --o1-edge, --o1-edge-strong, --o1-accent, --o1-ok, --o1-warn, --o1-bad) so both modes keep working. Every theme rule has zero specificity, so any page rule for the same property wins; a page that brings its own palette sets color, background and color-scheme on body itself. Classes it provides:
+- <header> with <h1>, <p class="o1-lede"> (summary) and <div class="o1-meta"> (spans of date, scope, author).
+- <div class="o1-stats"> of <div><b>value</b><span>label</span><small>note</small></div>; <div class="o1-grid"> of <div class="o1-card">.
+- <aside class="o1-callout" data-kind="note|success|warning|danger"><strong>Title</strong> text</aside>.
+- <span class="o1-status" data-state="ok|warn|fail|running|pending">label</span>.
+- <ul class="o1-checklist"> with <li class="done"> for finished items.
+- <figure class="o1-code"><figcaption>path/to/file</figcaption><pre><code>…</code></pre></figure>.
+- <div class="o1-diff"> of <span class="add|del|ctx">line</span>, one span per line, without the leading +/- (the theme draws the markers). Inside <figure class="o1-code"> it takes the place of the <pre>.
+- <td class="o1-num"> right-aligns numbers; class="o1-wide" lets a block reach 1080px; class="o1-muted" marks secondary text; class="o1-scroll" wraps content that scrolls sideways.
 
 To update an artifact, call Artifact again with the SAME file path: it redeploys to the same URL. In Web Shell, each publication also saves a separate local HTML version for the conversation's historical preview. Use Artifact to deliver a saved webpage version; recording a live development URL alone cannot preserve its content. A different path creates a separate Artifact.
 

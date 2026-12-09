@@ -12,6 +12,7 @@ import {
   wrapArtifactHtml,
   byteLength,
 } from './html.js';
+import { ARTIFACT_BASE_CSS } from './artifact-base-css.js';
 
 describe('artifact html helpers', () => {
   describe('MAX_ARTIFACT_BYTES', () => {
@@ -159,6 +160,42 @@ describe('artifact html helpers', () => {
     it('escapes the title', () => {
       const html = wrapArtifactHtml('<p>x</p>', 'a<b>&c');
       expect(html).toContain('<title>a&lt;b&gt;&amp;c</title>');
+    });
+
+    it('injects the base theme', () => {
+      const html = wrapArtifactHtml('<p>x</p>', 'My Page');
+      expect(html).toContain(`<style>${ARTIFACT_BASE_CSS}</style>`);
+      expect(html.indexOf('<style>')).toBeLessThan(html.indexOf('<p>x</p>'));
+    });
+
+    it('keeps the base theme within the CSP and self-contained rules', () => {
+      expect(
+        validateSelfContained(`<style>${ARTIFACT_BASE_CSS}</style>`),
+      ).toBeNull();
+      expect(ARTIFACT_BASE_CSS).not.toMatch(/url\(|@import|@font-face/i);
+    });
+
+    it('gives every theme rule zero specificity so page CSS wins', () => {
+      const selectors = ARTIFACT_BASE_CSS.split('}')
+        .map((rule) => rule.split('{'))
+        .filter((parts) => parts.length > 1)
+        .map((parts) => parts[parts.length - 2].trim());
+      expect(selectors.length).toBeGreaterThan(50);
+      for (const selector of selectors) {
+        expect(selector).toMatch(/^(?::where\(|::selection$)/);
+      }
+    });
+
+    it('follows the viewer color scheme and lets the root force one', () => {
+      expect(ARTIFACT_BASE_CSS).toMatch(
+        /:where\(:root\)\{color-scheme:light dark;/,
+      );
+      expect(ARTIFACT_BASE_CSS).toContain(
+        ':where(:root[data-theme=light]){color-scheme:light}',
+      );
+      expect(ARTIFACT_BASE_CSS).toContain(
+        ':where(:root[data-theme=dark]){color-scheme:dark}',
+      );
     });
 
     it('uses the default title when none given', () => {
