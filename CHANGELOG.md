@@ -7,33 +7,31 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-09
+
 ### Added
 
-- `scripts/o1/harness-eval.mjs` runs a set of coding tasks against real models through the
-  headless CLI and records, per task, whether the hidden check passed, the tokens and the cost,
-  so a change to the prompt or the tools can be measured before it ships.
-- A `lean` prompt profile, set per model with `promptProfile` in `modelProviders` or for a run with
-  `O1CODE_PROMPT_PROFILE`, leaves out the workflow guidance a strong model does not need. `guided`
-  stays the default.
-- The model is told about the limits it runs against: when a quarter of `--max-session-turns` is
-  left and on the last turn, at 50%, 75% and 90% of a headless `--max-wall-time`, and when the
-  context nears automatic compaction. Each reminder comes once.
-- Headless runs give the model a `report_problem` tool for problems nobody is there to hear about:
-  a missing dependency, tests that fail before any change, instructions that contradict the code.
-  Reports are in the transcript and in the JSON result as `problem_reports`.
+- A `lean` prompt profile for strong models leaves out step-by-step workflow guidance. Choose it per
+  model with `promptProfile` in `modelProviders`, or for one run with `O1CODE_PROMPT_PROFILE`;
+  `guided` stays the default.
+- The model now knows the limits it works against: it is told when its turns, a headless
+  `--max-wall-time` or its context window are running out.
+- Headless runs give the model a `report_problem` tool for problems nobody is watching for, such as
+  a missing dependency or tests that already fail. Reports appear in the transcript and in the JSON
+  result as `problem_reports`.
+- `scripts/o1/harness-eval.mjs` measures, per model, how many coding tasks pass and what they cost,
+  so a prompt or tool change can be checked before it ships.
 
 ### Changed
 
-- The system prompt and tool descriptions give their rules with the reason behind them instead of
-  in capitals, and code comments now follow the density and language of the surrounding code.
-- The Explore agent is read-only at run time: a shell command that writes is refused even in
-  `--yolo`, instead of relying on the prompt alone.
+- Prompt rules explain why instead of using capitals, and code comments follow the style of the
+  surrounding code.
+- The Explore agent can no longer write files or run commands that write, even with `--yolo`.
 
 ### Fixed
 
-- The JSON result's usage now includes `cache_creation_input_tokens` when the provider reports
-  prompt-cache writes, so runs against Anthropic-protocol providers no longer look cheaper than
-  they were.
+- The JSON result now reports prompt-cache writes (`cache_creation_input_tokens`), so runs on
+  Anthropic-protocol providers no longer look cheaper than they were.
 
 ## [0.38.1] - 2026-12-08
 
