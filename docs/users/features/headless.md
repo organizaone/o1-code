@@ -340,7 +340,7 @@ Nobody watches a headless run, so a problem the model only works around in silen
 ]
 ```
 
-`kind` is one of `environment`, `instructions`, `tooling`, `access` or `other`. The field is absent when nothing was reported. Interactive sessions do not have the tool: there the model tells the person in front of it.
+`kind` is one of `environment`, `instructions`, `tooling`, `access` or `other`. The field is absent when nothing was reported. Only runs with plain text input have the tool (`-p` or a piped prompt); sessions driven over `--input-format stream-json`, which is how the SDK runs the CLI, and interactive sessions do not.
 
 ### Recommended combinations
 

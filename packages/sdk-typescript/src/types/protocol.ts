@@ -136,15 +136,6 @@ export interface SDKSystemMessage {
   };
 }
 
-/** A problem the model flagged during a headless run (`report_problem`). */
-export interface CLIProblemReport {
-  kind: 'environment' | 'instructions' | 'tooling' | 'access' | 'other';
-  summary: string;
-  details?: string;
-  /** ISO time the report was made. */
-  at: string;
-}
-
 export interface SDKResultMessageSuccess {
   type: 'result';
   subtype: 'success';
@@ -158,8 +149,6 @@ export interface SDKResultMessageSuccess {
   usage: ExtendedUsage;
   modelUsage?: Record<string, ModelUsage>;
   permission_denials: CLIPermissionDenial[];
-  /** Problems the model reported with `report_problem`; absent when none. */
-  problem_reports?: CLIProblemReport[];
   [key: string]: unknown;
 }
 
@@ -175,8 +164,6 @@ export interface SDKResultMessageError {
   usage: ExtendedUsage;
   modelUsage?: Record<string, ModelUsage>;
   permission_denials: CLIPermissionDenial[];
-  /** Problems the model reported with `report_problem`; absent when none. */
-  problem_reports?: CLIProblemReport[];
   error?: {
     type?: string;
     message: string;

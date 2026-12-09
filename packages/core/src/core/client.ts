@@ -2007,15 +2007,6 @@ export class LlmClient {
   }
 
   /**
-   * Whether a tool-result message returns from an Agent call that started.
-   *
-   * A deferred Agent is called through the bridge, and its result then comes
-   * back under the `tool_call` name, so those results are matched by call id
-   * to the call the model just made and unwrapped to its target. The bridge
-   * prefixes mark a call that never started; one that ran and then failed or
-   * was cancelled carries a plain error and still counts.
-   */
-  /**
    * The run-limit reminders due before this request: turns left under
    * `maxSessionTurns`, time left under a headless wall-clock budget, and the
    * context nearing automatic compaction. Each fires once per threshold.
@@ -2049,6 +2040,15 @@ export class LlmClient {
       .map(wrapSystemReminder);
   }
 
+  /**
+   * Whether a tool-result message returns from an Agent call that started.
+   *
+   * A deferred Agent is called through the bridge, and its result then comes
+   * back under the `tool_call` name, so those results are matched by call id
+   * to the call the model just made and unwrapped to its target. The bridge
+   * prefixes mark a call that never started; one that ran and then failed or
+   * was cancelled carries a plain error and still counts.
+   */
   private carriesAgentToolResult(parts: ReadonlyArray<string | Part>): boolean {
     const bridgedResponseIds = new Set<string>();
     for (const part of parts) {

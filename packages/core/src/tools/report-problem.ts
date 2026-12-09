@@ -40,9 +40,7 @@ const PROBLEM_KINDS: readonly ProblemKind[] = [
   'other',
 ];
 
-const DESCRIPTION = `Report a problem with this run to the person who reads its results later. Nobody is watching this run, so a problem you only work around in silence is never fixed: a broken or missing dependency, a test that fails before you change anything, instructions that contradict each other or the code, a tool that misbehaves, access you were not given.
-
-Report it when you notice it, then carry on with whatever part of the task you still can. This records the problem and does nothing else: it does not stop the run, ask anyone or wait for an answer. Do not use it for progress notes or for ordinary failures you are about to fix yourself.`;
+const DESCRIPTION = `Record a problem for whoever reads this run later: nobody is watching it, so a problem you only work around is never fixed. Examples: a missing dependency, tests that fail before your change, instructions that contradict the code, a misbehaving tool, missing access. It only records; keep working on what you still can. Not for progress notes or failures you will fix yourself.`;
 
 class ReportProblemInvocation extends BaseToolInvocation<
   ReportProblemParams,
@@ -103,7 +101,7 @@ export class ReportProblemTool extends BaseDeclarativeTool<
             type: 'string',
             enum: [...PROBLEM_KINDS],
             description:
-              'environment: the machine or the project setup; instructions: the request, AGENTS.md or a skill; tooling: a tool of yours; access: a permission or credential you lack.',
+              'environment: machine or project setup; instructions: the request, AGENTS.md or a skill; tooling: your tools; access: a permission or credential.',
           },
           summary: {
             type: 'string',
@@ -114,8 +112,7 @@ export class ReportProblemTool extends BaseDeclarativeTool<
           details: {
             type: 'string',
             maxLength: 4000,
-            description:
-              'What you saw (commands, error text, file paths) and what you did about it.',
+            description: 'Commands, error text, paths, and what you did.',
           },
         },
       },

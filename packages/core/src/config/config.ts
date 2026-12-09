@@ -11753,6 +11753,7 @@ export class Config {
       });
       if (this.executionEnvironment && !options?.forSubAgent) {
         await registerStructuredOutputIfRequested();
+        await registerReportProblemIfUnattended();
         await registerGoalWorkerTools();
         if (!this.getBareMode()) await registerHostSessionTools();
       }
@@ -11806,6 +11807,7 @@ export class Config {
       }
       await registerExecIfEnabled();
       await registerStructuredOutputIfRequested();
+      await registerReportProblemIfUnattended();
       return registry;
     }
 
@@ -11828,6 +11830,7 @@ export class Config {
       });
       await registerGoalWorkerTools();
       await registerStructuredOutputIfRequested();
+      await registerReportProblemIfUnattended();
       await registerExecIfEnabled();
       this.debugLogger.debug(
         `ToolRegistry created: ${JSON.stringify(registry.getAllToolNames())} (${registry.getAllToolNames().length} tools)`,

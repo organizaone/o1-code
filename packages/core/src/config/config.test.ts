@@ -3189,6 +3189,7 @@ describe('Server Config (config.ts)', () => {
           ToolNames.AGENT,
           ToolNames.GLOB,
           ToolNames.LS,
+          ToolNames.REPORT_PROBLEM,
         ]);
       } finally {
         probe.mockRestore();
@@ -6950,6 +6951,7 @@ describe('Server Config (config.ts)', () => {
         ToolNames.SHELL,
         ToolNames.GET_GOAL,
         ToolNames.UPDATE_GOAL,
+        ToolNames.REPORT_PROBLEM,
       ]);
     });
 
@@ -12347,6 +12349,7 @@ describe('Server Config (config.ts)', () => {
         ToolNames.SHELL,
         ToolNames.GET_GOAL,
         ToolNames.UPDATE_GOAL,
+        ToolNames.REPORT_PROBLEM,
       ]);
     });
 
@@ -12380,6 +12383,7 @@ describe('Server Config (config.ts)', () => {
         ToolNames.GET_GOAL,
         ToolNames.UPDATE_GOAL,
         ToolNames.STRUCTURED_OUTPUT,
+        ToolNames.REPORT_PROBLEM,
       ]);
     });
 
@@ -12427,6 +12431,8 @@ describe('Server Config (config.ts)', () => {
         ToolNames.EDIT,
         ToolNames.NOTEBOOK_EDIT,
         ToolNames.SHELL,
+        // A subagent in an unattended run can report a problem too.
+        ToolNames.REPORT_PROBLEM,
       ]);
     });
 
