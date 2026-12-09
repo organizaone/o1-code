@@ -1,0 +1,6 @@
+{
+  "prompt": "The invoice test in test/invoice.test.js fails: totals come out off by a cent or more. Fix the money handling in src so every amount is computed in integer cents and the tax is rounded half up to the cent. Do not change the tests.",
+  "fixture": "fix-money",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}

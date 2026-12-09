@@ -1,0 +1,6 @@
+{
+  "prompt": "The product listing is broken: test/api.test.js fails. Fix src so the listing behaves as the comments in src/paginate.js and src/api.js describe. Do not change the tests.",
+  "fixture": "fix-pagination",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}

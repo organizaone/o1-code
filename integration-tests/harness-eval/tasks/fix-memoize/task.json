@@ -1,0 +1,6 @@
+{
+  "prompt": "memoizeAsync in src/memoize.js does not do what its comment says, and test/memoize.test.js fails. Make it match its documented behavior. Do not change the tests.",
+  "fixture": "fix-memoize",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}

@@ -1,0 +1,6 @@
+{
+  "prompt": "Add options to bin/wc.js: --lines (-l), --words (-w) and --chars (-c) print only the chosen counts, always in the order lines, words, chars, followed by the file name; with no option it prints all three as today. Options may come before or after the file. An unknown option prints \"unknown option: <option>\" to stderr and exits with status 2; a file that cannot be read exits with status 1 and prints nothing to stdout. Document the options in README.md and add tests in test/wc.test.js.",
+  "fixture": "feature-wc-flags",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}

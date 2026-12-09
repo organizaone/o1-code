@@ -9,6 +9,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- `scripts/o1/harness-eval.mjs` runs a set of coding tasks against real models through the
+  headless CLI and records, per task, whether the hidden check passed, the tokens and the cost,
+  so a change to the prompt or the tools can be measured before it ships.
 - The model is told about the limits it runs against: when a quarter of `--max-session-turns` is
   left and on the last turn, at 50%, 75% and 90% of a headless `--max-wall-time`, and when the
   context nears automatic compaction. Each reminder comes once.

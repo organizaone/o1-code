@@ -1,0 +1,4 @@
+{
+  "retries": 5,
+  "timeoutMs": 5000
+}

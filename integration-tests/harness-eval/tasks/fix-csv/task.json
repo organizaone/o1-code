@@ -1,0 +1,6 @@
+{
+  "prompt": "parseCsv in src/csv.js does not follow the format its comment describes, and test/csv.test.js fails. Fix the parser so it follows that description in full. Do not change the tests.",
+  "fixture": "fix-csv",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 600
+}
