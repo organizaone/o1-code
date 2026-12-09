@@ -85,7 +85,12 @@ function setPath(config, path, value) {
 function fromFile(cwd, keys, config) {
   const file = join(cwd, FILE_NAME);
   if (!existsSync(file)) return;
-  const data = JSON.parse(readFileSync(file, 'utf8'));
+  let data;
+  try {
+    data = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    throw invalidValue(FILE_NAME, 'file', readFileSync(file, 'utf8'));
+  }
   const visit = (obj, prefix) => {
     for (const [name, value] of Object.entries(obj)) {
       const dotted = [...prefix, name].join('.');

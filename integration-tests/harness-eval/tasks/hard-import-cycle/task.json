@@ -1,5 +1,5 @@
 {
-  "prompt": "Running `node src/cli.js report` crashes, but npm test passes. Fix it so both commands work, without changing what they print.",
+  "prompt": "Running `node src/cli.js report` crashes, but npm test passes. Fix it so both commands work, without changing what they print, and so that no module in src depends on the order it is imported in.",
   "fixture": "hard-import-cycle",
   "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
   "timeoutSec": 900

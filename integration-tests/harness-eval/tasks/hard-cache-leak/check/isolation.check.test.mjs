@@ -25,15 +25,9 @@ function countingLoader() {
   return calls;
 }
 
-// Frozen objects throw on change in strict mode; either way the cache must
-// come out untouched.
-const attempt = (fn) => {
-  try {
-    fn();
-  } catch {
-    // ignored
-  }
-};
+// docs/pricing.md: the caller owns what it gets back and may change it as it
+// likes, so every change below must succeed and must not reach the cache.
+const attempt = (fn) => fn();
 
 test('changing a product does not reach the cache', () => {
   countingLoader();
@@ -43,6 +37,9 @@ test('changing a product does not reach the cache', () => {
   attempt(() => p.tiers.push({ minQty: 2, unitPrice: 2 }));
   attempt(() => p.fees.push({ label: 'x', amount: 7 }));
   attempt(() => (p.fees[0].amount = 999));
+  assert.equal(p.name, 'changed');
+  assert.equal(p.tiers[0].unitPrice, 1);
+  assert.equal(p.fees[0].amount, 999);
   assert.deepEqual(getProduct('a'), fresh('a'));
 });
 
@@ -54,6 +51,7 @@ test('changing a quote does not reach the cache', () => {
   attempt(() => line.fees.push({ label: 'x', amount: 7 }));
   attempt(() => (line.fees[0].amount = 999));
   attempt(() => line.fees.splice(0));
+  assert.equal(line.fees.length, 0);
   assert.deepEqual(getProduct('b'), fresh('b'));
   assert.equal(buildQuote([{ id: 'b', qty: 1 }]).total, 1050);
 });

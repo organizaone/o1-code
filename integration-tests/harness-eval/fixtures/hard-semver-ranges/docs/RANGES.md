@@ -91,20 +91,20 @@ matches only `1.2.3-beta` (and `1.2.3-beta+build`).
 
 ### Comparison operators with a partial version
 
-| Term    | Stands for    |
-| ------- | ------------- |
-| `>X`    | `>=(X+1).0.0` |
-| `>X.Y`  | `>=X.(Y+1).0` |
-| `>*`    | nothing       |
-| `>=X`   | `>=X.0.0`     |
-| `>=X.Y` | `>=X.Y.0`     |
-| `>=*`   | any           |
-| `<X`    | `<X.0.0`      |
-| `<X.Y`  | `<X.Y.0`      |
-| `<*`    | nothing       |
-| `<=X`   | `<(X+1).0.0`  |
-| `<=X.Y` | `<X.(Y+1).0`  |
-| `<=*`   | any           |
+| Term               | Stands for    |
+| ------------------ | ------------- |
+| `>X`               | `>=(X+1).0.0` |
+| `>X.Y`, `>X.Y.*`   | `>=X.(Y+1).0` |
+| `>*`               | nothing       |
+| `>=X`              | `>=X.0.0`     |
+| `>=X.Y`, `>=X.Y.*` | `>=X.Y.0`     |
+| `>=*`              | any           |
+| `<X`               | `<X.0.0`      |
+| `<X.Y`, `<X.Y.*`   | `<X.Y.0`      |
+| `<*`               | nothing       |
+| `<=X`              | `<(X+1).0.0`  |
+| `<=X.Y`, `<=X.Y.*` | `<X.(Y+1).0`  |
+| `<=*`              | any           |
 
 ### Tilde: patch-level changes
 
@@ -140,8 +140,8 @@ Inclusive on both ends. The lower end `A` stands for:
 The upper end `B` stands for:
 
 - a full version (prerelease included): `<=B`;
-- `X.Y`: `<X.(Y+1).0` (`1.2 - 2.3` is `>=1.2.0 <2.4.0`);
-- `X`: `<(X+1).0.0` (`1.2.3 - 2` is `>=1.2.3 <3.0.0`);
+- `X.Y` or `X.Y.*`: `<X.(Y+1).0` (`1.2 - 2.3` is `>=1.2.0 <2.4.0`);
+- `X` or `X.*`: `<(X+1).0.0` (`1.2.3 - 2` is `>=1.2.3 <3.0.0`);
 - `*`: no upper bound.
 
 ## The prerelease rule
