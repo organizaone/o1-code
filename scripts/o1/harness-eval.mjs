@@ -155,6 +155,11 @@ function splitList(value) {
 export function parseVariants(value) {
   const variants = splitList(value).map((item) => {
     if (item === 'baseline') return { name: 'baseline', systemMd: null };
+    // `profile:lean` runs the built-in prompt under another prompt profile.
+    const profile = /^profile:(lean|guided)$/.exec(item);
+    if (profile) {
+      return { name: profile[1], systemMd: null, promptProfile: profile[1] };
+    }
     const eq = item.indexOf('=');
     const name = eq === -1 ? basename(item, extname(item)) : item.slice(0, eq);
     const file = resolve(eq === -1 ? item : item.slice(eq + 1));
@@ -414,6 +419,8 @@ export function renderMarkdown({ meta, runs: records, summary }) {
     lines.push(`## Variant: ${variant.name}`, '');
     if (variant.systemMd)
       lines.push(`System prompt: \`${variant.systemMd}\``, '');
+    if (variant.promptProfile)
+      lines.push(`Prompt profile: \`${variant.promptProfile}\``, '');
     lines.push(
       '| Model | Runs | Pass rate | Mean tokens in | Mean tokens out | Mean cache read | Mean est. cost | Mean turns | Mean time (s) |',
       '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
@@ -562,7 +569,9 @@ function cliEnv(baseEnv, variant, home) {
   // from the caller's shell would silently turn the baseline into a variant.
   delete env.O1CODE_WRITE_SYSTEM_MD;
   delete env.O1CODE_SYSTEM_MD;
+  delete env.O1CODE_PROMPT_PROFILE;
   if (variant.systemMd) env.O1CODE_SYSTEM_MD = variant.systemMd;
+  if (variant.promptProfile) env.O1CODE_PROMPT_PROFILE = variant.promptProfile;
   if (home) {
     env.O1CODE_HOME = home;
     env.O1CODE_RUNTIME_DIR = home;

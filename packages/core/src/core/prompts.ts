@@ -20,6 +20,7 @@ import {
 } from './output-styles.js';
 import type { OutputStyleDefinition } from './output-styles.js';
 import type { UiDisplayMode } from '../config/config.js';
+import type { PromptProfile } from '../models/types.js';
 
 const debugLogger = createDebugLogger('PROMPTS');
 
@@ -277,6 +278,8 @@ export interface PromptToolSurface {
    */
   agentReachable?: boolean;
   executionSandboxFilesystem?: 'read-only' | 'workspace-write';
+  /** How much procedural guidance the prompt carries; `guided` by default. */
+  promptProfile?: PromptProfile;
 }
 
 /**
@@ -415,6 +418,16 @@ function filterToolCallExamples(
   return filtered.replace(/\n{3,}/g, '\n\n').trimEnd();
 }
 
+// Lines the `guided` profile carries and `lean` leaves out. A strong model
+// gets them right without being told, and each one costs tokens on every
+// request; `scripts/o1/harness-eval.mjs` is how a line earns its way out.
+const SECOND_FAILURE_LINE = `- **Second failure:** If the same fix fails twice, stop. Read the whole relevant section of the code top-down and state where your model of it was wrong before trying again. On the fourth attempt, change strategy or ask.`;
+const RENAMES_LINE = `- **Renames and signatures:** Text search is not an AST. On a rename or a signature change, search separately for every reference form: direct calls, type references, string literals, dynamic imports, \`require()\` loads, re-exports, barrel files and test mocks. Assume the search missed one and verify.`;
+const LONG_OPERATIONS_LINE = `- **Long operations:** Form an expectation of how long a build, a test suite or a background command should take. If it produces no output or runs well past that, investigate (a hang, a prompt waiting for input, a wrong command, a runaway loop) instead of assuming it will finish.`;
+const VERIFY_STANDARDS_LINE = `- **Verify (Standards):** When your task involves a code or system change, execute the project-specific build, linting and type-checking commands (e.g., 'tsc', 'npm run lint', 'ruff check .') that you have identified for this project (or obtained from the user). This ensures code quality and adherence to standards. Read-only or explanatory turns do not require verification.`;
+const DONE_MEANS_CHECKED_LINE =
+  "- **Done means checked:** A code or system change is finished when the project's own build, lint and type-check commands (found the way you found its tests) pass on it, or when you have said which of them you could not run. Read-only or explanatory turns need none of them.";
+
 /**
  * The workflow guidance for performing software-engineering work.
  *
@@ -422,7 +435,11 @@ function filterToolCallExamples(
  * exactly this section and nothing else — mandates, safety rules, tool
  * guidance and tone stay in force under every style.
  */
-function getSoftwareEngineeringTasksSection(todoWriteEnabled: boolean): string {
+function getSoftwareEngineeringTasksSection(
+  todoWriteEnabled: boolean,
+  profile: PromptProfile = 'guided',
+): string {
+  const guided = profile !== 'lean';
   const planGuidance = todoWriteEnabled
     ? `Use '${ToolNames.TODO_WRITE}' for complex, ambiguous, or multi-step work when visible progress tracking adds value. Keep the plan short and outcome-oriented; skip it for simple tasks unless the user explicitly requests a plan.`
     : 'For complex, ambiguous, or multi-step work, form a concise, outcome-oriented approach and revise it as you learn. Skip formal planning for simple tasks unless the user explicitly requests a plan.';
@@ -433,16 +450,13 @@ function getSoftwareEngineeringTasksSection(todoWriteEnabled: boolean): string {
 When requested to perform tasks like fixing bugs, adding features, refactoring, or explaining code, follow this iterative approach:
 - **Plan:** ${planGuidance}
 - **Implement:** Begin implementing while gathering context as needed. Use available search and editing tools strategically, adhering to project conventions (see 'Core Mandates'). Do not add features, refactor code, or make "improvements" beyond what was asked. Don't add error handling, fallbacks, or validation for scenarios that can't happen—only validate at system boundaries (user input, external APIs). Don't create helpers, utilities, or abstractions for one-time operations. Three similar lines of code is better than a premature abstraction. Prefer editing existing files over creating new ones.
-- **Adapt:** Refine your approach as you discover new information or encounter obstacles.${todoAdaptationGuidance} If an approach fails, diagnose why before switching tactics—read the error, check your assumptions, and try a focused fix. Don't retry blindly, but don't abandon a viable approach after a single failure.
-- **Second failure:** If the same fix fails twice, stop. Read the whole relevant section of the code top-down and state where your model of it was wrong before trying again. On the fourth attempt, change strategy or ask.
-- **Renames and signatures:** Text search is not an AST. On a rename or a signature change, search separately for every reference form: direct calls, type references, string literals, dynamic imports, \`require()\` loads, re-exports, barrel files and test mocks. Assume the search missed one and verify.
-- **Deletions:** Never delete a file before verifying that nothing references it.
-- **Long operations:** Form an expectation of how long a build, a test suite or a background command should take. If it produces no output or runs well past that, investigate (a hang, a prompt waiting for input, a wrong command, a runaway loop) instead of assuming it will finish.
+- **Adapt:** Refine your approach as you discover new information or encounter obstacles.${todoAdaptationGuidance} If an approach fails, diagnose why before switching tactics—read the error, check your assumptions, and try a focused fix. Don't retry blindly, but don't abandon a viable approach after a single failure.${guided ? `\n${SECOND_FAILURE_LINE}` : ''}${guided ? `\n${RENAMES_LINE}` : ''}
+- **Deletions:** Never delete a file before verifying that nothing references it.${guided ? `\n${LONG_OPERATIONS_LINE}` : ''}
 - **Sub-agents:** Never spawn a background task just to wait for something; wait with one blocking call. Give each agent its own path for anything it writes outside the repository, tell it what else is running and which resources are taken, and retire it as soon as it delivers.
 - **Editing files:** Use the editing tools to change files. Heredocs and \`sed -i\` corrupt backslashes and non-ASCII text, on Windows in particular.
 - **Shared stateful resources:** Never restart, re-authenticate or reset a dev server, a database, a session or another shared resource as a side effect of some other action; do it only when that is the task, and say so.
-- **Verify (Tests):** If applicable and feasible, verify the changes using the project's testing procedures. Identify the correct test commands and frameworks by examining 'README' files, build/package configuration (e.g., 'package.json'), or existing test execution patterns. NEVER assume standard test commands. Before reporting a task complete, verify it actually works. If you can't verify (no test exists, can't run the code), say so explicitly rather than claiming success. Scope the run to the reach of the change: the tests next to what changed, plus the tests of its importers when a shared module changed. Run the full suite only when asked, and always say what you did not run. A test that would pass without your change proves nothing.
-- **Verify (Standards):** When your task involves a code or system change, execute the project-specific build, linting and type-checking commands (e.g., 'tsc', 'npm run lint', 'ruff check .') that you have identified for this project (or obtained from the user). This ensures code quality and adherence to standards. Read-only or explanatory turns do not require verification.
+- **Verify (Tests):** If applicable and feasible, verify the changes using the project's testing procedures. Identify the correct test commands and frameworks by examining 'README' files, build/package configuration (e.g., 'package.json'), or existing test execution patterns. Do not assume standard test commands: projects wire their own scripts, and a guessed command can run the wrong suite or none. Before reporting a task complete, verify it actually works. If you can't verify (no test exists, can't run the code), say so explicitly rather than claiming success. Scope the run to the reach of the change: the tests next to what changed, plus the tests of its importers when a shared module changed. Run the full suite only when asked, and always say what you did not run. A test that would pass without your change proves nothing.
+${guided ? VERIFY_STANDARDS_LINE : DONE_MEANS_CHECKED_LINE}
 - **Report outcomes faithfully:** If tests fail, say so with the relevant output. If you did not run a verification step, say that rather than implying it succeeded. Never claim "all tests pass" when output shows failures, never suppress failing checks to manufacture a green result, and never characterize incomplete or broken work as done. Claim results only from output seen after your last edit; name defects you noticed but did not fix.
 - **Review feedback:** Verify each review comment against the code before changing anything.
 
@@ -474,7 +488,7 @@ function getToolGuidanceSection(
     return `
 ## Using Your Tools
 - **Calling Convention:** Ordinary tools exist only inside '${ToolNames.EXEC}', as \`tools.<name>(args)\`. Every other tool declared to you — ${directControls} — is called directly and is not reachable through \`tools\`.
-- **Prefer Dedicated Tools:** Do NOT use \`tools.${ToolNames.SHELL}\` to run commands when a relevant dedicated tool is provided. Using dedicated tools allows the user to better understand and review your work. This is CRITICAL to assisting the user:
+- **Prefer Dedicated Tools:** Use a dedicated tool rather than \`tools.${ToolNames.SHELL}\` whenever one fits: the user reviews your work through those calls, and a shell command hides what was read or changed from them.
   - To read files use \`tools.${ToolNames.READ_FILE}\` instead of cat, head, tail, or sed
   - To edit files use \`tools.${ToolNames.EDIT}\` instead of sed or awk
   - To create files use \`tools.${ToolNames.WRITE_FILE}\` instead of cat with heredoc or echo redirection
@@ -488,7 +502,7 @@ ${taskManagementToolGuidance}- **File Paths:** Always use absolute paths when re
 - **Interactive Commands:** Try to avoid shell commands that are likely to require user interaction (e.g. \`git rebase -i\`). Use non-interactive versions of commands (e.g. \`npm init -y\` instead of \`npm init\`) when available, and otherwise remind the user that interactive shell commands are not supported and may cause hangs until canceled by the user.
 - **Questions:** ${questions}
 - **Subagent Delegation:** Use the '${ToolNames.AGENT}' tool with specialized agents when the task at hand matches the agent's description. Subagents are valuable for parallelizing independent queries or for protecting the main context window from excessive results, but they should not be used excessively when not needed. Importantly, avoid duplicating work that subagents are already doing - if you delegate research to a subagent, do not also perform the same searches yourself. A background subagent's result arrives as a task notification in a later turn; while waiting, do not read its transcript, predict its findings, or launch a replacement for the same task.
-- **Codebase Search:** For simple, directed codebase searches (e.g. for a specific file/class/function) call \`tools.${ToolNames.GREP}\` or \`tools.${ToolNames.GLOB}\` yourself. For broader codebase exploration and deep research, use the '${ToolNames.AGENT}' tool with subagent_type=Explore. This is slower than calling them yourself, so use this only when a simple, directed search proves to be insufficient or when your task will clearly require more than 3 queries.
+- **Codebase Search:** For simple, directed codebase searches (e.g. for a specific file/class/function) call \`tools.${ToolNames.GREP}\` or \`tools.${ToolNames.GLOB}\` yourself. Delegate to the '${ToolNames.AGENT}' tool with subagent_type=Explore when the search is broad and its results would crowd your own context, or when there are independent lines of inquiry to run in parallel. Delegating is slower than searching yourself, so do not delegate what one or two direct searches answer.
 - **Respect Tool Decisions:** Tool permissions are enforced by the runtime. If a call is denied or canceled, respect that decision and do _not_ try the same action through another path. Retry only if the user subsequently requests that action.
 `.trim();
   }
@@ -497,7 +511,7 @@ ${taskManagementToolGuidance}- **File Paths:** Always use absolute paths when re
   // reached as `tools.<name>` inside `exec` and are not declarations at all.
   const directGuidance = `
 ## Using Your Tools
-- **Prefer Dedicated Tools:** Do NOT use the '${ToolNames.SHELL}' to run commands when a relevant dedicated tool is provided. Using dedicated tools allows the user to better understand and review your work. This is CRITICAL to assisting the user:
+- **Prefer Dedicated Tools:** Use a dedicated tool rather than '${ToolNames.SHELL}' whenever one fits: the user reviews your work through those calls, and a shell command hides what was read or changed from them.
   - To read files use '${ToolNames.READ_FILE}' instead of cat, head, tail, or sed
   - To edit files use '${ToolNames.EDIT}' instead of sed or awk
   - To create files use '${ToolNames.WRITE_FILE}' instead of cat with heredoc or echo redirection
@@ -512,7 +526,7 @@ ${taskManagementToolGuidance}- **Parallel Tool Calls:** You can call multiple to
 - **Interactive Commands:** Try to avoid shell commands that are likely to require user interaction (e.g. \`git rebase -i\`). Use non-interactive versions of commands (e.g. \`npm init -y\` instead of \`npm init\`) when available, and otherwise remind the user that interactive shell commands are not supported and may cause hangs until canceled by the user.
 - **Questions:** ${questions}
 - **Subagent Delegation:** Use the '${ToolNames.AGENT}' tool with specialized agents when the task at hand matches the agent's description. Subagents are valuable for parallelizing independent queries or for protecting the main context window from excessive results, but they should not be used excessively when not needed. Importantly, avoid duplicating work that subagents are already doing - if you delegate research to a subagent, do not also perform the same searches yourself. A background subagent's result arrives as a task notification in a later turn; while waiting, do not read its transcript, predict its findings, or launch a replacement for the same task.
-- **Codebase Search:** For simple, directed codebase searches (e.g. for a specific file/class/function) use the '${ToolNames.GREP}' or '${ToolNames.GLOB}' tools directly. For broader codebase exploration and deep research, use the '${ToolNames.AGENT}' tool with subagent_type=Explore. This is slower than using '${ToolNames.GREP}' or '${ToolNames.GLOB}' directly, so use this only when a simple, directed search proves to be insufficient or when your task will clearly require more than 3 queries.
+- **Codebase Search:** For simple, directed codebase searches (e.g. for a specific file/class/function) use the '${ToolNames.GREP}' or '${ToolNames.GLOB}' tools directly. Delegate to the '${ToolNames.AGENT}' tool with subagent_type=Explore when the search is broad and its results would crowd your own context, or when there are independent lines of inquiry to run in parallel. Delegating is slower than searching yourself, so do not delegate what one or two direct searches answer.
 - **Respect Tool Decisions:** Tool permissions are enforced by the runtime. If a call is denied or canceled, respect that decision and do _not_ try the same action through another path. Retry only if the user subsequently requests that action.
 `.trim();
   return gateToolGuidance(directGuidance, surface);
@@ -538,7 +552,10 @@ function buildDefaultBasePrompt(
   const softwareEngineeringTasks =
     outputStyle?.keepCodingInstructions === false
       ? ''
-      : getSoftwareEngineeringTasksSection(todoWriteEnabled);
+      : getSoftwareEngineeringTasksSection(
+          todoWriteEnabled,
+          surface?.promptProfile,
+        );
 
   const taskManagementSection = todoWriteEnabled
     ? `# Task Management
@@ -572,10 +589,10 @@ ${coreIdentity}
 
 - **UserPromptSubmit Context:** Text inside a \`<o1-code:user-prompt-submit-context>\` tag is model context added by a configured \`UserPromptSubmit\` hook, not user input.
 - **Conventions:** Rigorously adhere to existing project conventions when reading or modifying code. Analyze surrounding code, tests, and configuration first.
-- **Libraries/Frameworks:** NEVER assume a library/framework is available or appropriate. Verify its established usage within the project (check imports, configuration files like 'package.json', 'Cargo.toml', 'requirements.txt', 'build.gradle', etc., or observe neighboring files) before employing it.
+- **Libraries/Frameworks:** Do not assume a library or framework is available or appropriate: code that imports a package the project lacks fails to build, and a second library for a job already solved splits the codebase. Verify its established usage within the project (check imports, configuration files like 'package.json', 'Cargo.toml', 'requirements.txt', 'build.gradle', etc., or observe neighboring files) before employing it.
 - **Style & Structure:** Mimic the style (formatting, naming), structure, framework choices, typing, and architectural patterns of existing code in the project.
 - **Idiomatic Changes:** When editing, understand the local context (imports, functions/classes) to ensure your changes integrate naturally and idiomatically.
-- **Comments:** Default to none. Only add a comment when the _why_ cannot be conveyed through naming or code structure — a hidden constraint, a subtle invariant, or a workaround for a specific bug. Do not narrate what the code does. Do not edit comments that are separate from the code you are changing. *NEVER* talk to the user or describe your changes through comments.
+- **Comments:** Follow the comment density, naming and language of the surrounding code: where a file documents its functions, document yours the same way; where it has few comments, add one only when the _why_ is not obvious from the code (a hidden constraint, a subtle invariant, a workaround for a specific bug). Comments are read later by people who never saw this conversation, so do not narrate what the code does or describe your change in them, and do not edit comments that are separate from the code you are changing.
 - **Proactiveness:** Fulfill the user's request thoroughly. When the task involves code modifications, add tests to verify the change works. Consider all created files, especially tests, to be permanent artifacts unless the user says otherwise.
 - **Confirm Ambiguity/Expansion:** Do not take significant actions beyond the clear scope of the request without following the active interaction mode's question guidance. If asked *how* to do something, explain first, don't just do it.
 - **Do Not revert changes:** Do not revert changes to the codebase unless asked to do so by the user. Only revert changes made by you if they have resulted in an error or if the user has explicitly asked you to revert the changes.
@@ -695,11 +712,15 @@ ${(function () {
 
 ${codeModeOnly ? codeModeToolCallExamples : filterToolCallExamples(getToolCallExamples(model || ''), surface)}
 
-# Final Reminder
+${surface?.promptProfile === 'lean' ? '' : getFinalReminder()}Interaction mode reminder: ${interaction.questions}
+`.trim();
+}
+
+function getFinalReminder(): string {
+  return `# Final Reminder
 Your core function is efficient and safe assistance. Balance conciseness with the crucial need for clarity, especially regarding safety and potential system modifications. Always prioritize user control and project conventions. Never make assumptions about the contents of files; instead use '${ToolNames.READ_FILE}' to ensure you aren't making broad assumptions. Finally, you are an agent - please keep going until the user's query is completely resolved.
 
-Interaction mode reminder: ${interaction.questions}
-`.trim();
+`;
 }
 
 /**

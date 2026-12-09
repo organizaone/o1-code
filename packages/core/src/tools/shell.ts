@@ -5563,7 +5563,7 @@ function getShellExecutionWrapper(
 function getShellQuotingGuidance(shell: ShellType): string {
   switch (shell) {
     case 'bash':
-      return `- **Shell argument quoting and special characters**: The active shell is Bash. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), you MUST ensure they are properly quoted to prevent Bash from misinterpreting them as shell syntax:
+      return `- **Shell argument quoting and special characters**: The active shell is Bash. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), quote them so that Bash does not read them as shell syntax:
   - **Single quotes** \`'...'\` pass everything literally, but cannot contain a literal single quote.
   - **ANSI-C quoting** \`$'...'\` supports escape sequences (e.g. \`\\n\` for newline, \`\\'\` for single quote) and is the safest approach for multi-line strings or strings with single quotes.
   - **Heredoc** is the most robust approach for large, multi-line text with mixed quotes:
@@ -5573,17 +5573,17 @@ function getShellQuotingGuidance(shell: ShellType): string {
     HEREDOC
     )"
     \`\`\`
-  - NEVER use unescaped single quotes inside single-quoted strings (e.g. \`'it\\'s'\` is wrong; use \`$'it\\'s'\` or \`"it's"\` instead).
+  - A backslash does not escape a single quote inside a single-quoted string, so \`'it\\'s'\` ends the string early; use \`$'it\\'s'\` or \`"it's"\` instead.
   - If unsure, prefer double-quoting arguments and escape inner double-quotes as \`\\"\`.`;
     case 'powershell':
-      return `- **Shell argument quoting and special characters**: The active shell is PowerShell. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), you MUST ensure they are properly quoted to prevent PowerShell from misinterpreting them as shell syntax:
+      return `- **Shell argument quoting and special characters**: The active shell is PowerShell. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), quote them so that PowerShell does not read them as shell syntax:
   - **Single quotes** \`'...'\` pass everything literally. To include a literal single quote, double it (e.g. \`'it''s'\`).
   - **Double quotes** \`"..."\` expand variables and subexpressions; use them only when that expansion is intended.
   - Escape PowerShell metacharacters with the backtick escape character when they must be literal.
   - For large, multi-line text, prefer a single-quoted here-string (\`@' ... '@\`) so content is not interpolated.
   - Do NOT use Bash-only forms such as ANSI-C quoting (\`$'...'\`) or Bash heredocs.`;
     case 'cmd':
-      return `- **Shell argument quoting and special characters**: The active shell is cmd.exe. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), you MUST ensure they are properly quoted to prevent cmd.exe from misinterpreting them as shell syntax:
+      return `- **Shell argument quoting and special characters**: The active shell is cmd.exe. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), quote them so that cmd.exe does not read them as shell syntax:
   - Use double quotes around arguments that contain spaces or metacharacters.
   - Escape literal cmd.exe metacharacters such as \`&\`, \`|\`, \`<\`, \`>\`, and \`^\` with caret (\`^\`).
   - Single quotes do not quote arguments in cmd.exe.
@@ -5658,7 +5658,7 @@ function getShellToolDescription(
 
   return `Executes a given shell command (as \`${executionWrapper}\`) in a subprocess with optional timeout, ensuring proper handling and security measures.
 
-IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.
+This tool is for terminal operations like git, npm, docker, etc. Use the specialized tools for file operations (reading, writing, editing, searching, finding files) instead: the user reviews your work through those calls, and their results are shaped for you to read.
 
 **Usage notes**:
 - The command argument is required.

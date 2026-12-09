@@ -9125,6 +9125,66 @@ describe('Server Config (config.ts)', () => {
       expect(config.getFastModel()).toBe('fast-model');
     });
 
+    describe('getPromptProfile', () => {
+      const withModel = (promptProfile?: 'lean' | 'guided') => {
+        const config = new Config({
+          ...baseParams,
+          authType: AuthType.USE_ANTHROPIC,
+          model: 'claude-sonnet-5-5',
+          modelProvidersConfig: {
+            [AuthType.USE_ANTHROPIC]: [
+              {
+                id: 'claude-sonnet-5-5',
+                name: 'claude-sonnet-5-5',
+                baseUrl: 'https://api.anthropic.com',
+                envKey: 'ANTHROPIC_API_KEY',
+                ...(promptProfile ? { capabilities: { promptProfile } } : {}),
+              },
+            ],
+          },
+        });
+        vi.spyOn(config, 'getContentGeneratorConfig').mockReturnValue({
+          model: 'claude-sonnet-5-5',
+          authType: AuthType.USE_ANTHROPIC,
+          baseUrl: 'https://api.anthropic.com',
+        });
+        return config;
+      };
+
+      afterEach(() => {
+        vi.unstubAllEnvs();
+      });
+
+      it('is guided when the model declares no profile', () => {
+        vi.stubEnv('O1CODE_PROMPT_PROFILE', '');
+        expect(withModel().getPromptProfile()).toBe('guided');
+      });
+
+      it("follows the model's capabilities", () => {
+        vi.stubEnv('O1CODE_PROMPT_PROFILE', '');
+        expect(withModel('lean').getPromptProfile()).toBe('lean');
+      });
+
+      it('lets O1CODE_PROMPT_PROFILE override the model', () => {
+        vi.stubEnv('O1CODE_PROMPT_PROFILE', 'guided');
+        expect(withModel('lean').getPromptProfile()).toBe('guided');
+        vi.stubEnv('O1CODE_PROMPT_PROFILE', 'lean');
+        expect(withModel().getPromptProfile()).toBe('lean');
+      });
+
+      it('treats an unknown profile in settings as guided', () => {
+        vi.stubEnv('O1CODE_PROMPT_PROFILE', '');
+        expect(withModel('Lean' as unknown as 'lean').getPromptProfile()).toBe(
+          'guided',
+        );
+      });
+
+      it('ignores an unknown O1CODE_PROMPT_PROFILE value', () => {
+        vi.stubEnv('O1CODE_PROMPT_PROFILE', 'terse');
+        expect(withModel('lean').getPromptProfile()).toBe('lean');
+      });
+    });
+
     describe('getAuxiliaryModel', () => {
       const gatewayModels = (ids: string[]) => ({
         [AuthType.USE_ANTHROPIC]: ids.map((id) => ({

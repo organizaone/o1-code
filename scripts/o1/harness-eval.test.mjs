@@ -74,7 +74,7 @@ else {
     is_error: false,
     duration_ms: 1500,
     num_turns: 3,
-    result: JSON.stringify({ model, systemMd: process.env.O1CODE_SYSTEM_MD ?? null, extra: args.slice(args.indexOf('--model') + 2) }),
+    result: JSON.stringify({ model, systemMd: process.env.O1CODE_SYSTEM_MD ?? null, profile: process.env.O1CODE_PROMPT_PROFILE ?? null, extra: args.slice(args.indexOf('--model') + 2) }),
     usage: { input_tokens: 1000000, output_tokens: 100000, cache_read_input_tokens: 400000 },
   };
   process.stdout.write(JSON.stringify([{ type: 'system', subtype: 'init' }, result]));
@@ -169,6 +169,11 @@ test('parseVariants names files by their base name or an explicit name', () => {
   assert.equal(variants[2].systemMd, resolve('/tmp/x.md'));
   assert.throws(() => parseVariants('a.md,a=b.md'), /used twice/);
   assert.throws(() => parseVariants('baseline=x.md'), /other than "baseline"/);
+  assert.deepEqual(parseVariants('profile:lean')[0], {
+    name: 'lean',
+    systemMd: null,
+    promptProfile: 'lean',
+  });
 });
 
 test('extractResult finds the result in a JSON array or in JSON lines', () => {
@@ -397,7 +402,7 @@ test('a cost cap refuses a model without a price', async () => {
   }
 });
 
-test('variants reach the CLI through O1CODE_SYSTEM_MD and the baseline never does', async () => {
+test('variants reach the CLI through O1CODE_SYSTEM_MD or O1CODE_PROMPT_PROFILE and the baseline never does', async () => {
   const s = scratch();
   try {
     const promptFile = join(s.dir, 'lean.md');
@@ -405,8 +410,12 @@ test('variants reach the CLI through O1CODE_SYSTEM_MD and the baseline never doe
     const data = await runEval(
       baseConfig(s, {
         only: ['fix-range'],
-        variants: parseVariants(`baseline,${promptFile}`),
-        env: { ...process.env, O1CODE_SYSTEM_MD: '/stray/override.md' },
+        variants: parseVariants(`baseline,${promptFile},profile:guided`),
+        env: {
+          ...process.env,
+          O1CODE_SYSTEM_MD: '/stray/override.md',
+          O1CODE_PROMPT_PROFILE: 'lean',
+        },
         extraArgs: ['--max-session-turns', '4'],
       }),
       () => {},
@@ -421,7 +430,10 @@ test('variants reach the CLI through O1CODE_SYSTEM_MD and the baseline never doe
       ]),
     );
     assert.equal(seen.baseline.systemMd, null);
+    assert.equal(seen.baseline.profile, null);
     assert.equal(seen.lean.systemMd, promptFile);
+    assert.equal(seen.guided.profile, 'guided');
+    assert.equal(seen.guided.systemMd, null);
     assert.deepEqual(seen.lean.extra, ['--max-session-turns', '4']);
   } finally {
     rmSync(s.dir, { recursive: true, force: true });

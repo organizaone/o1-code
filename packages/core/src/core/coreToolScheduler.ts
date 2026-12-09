@@ -124,6 +124,7 @@ import {
   validatePlanModeShellApproval,
   validatePlanModeShellContext,
 } from './plan-mode-shell-policy.js';
+import { evaluateReadOnlyShellPolicy } from './read-only-shell-policy.js';
 import {
   findPlanModeEntryBatchBoundaryIndex,
   PLAN_MODE_ENTRY_SIBLING_SKIP_MESSAGE,
@@ -3396,6 +3397,38 @@ export class CoreToolScheduler {
               ToolConfirmationOutcome.ProceedAlways,
             );
             this.setStatusInternal(reqInfo.callId, 'scheduled');
+            continue;
+          }
+
+          // A read-only agent's shell call is classified before any
+          // permission or mode can approve it: yolo would otherwise run a
+          // writing command the agent was told not to issue.
+          const readOnlyShellBlock = await evaluateReadOnlyShellPolicy({
+            config: this.config,
+            toolName: canonicalName,
+            params: invocation.params as Record<string, unknown>,
+          });
+          if (
+            this.cancelPreExecutionIfAborted(reqInfo.callId, signal, toolSpan)
+          ) {
+            continue;
+          }
+          if (readOnlyShellBlock) {
+            this.setStatusInternal(reqInfo.callId, 'error', {
+              ...createErrorResponse(
+                reqInfo,
+                new Error(readOnlyShellBlock),
+                ToolErrorType.EXECUTION_DENIED,
+                'not_started',
+              ),
+              resultDisplay: readOnlyShellBlock,
+            });
+            setToolSpanFailure(
+              toolSpan,
+              TOOL_FAILURE_KIND_PERMISSION_DENIED,
+              TOOL_SPAN_STATUS_PERMISSION_DENIED,
+            );
+            this.finalizeToolSpan(reqInfo.callId);
             continue;
           }
 

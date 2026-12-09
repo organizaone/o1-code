@@ -501,6 +501,7 @@ export class TeamManager {
       let subagentModelRoute: SubagentModelRoute | undefined;
       let subagentRunConfig: Record<string, unknown> | undefined;
       let toolConfig: ToolConfig | undefined;
+      let readOnlyShell = false;
       if (config.agentType && this.subagentManager) {
         const subagentConfig = await this.subagentManager.loadSubagent(
           config.agentType,
@@ -514,6 +515,7 @@ export class TeamManager {
         subagentModel = runtimeCfg.modelConfig.model;
         subagentRunConfig = runtimeCfg.runConfig as Record<string, unknown>;
         toolConfig = runtimeCfg.toolConfig;
+        readOnlyShell = subagentConfig.readOnlyShell === true;
         // Resolve the definition's model selector with the runtime context,
         // the same way the ordinary-subagent path does.
         // convertToRuntimeConfig is called without a context, so it keeps
@@ -607,6 +609,7 @@ export class TeamManager {
           agentName: name,
           completeOnIdle: false,
           approvalMode: config.planModeRequired ? ApprovalMode.PLAN : undefined,
+          readOnlyShell,
           teammateIdentity: identity,
           initialTask:
             config.prompt ??

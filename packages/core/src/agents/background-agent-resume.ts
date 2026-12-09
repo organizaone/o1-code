@@ -52,6 +52,7 @@ import {
   createApprovalModeOverride,
   stampBackgroundPromptPolicy,
 } from '../tools/agent/agent.js';
+import { stampReadOnlyShellPolicy } from '../core/read-only-shell-policy.js';
 import type { ApprovalMode } from '../config/config.js';
 import {
   FORK_AGENT,
@@ -957,6 +958,7 @@ export class BackgroundAgentResumeService {
           this.config.isInteractive(),
       );
       stampBackgroundPromptPolicy(activeAgentConfig, shouldBubble);
+      stampReadOnlyShellPolicy(activeAgentConfig, target.subagentConfig);
 
       const records = await jsonl.read<ChatRecord>(outputFile);
       const recovery = recoverTranscript(records);

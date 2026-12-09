@@ -794,11 +794,11 @@ export class EditTool
       The user has the ability to modify the \`new_string\` content. If modified, this will be stated in the response.
 
 Expectation for required parameters:
-1. \`file_path\` MUST be an absolute path; otherwise an error will be thrown.
-2. \`old_string\` MUST be the exact literal text to replace (including all whitespace, indentation, newlines, and surrounding code etc.).
-3. \`new_string\` MUST be the exact literal text to replace \`old_string\` with (also including all whitespace, indentation, newlines, and surrounding code etc.). Ensure the resulting code is correct and idiomatic.
-4. NEVER escape \`old_string\` or \`new_string\`, that would break the exact literal text requirement.
-**Important:** If ANY of the above are not satisfied, the tool will fail. CRITICAL for \`old_string\`: Must uniquely identify the single instance to change. Include at least 3 lines of context BEFORE and AFTER the target text, matching whitespace and indentation precisely. If this string matches multiple locations, or does not match exactly, the tool will fail.
+1. \`file_path\` is an absolute path; a relative one is rejected.
+2. \`old_string\` is the exact literal text to replace, including all whitespace, indentation and newlines: it is matched byte for byte, not as a pattern.
+3. \`new_string\` is the exact literal text that replaces \`old_string\`, with the same care for whitespace. Make the resulting code correct and idiomatic.
+4. Do not escape \`old_string\` or \`new_string\`: an escaped string is no longer the literal text in the file, so it does not match.
+The tool fails when any of these does not hold. Unless \`replace_all\` is set, \`old_string\` must also match exactly one place in the file, since the tool cannot tell which of several matches you meant: include about 3 lines of context before and after the target text, with its whitespace and indentation.
 **Multiple replacements:** Set \`replace_all\` to true when you want to replace every occurrence that matches \`old_string\`.`,
       Kind.Edit,
       {
