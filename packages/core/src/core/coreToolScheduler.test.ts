@@ -13169,6 +13169,7 @@ describe('CoreToolScheduler Plan shell routing', () => {
     avoidPermissionPrompts?: boolean;
     targetDir?: () => string;
     toolInvocationGuard?: ToolInvocationGuard;
+    shellPolicy?: 'read-only';
   }) {
     const tools = new Map(options.tools.map((tool) => [tool.name, tool]));
     const registry = {
@@ -13225,6 +13226,7 @@ describe('CoreToolScheduler Plan shell routing', () => {
         options.avoidPermissionPrompts ?? false,
       getOnPersistPermissionRule: () => undefined,
       getToolInvocationGuard: () => options.toolInvocationGuard,
+      getShellPolicy: () => options.shellPolicy,
     } as unknown as Config;
 
     return {
@@ -13486,6 +13488,29 @@ describe('CoreToolScheduler Plan shell routing', () => {
       ToolConfirmationOutcome.ProceedOnce,
       undefined,
     );
+  });
+
+  it('refuses a writing shell call from a read-only agent even in yolo', async () => {
+    const getConfirmationDetails = vi.fn();
+    const execute = vi.fn();
+    const { scheduler, onAllToolCallsComplete } = buildPlanShellScheduler({
+      mode: () => ApprovalMode.YOLO,
+      shellPolicy: 'read-only',
+      tools: [shellTool({ confirmation: getConfirmationDetails, execute })],
+    });
+
+    await scheduler.schedule(
+      [request('read-only-write', 'touch changed.txt')],
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(onAllToolCallsComplete).toHaveBeenCalled());
+
+    const completed = onAllToolCallsComplete.mock.calls[0][0] as ToolCall[];
+    expect(completed[0].status).toBe('error');
+    expect(JSON.stringify(completed[0])).toContain(
+      'This agent is read-only, so the shell command was not run',
+    );
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it.each([ToolNames.SHELL, ToolNames.MONITOR])(

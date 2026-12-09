@@ -2346,7 +2346,7 @@ describe('WebSearchTool citation invariants', () => {
     const description =
       new WebSearchTool(makeConfig()).schema.description ?? '';
     const critical = description.slice(
-      description.indexOf('CRITICAL REQUIREMENT'),
+      description.indexOf('Citing sources:'),
       description.indexOf('  - Example format:'),
     );
     expect(

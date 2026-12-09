@@ -106,6 +106,12 @@ export interface SubagentConfig {
   approvalMode?: string;
 
   /**
+   * When true, the agent's shell and monitor calls are classified before they
+   * run and refused unless read-only, whatever the approval mode.
+   */
+  readOnlyShell?: boolean;
+
+  /**
    * System prompt content that defines the subagent's behavior.
    * Supports ${variable} templating via ContextState.
    */

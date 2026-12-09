@@ -397,6 +397,7 @@ import {
   type ResolvedModelConfig,
   type RuntimeModelSnapshot,
 } from '../models/index.js';
+import type { PromptProfile } from '../models/types.js';
 import { resolveModelId } from '../utils/modelId.js';
 import type { WebSearchSettings } from '../tools/web-search.js';
 import type { ClaudeMarketplaceConfig } from '../extension/claude-converter.js';
@@ -8210,6 +8211,34 @@ export class Config {
   }
 
   /**
+   * The system prompt profile for the session model: `O1CODE_PROMPT_PROFILE`
+   * when set (the harness eval compares profiles through it), else the
+   * model's `capabilities.promptProfile`, else `guided`.
+   */
+  getPromptProfile(): PromptProfile {
+    return this.getPromptProfileFor(
+      this.getContentGeneratorConfig()?.authType,
+      this.getModel(),
+    );
+  }
+
+  /** {@link getPromptProfile} for a model other than the session's. */
+  getPromptProfileFor(
+    authType: AuthType | undefined,
+    model: string | undefined,
+  ): PromptProfile {
+    const isProfile = (value: unknown): value is PromptProfile =>
+      value === 'lean' || value === 'guided';
+    const forced = process.env['O1CODE_PROMPT_PROFILE'];
+    if (isProfile(forced)) return forced;
+    if (!authType || !model) return 'guided';
+    // Settings are user-typed: anything but a known profile is the default.
+    const declared = this.modelsConfig.getResolvedModel(authType, model)
+      ?.capabilities.promptProfile;
+    return isProfile(declared) ? declared : 'guided';
+  }
+
+  /**
    * The managed auto-memory section of the system prompt (volatile layer).
    * Empty when managed memory is unavailable. Callers assembling a system
    * prompt must append this after all stable/context content.
@@ -11344,6 +11373,16 @@ export class Config {
    */
   getShouldAvoidPermissionPrompts(): boolean {
     return false;
+  }
+
+  /**
+   * `read-only` for an agent whose shell calls must not change anything, such
+   * as Explore: the scheduler refuses any shell or monitor command that is
+   * not classified read-only, whatever the approval mode. Stamped on the
+   * agent's own config by `stampReadOnlyShellPolicy`.
+   */
+  getShellPolicy(): 'read-only' | undefined {
+    return undefined;
   }
 
   getSkillManager(): SkillManager | null {

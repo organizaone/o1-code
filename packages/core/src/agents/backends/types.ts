@@ -96,6 +96,8 @@ export interface InProcessSpawnConfig {
   };
   /** Optional per-agent approval mode override. */
   approvalMode?: ApprovalMode;
+  /** The definition asks for a read-only shell (see SubagentConfig). */
+  readOnlyShell?: boolean;
   /** Optional teammate identity for in-process team agents. */
   teammateIdentity?: TeammateIdentity;
   /**

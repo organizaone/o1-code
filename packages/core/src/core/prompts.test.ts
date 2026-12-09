@@ -1691,6 +1691,57 @@ describe('resident tool gating', () => {
   });
 });
 
+describe('prompt profiles', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('O1CODE_SYSTEM_MD', undefined);
+    vi.stubEnv('O1CODE_SYSTEM_IDENTITY_MD', undefined);
+    vi.stubEnv('O1CODE_WRITE_SYSTEM_MD', undefined);
+    vi.stubEnv('O1CODE_TOOL_CALL_STYLE', undefined);
+    vi.stubEnv('SANDBOX', undefined);
+    vi.mocked(isGitRepository).mockReturnValue(false);
+  });
+
+  const promptFor = (promptProfile?: 'lean' | 'guided') =>
+    getCoreSystemPrompt(
+      undefined,
+      'claude-sonnet-5-5',
+      undefined,
+      'interactive',
+      undefined,
+      false,
+      false,
+      promptProfile ? { promptProfile } : undefined,
+    );
+
+  it('renders the full prompt for guided, as when no profile is given', () => {
+    expect(promptFor('guided')).toBe(promptFor());
+  });
+
+  it('leaves the procedural lines and the final reminder out of lean', () => {
+    const lean = promptFor('lean');
+    for (const line of [
+      '**Second failure:**',
+      '**Renames and signatures:**',
+      '**Long operations:**',
+      '**Verify (Standards):**',
+      '# Final Reminder',
+    ]) {
+      expect(promptFor('guided')).toContain(line);
+      expect(lean).not.toContain(line);
+    }
+    expect(lean).toContain('**Done means checked:**');
+    expect(lean).toContain('Interaction mode reminder:');
+    expect(lean).toContain('**Deletions:**');
+    const workflow = lean.slice(
+      lean.indexOf('## Software Engineering Tasks'),
+      lean.indexOf('**Key Principle:**'),
+    );
+    expect(workflow.trimEnd()).not.toContain('\n\n');
+    expect(lean.length).toBeLessThan(promptFor('guided').length);
+  });
+});
+
 describe('CodeModeOnly tool guidance', () => {
   beforeEach(() => {
     vi.resetAllMocks();

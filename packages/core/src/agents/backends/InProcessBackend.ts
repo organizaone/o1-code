@@ -40,6 +40,7 @@ import type {
 } from './types.js';
 import { DISPLAY_MODE } from './types.js';
 import { rebuildToolRegistryOnOverride } from '../../tools/agent/agent.js';
+import { stampReadOnlyShellPolicy } from '../../core/read-only-shell-policy.js';
 import type { AnsiOutput } from '../../utils/terminalSerializer.js';
 
 const debugLogger = createDebugLogger('IN_PROCESS_BACKEND');
@@ -153,6 +154,7 @@ export class InProcessBackend implements Backend {
       ),
     );
     const agentContext = perAgent.config;
+    stampReadOnlyShellPolicy(agentContext, inProcessConfig);
     if (perAgent.contentGenerator) {
       this.agentContentGenerators.set(
         config.agentId,

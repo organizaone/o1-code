@@ -27,6 +27,13 @@ export type ModelReasoningCapabilities = (
 };
 
 /**
+ * How much procedural guidance the system prompt carries. `guided` is the
+ * full prompt; `lean` leaves out the step-by-step lines a strong model does
+ * not need (see `getSoftwareEngineeringTasksSection`).
+ */
+export type PromptProfile = 'lean' | 'guided';
+
+/**
  * Model capabilities configuration
  */
 export interface ModelCapabilities {
@@ -37,6 +44,8 @@ export interface ModelCapabilities {
   agent?: boolean;
   /** Declarative reasoning controls and wire behavior for this model route. */
   reasoning?: ModelReasoningCapabilities | ModelReasoningOverride;
+  /** System prompt profile for this model; `guided` when absent. */
+  promptProfile?: PromptProfile;
 }
 
 export interface GatewayModelMetadata {

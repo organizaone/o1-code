@@ -9386,7 +9386,7 @@ describe('ShellTool', () => {
       (_name, platform, comSpec, msystem) => {
         const { description } = buildForShape(platform, comSpec, msystem);
         for (const clause of [
-          'DO NOT use it for file operations',
+          'Use the specialized tools for file operations',
           'Content search: Use grep_search',
           'Read files: Use read_file',
           'up to 600000ms',

@@ -3,7 +3,7 @@
 exports[`ShellTool > getDescription > should return the non-windows description when not on windows 1`] = `
 "Executes a given shell command (as \`bash -c <command>\`) in a subprocess with optional timeout, ensuring proper handling and security measures.
 
-IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.
+This tool is for terminal operations like git, npm, docker, etc. Use the specialized tools for file operations (reading, writing, editing, searching, finding files) instead: the user reviews your work through those calls, and their results are shaped for you to read.
 
 **Usage notes**:
 - The command argument is required.
@@ -17,7 +17,7 @@ IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO N
   - Edit files: Use edit (NOT sed/awk)
   - Write files: Use write_file (NOT echo >/cat <<EOF)
   - Communication: Output text directly (NOT echo/printf)
-- **Shell argument quoting and special characters**: The active shell is Bash. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), you MUST ensure they are properly quoted to prevent Bash from misinterpreting them as shell syntax:
+- **Shell argument quoting and special characters**: The active shell is Bash. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), quote them so that Bash does not read them as shell syntax:
   - **Single quotes** \`'...'\` pass everything literally, but cannot contain a literal single quote.
   - **ANSI-C quoting** \`$'...'\` supports escape sequences (e.g. \`\\n\` for newline, \`\\'\` for single quote) and is the safest approach for multi-line strings or strings with single quotes.
   - **Heredoc** is the most robust approach for large, multi-line text with mixed quotes:
@@ -27,7 +27,7 @@ IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO N
     HEREDOC
     )"
     \`\`\`
-  - NEVER use unescaped single quotes inside single-quoted strings (e.g. \`'it\\'s'\` is wrong; use \`$'it\\'s'\` or \`"it's"\` instead).
+  - A backslash does not escape a single quote inside a single-quoted string, so \`'it\\'s'\` ends the string early; use \`$'it\\'s'\` or \`"it's"\` instead.
   - If unsure, prefer double-quoting arguments and escape inner double-quotes as \`\\"\`.
 - When issuing multiple commands:
   - If the commands are independent and can run in parallel, make multiple run_shell_command tool calls in a single message. For example, if you need to run "git status" and "git diff", send a single message with two run_shell_command tool calls in parallel.
@@ -65,7 +65,7 @@ IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO N
 exports[`ShellTool > getDescription > should return the windows description when on windows 1`] = `
 "Executes a given shell command (as \`cmd.exe /d /s /c <command>\`) in a subprocess with optional timeout, ensuring proper handling and security measures.
 
-IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.
+This tool is for terminal operations like git, npm, docker, etc. Use the specialized tools for file operations (reading, writing, editing, searching, finding files) instead: the user reviews your work through those calls, and their results are shaped for you to read.
 
 **Usage notes**:
 - The command argument is required.
@@ -79,7 +79,7 @@ IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO N
   - Edit files: Use edit (NOT sed/awk)
   - Write files: Use write_file (NOT echo >/cat <<EOF)
   - Communication: Output text directly (NOT echo/printf)
-- **Shell argument quoting and special characters**: The active shell is cmd.exe. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), you MUST ensure they are properly quoted to prevent cmd.exe from misinterpreting them as shell syntax:
+- **Shell argument quoting and special characters**: The active shell is cmd.exe. When passing arguments that contain special characters (parentheses \`()\`, backticks \`\`\`\`, dollar signs \`$\`, backslashes \`\\\`, semicolons \`;\`, pipes \`|\`, angle brackets \`<>\`, ampersands \`&\`, exclamation marks \`!\`, etc.), quote them so that cmd.exe does not read them as shell syntax:
   - Use double quotes around arguments that contain spaces or metacharacters.
   - Escape literal cmd.exe metacharacters such as \`&\`, \`|\`, \`<\`, \`>\`, and \`^\` with caret (\`^\`).
   - Single quotes do not quote arguments in cmd.exe.
