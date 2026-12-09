@@ -1,6 +1,6 @@
 {
   "name": "@organizaone/o1-code-external-context-mem0",
-  "version": "0.38.1",
+  "version": "0.39.0",
   "description": "Configurable Mem0-compatible External Context Extension",
   "repository": {
     "type": "git",
