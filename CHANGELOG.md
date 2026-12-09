@@ -12,6 +12,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `scripts/o1/harness-eval.mjs` runs a set of coding tasks against real models through the
   headless CLI and records, per task, whether the hidden check passed, the tokens and the cost,
   so a change to the prompt or the tools can be measured before it ships.
+- A `lean` prompt profile, set per model with `promptProfile` in `modelProviders` or for a run with
+  `O1CODE_PROMPT_PROFILE`, leaves out the workflow guidance a strong model does not need. `guided`
+  stays the default.
+
+### Changed
+
+- The system prompt and tool descriptions give their rules with the reason behind them instead of
+  in capitals, and code comments now follow the density and language of the surrounding code.
+- The Explore agent is read-only at run time: a shell command that writes is refused even in
+  `--yolo`, instead of relying on the prompt alone.
 
 ## [0.38.1] - 2026-12-08
 
