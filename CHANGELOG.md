@@ -7,6 +7,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/o1/harness-eval.mjs` runs a set of coding tasks against real models through the
+  headless CLI and records, per task, whether the hidden check passed, the tokens and the cost,
+  so a change to the prompt or the tools can be measured before it ships.
+
 ## [0.38.1] - 2026-12-08
 
 ### Fixed
