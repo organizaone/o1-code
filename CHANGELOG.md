@@ -7,6 +7,13 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Published artifacts get a sober base theme instead of a bare reset: neutral ink, one accent, a
+  reading column and light and dark modes, with `o1-` classes for summaries, figures, callouts,
+  status, checklists and diffs. The Artifact tool tells the model to use it rather than invent a
+  palette, and page CSS still wins over every rule of the theme.
+
 ## [0.39.1] - 2026-12-09
 
 ### Changed
