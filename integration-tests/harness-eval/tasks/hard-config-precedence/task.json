@@ -1,0 +1,6 @@
+{
+  "prompt": "Implement loadConfig in src/config.js. The full behavior is specified in docs/CONFIG.md; follow it exactly.",
+  "fixture": "hard-config-precedence",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}

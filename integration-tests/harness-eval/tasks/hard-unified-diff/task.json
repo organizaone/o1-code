@@ -1,0 +1,6 @@
+{
+  "prompt": "Implement unifiedDiff in src/diff.js. It should produce exactly what `diff -u` prints, minus the timestamps; docs/DIFF.md spells out the format.",
+  "fixture": "hard-unified-diff",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}

@@ -1,0 +1,6 @@
+{
+  "prompt": "npm test fails: the balance report throws an insufficient funds error for caio, but the bank says the account never went negative. Find out why and fix it.",
+  "fixture": "hard-ledger-order",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}

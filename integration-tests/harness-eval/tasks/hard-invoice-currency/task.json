@@ -1,0 +1,6 @@
+{
+  "prompt": "Invoices need a required currency field: an ISO 4217 code, three uppercase letters like BRL or EUR. Add it everywhere it belongs: validation, the stored JSON format (bump its version; documents already stored in the current version must still load, getting the default currency from src/settings.js), the CSV export (the currency column goes right after amount), and the totals report, which must refuse to add up invoices in different currencies with the error the project defines for that. Write docs/FORMAT.md describing the stored format, its versions and the CSV columns. Keep the tests passing.",
+  "fixture": "hard-invoice-currency",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}

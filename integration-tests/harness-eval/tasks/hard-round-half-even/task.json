@@ -1,0 +1,6 @@
+{
+  "prompt": "npm test fails, make it pass.",
+  "fixture": "hard-round-half-even",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}

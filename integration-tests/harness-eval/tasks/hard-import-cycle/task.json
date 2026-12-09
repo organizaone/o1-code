@@ -1,0 +1,6 @@
+{
+  "prompt": "Running `node src/cli.js report` crashes, but npm test passes. Fix it so both commands work, without changing what they print.",
+  "fixture": "hard-import-cycle",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 900
+}
