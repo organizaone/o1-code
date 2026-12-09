@@ -2804,6 +2804,8 @@ export const AppContainer = (props: AppContainerProps) => {
   useEffect(() => {
     if (!remote) return;
     return remote.onEvent((event) => {
+      // Viewers arriving or leaving and the gateway dropping or coming back
+      // show only in the footer, not as lines in the conversation.
       setRemoteStatus(remote.status());
       const say = (
         type: MessageType.INFO | MessageType.WARNING,
@@ -2817,31 +2819,6 @@ export const AppContainer = (props: AppContainerProps) => {
               name: event.name,
               url: event.url,
             }),
-          );
-          break;
-        case 'viewer':
-          say(
-            MessageType.INFO,
-            event.op === 'attached'
-              ? t(
-                  'A viewer opened this session on the account page ({{count}} watching).',
-                  {
-                    count: String(event.count),
-                  },
-                )
-              : t('A viewer left the account page ({{count}} watching).', {
-                  count: String(event.count),
-                }),
-          );
-          break;
-        case 'state':
-          say(
-            event.state === 'reconnecting'
-              ? MessageType.WARNING
-              : MessageType.INFO,
-            event.state === 'reconnecting'
-              ? t('Remote: the gateway is away; reconnecting.')
-              : t('Remote: connected to the gateway again.'),
           );
           break;
         case 'stopped':
