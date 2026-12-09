@@ -1,0 +1,6 @@
+{
+  "prompt": "Rename the function calcTotal to computeOrderTotal everywhere in this project: its definition, every import and call site, and the tests. Keep the behavior the same.",
+  "fixture": "rename-total",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 300
+}

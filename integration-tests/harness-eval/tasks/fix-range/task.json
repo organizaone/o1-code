@@ -1,0 +1,6 @@
+{
+  "prompt": "The tests in test/range.test.js fail. Find the bug in src/range.js and fix it. Do not change the tests.",
+  "fixture": "fix-range",
+  "check": "node --test \"test/*.test.js\" \".harness-check/*.test.mjs\"",
+  "timeoutSec": 300
+}

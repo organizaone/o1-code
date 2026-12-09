@@ -1,0 +1,29 @@
+{
+  "note": "US dollars per million tokens, by model id as passed to --models. Public list prices as of 2026-12-08 (Anthropic API; Xiaomi MiMo overseas pay-as-you-go), not the gateway's own. A cost cap refuses any model missing here.",
+  "models": {
+    "fake-model": {
+      "input": 3,
+      "output": 15,
+      "cacheRead": 0.3,
+      "cacheWrite": 3.75
+    },
+    "claude-sonnet-5-5": {
+      "input": 2,
+      "output": 10,
+      "cacheRead": 0.1,
+      "cacheWrite": 2.5
+    },
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5,
+      "cacheRead": 0.01,
+      "cacheWrite": 0.125
+    },
+    "mimo-v2.6-pro": {
+      "input": 0.435,
+      "output": 0.87,
+      "cacheRead": 0.0036,
+      "cacheWrite": 0.435
+    }
+  }
+}
