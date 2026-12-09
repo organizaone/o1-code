@@ -109,6 +109,14 @@ export function computeUsageFromMetrics(metrics: SessionMetrics): Usage {
     usage.total_tokens = totalTokens;
   }
 
+  const cacheCreationTokens = Object.values(models).reduce(
+    (acc, model) => acc + (model.tokens.cacheCreation ?? 0),
+    0,
+  );
+  if (cacheCreationTokens > 0) {
+    usage.cache_creation_input_tokens = cacheCreationTokens;
+  }
+
   return usage;
 }
 

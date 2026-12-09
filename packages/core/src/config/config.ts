@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { ProblemReport } from '../tools/report-problem.js';
 import {
   resolveAgentShell,
   type AgentShellOptions,
@@ -2906,6 +2907,12 @@ export class Config {
   private readonly goalActiveTimeBudgetGrantMs: number;
   private readonly maxSubagentDepth: number;
   private readonly maxWallTimeSeconds: number;
+  private runStartedAt: number | undefined;
+  /**
+   * Shared by every config derived from this one, so a report made by a
+   * subagent reaches the run's result.
+   */
+  private readonly problemReports: ProblemReport[] = [];
   private readonly maxToolCalls: number;
   private readonly clearContextOnIdle: ClearContextOnIdleSettings;
   private readonly sessionTokenLimit: number;
@@ -6751,6 +6758,28 @@ export class Config {
 
   getMaxWallTimeSeconds(): number {
     return this.maxWallTimeSeconds;
+  }
+
+  /**
+   * When the wall-clock budget of the current headless run started, as the
+   * run's budget enforcer records it; undefined outside such a run. In
+   * stream-json input every message is a run of its own.
+   */
+  getRunStartedAt(): number | undefined {
+    return this.runStartedAt;
+  }
+
+  markRunStarted(at = Date.now()): void {
+    this.runStartedAt = at;
+  }
+
+  /** Problems the model reported with `report_problem`, oldest first. */
+  getProblemReports(): readonly ProblemReport[] {
+    return this.problemReports;
+  }
+
+  recordProblemReport(report: ProblemReport): void {
+    this.problemReports.push(report);
   }
 
   getMaxToolCalls(): number {
@@ -11627,6 +11656,18 @@ export class Config {
       }
     };
 
+    // Only a run nobody watches needs a channel for problems; in an
+    // interactive session the model says so to the person in front of it.
+    const registerReportProblemIfUnattended = async (): Promise<void> => {
+      if (resolveInteractionMode(this) !== 'headless') return;
+      await registerLazy(ToolNames.REPORT_PROBLEM, async () => {
+        const { ReportProblemTool } = await import(
+          '../tools/report-problem.js'
+        );
+        return new ReportProblemTool(this);
+      });
+    };
+
     const registerExecIfEnabled = async (): Promise<void> => {
       if (this.getToolMode() !== ToolMode.CodeModeOnly) return;
       await registerLazy(ToolNames.EXEC, async () => {
@@ -11712,6 +11753,7 @@ export class Config {
       });
       if (this.executionEnvironment && !options?.forSubAgent) {
         await registerStructuredOutputIfRequested();
+        await registerReportProblemIfUnattended();
         await registerGoalWorkerTools();
         if (!this.getBareMode()) await registerHostSessionTools();
       }
@@ -11765,6 +11807,7 @@ export class Config {
       }
       await registerExecIfEnabled();
       await registerStructuredOutputIfRequested();
+      await registerReportProblemIfUnattended();
       return registry;
     }
 
@@ -11787,6 +11830,7 @@ export class Config {
       });
       await registerGoalWorkerTools();
       await registerStructuredOutputIfRequested();
+      await registerReportProblemIfUnattended();
       await registerExecIfEnabled();
       this.debugLogger.debug(
         `ToolRegistry created: ${JSON.stringify(registry.getAllToolNames())} (${registry.getAllToolNames().length} tools)`,
@@ -11915,6 +11959,7 @@ export class Config {
       );
       return new ReportFindingsTool();
     });
+    await registerReportProblemIfUnattended();
     const supportsUserInteraction = resolveInteractionMode(this) !== 'headless';
     if (supportsUserInteraction) {
       await registerLazy(ToolNames.ASK_USER_QUESTION, async () => {

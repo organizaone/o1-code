@@ -243,6 +243,40 @@ describe('computeUsageFromMetrics', () => {
     });
   });
 
+  it('reports prompt-cache writes only when a provider reported them', () => {
+    const metrics = (cacheCreation?: number): SessionMetrics => ({
+      models: {
+        'model-1': {
+          api: { totalRequests: 1, totalErrors: 0, totalLatencyMs: 100 },
+          tokens: {
+            prompt: 50,
+            candidates: 100,
+            total: 150,
+            cached: 10,
+            ...(cacheCreation !== undefined ? { cacheCreation } : {}),
+            thoughts: 0,
+          },
+          bySource: {},
+        },
+      },
+      tools: {
+        totalCalls: 0,
+        totalSuccess: 0,
+        totalFail: 0,
+        totalDurationMs: 0,
+        totalDecisions: { accept: 0, reject: 0, modify: 0, auto_accept: 0 },
+        byName: {},
+      },
+      files: { totalLinesAdded: 0, totalLinesRemoved: 0 },
+    });
+    expect(
+      computeUsageFromMetrics(metrics(30)).cache_creation_input_tokens,
+    ).toBe(30);
+    expect(computeUsageFromMetrics(metrics())).not.toHaveProperty(
+      'cache_creation_input_tokens',
+    );
+  });
+
   it('should aggregate usage across multiple models', () => {
     const metrics: SessionMetrics = {
       models: {
