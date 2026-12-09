@@ -3690,14 +3690,6 @@ export default {
   '/rc turns it on.': '/rc turns it on.',
   'Remote mode is on as "{{name}}": {{url}}':
     'Remote mode is on as "{{name}}": {{url}}',
-  'A viewer opened this session on the account page ({{count}} watching).':
-    'A viewer opened this session on the account page ({{count}} watching).',
-  'A viewer left the account page ({{count}} watching).':
-    'A viewer left the account page ({{count}} watching).',
-  'Remote: the gateway is away; reconnecting.':
-    'Remote: the gateway is away; reconnecting.',
-  'Remote: connected to the gateway again.':
-    'Remote: connected to the gateway again.',
   'Remote mode ended: {{reason}}.': 'Remote mode ended: {{reason}}.',
   '[from the account page] {{text}}': '[from the account page] {{text}}',
   'Answered from the account page: {{label}}':

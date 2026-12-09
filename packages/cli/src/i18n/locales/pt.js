@@ -4022,14 +4022,6 @@ export default {
   '/rc turns it on.': '/rc liga.',
   'Remote mode is on as "{{name}}": {{url}}':
     'Modo remoto ligado como "{{name}}": {{url}}',
-  'A viewer opened this session on the account page ({{count}} watching).':
-    'Um visualizador abriu esta sessão na página da conta ({{count}} assistindo).',
-  'A viewer left the account page ({{count}} watching).':
-    'Um visualizador saiu da página da conta ({{count}} assistindo).',
-  'Remote: the gateway is away; reconnecting.':
-    'Remoto: o gateway está fora; reconectando.',
-  'Remote: connected to the gateway again.':
-    'Remoto: conectado ao gateway de novo.',
   'Remote mode ended: {{reason}}.': 'Modo remoto encerrado: {{reason}}.',
   '[from the account page] {{text}}': '[da página da conta] {{text}}',
   'Answered from the account page: {{label}}':
