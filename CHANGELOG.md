@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.39.1] - 2026-12-09
+
 ### Changed
 
 - Remote mode no longer adds lines to the conversation when a viewer opens or leaves the session
