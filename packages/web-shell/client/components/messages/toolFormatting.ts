@@ -65,6 +65,7 @@ export const TOOL_DISPLAY_NAMES: Record<string, string> = {
   record_artifact: 'RecordArtifact',
   record_source: 'RecordSource',
   report_findings: 'ReportFindings',
+  report_problem: 'ReportProblem',
   web_search: 'WebSearch',
   image_gen: 'ImageGen',
   omni_downsample_image: 'DownsampleImage',
