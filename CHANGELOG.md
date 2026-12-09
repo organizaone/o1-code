@@ -15,6 +15,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `lean` prompt profile, set per model with `promptProfile` in `modelProviders` or for a run with
   `O1CODE_PROMPT_PROFILE`, leaves out the workflow guidance a strong model does not need. `guided`
   stays the default.
+- The model is told about the limits it runs against: when a quarter of `--max-session-turns` is
+  left and on the last turn, at 50%, 75% and 90% of a headless `--max-wall-time`, and when the
+  context nears automatic compaction. Each reminder comes once.
+- Headless runs give the model a `report_problem` tool for problems nobody is there to hear about:
+  a missing dependency, tests that fail before any change, instructions that contradict the code.
+  Reports are in the transcript and in the JSON result as `problem_reports`.
 
 ### Changed
 
@@ -22,6 +28,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in capitals, and code comments now follow the density and language of the surrounding code.
 - The Explore agent is read-only at run time: a shell command that writes is refused even in
   `--yolo`, instead of relying on the prompt alone.
+
+### Fixed
+
+- The JSON result's usage now includes `cache_creation_input_tokens` when the provider reports
+  prompt-cache writes, so runs against Anthropic-protocol providers no longer look cheaper than
+  they were.
 
 ## [0.38.1] - 2026-12-08
 

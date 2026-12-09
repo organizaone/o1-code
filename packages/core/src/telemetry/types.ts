@@ -380,6 +380,8 @@ export class ApiResponseEvent implements BaseTelemetryEvent {
   input_token_count: number;
   output_token_count: number;
   cached_content_token_count: number;
+  /** Tokens written to the prompt cache; set only when the provider reports it. */
+  cache_creation_input_token_count?: number;
   thoughts_token_count: number;
   total_token_count: number;
   response_text?: string;
@@ -422,8 +424,13 @@ export class ApiResponseEvent implements BaseTelemetryEvent {
     this.auth_type = auth_type;
     this.subagent_name = subagent_name;
     this.ttft_ms = ttft_ms;
-    const aiCreditsNano = getGenAiUsageProvenance(usage_data)?.aiCreditsNano;
+    const provenance = getGenAiUsageProvenance(usage_data);
+    const aiCreditsNano = provenance?.aiCreditsNano;
     if (aiCreditsNano !== undefined) this.ai_credits_nano = aiCreditsNano;
+    if (provenance?.cacheCreationInputTokens !== undefined) {
+      this.cache_creation_input_token_count =
+        provenance.cacheCreationInputTokens;
+    }
   }
 }
 

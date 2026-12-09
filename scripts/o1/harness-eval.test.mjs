@@ -42,7 +42,7 @@ const FIRST_THREE = ['add-slugify', 'fix-range', 'rename-total'];
 // Stands in for dist/cli.js: fixes the range bug when asked to, can hang, and
 // reports which system prompt override it was given.
 const STUB_CLI = `
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 const prompt = args[args.indexOf('-p') + 1];
 const model = args[args.indexOf('--model') + 1];
@@ -51,6 +51,15 @@ if (prompt.startsWith('BG:')) {
   const bg = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   bg.unref();
   writeFileSync(prompt.slice(3), String(bg.pid));
+}
+if (prompt.startsWith('GATEWAY:')) {
+  // Breaks off once, then succeeds: the marker file remembers the first try.
+  const marker = prompt.slice(8).split(' ')[0];
+  if (!existsSync(marker)) {
+    writeFileSync(marker, '1');
+    process.stdout.write(JSON.stringify([{ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 1, duration_ms: 10, usage: { input_tokens: 10, output_tokens: 1 }, error: { message: '[API Error: The gateway request did not complete with a confirmed result.]' } }]));
+    process.exit(1);
+  }
 }
 if (prompt.includes('NOJSON')) process.stdout.write('crashed');
 else if (prompt.includes('HANG')) setInterval(() => {}, 1000);
@@ -105,6 +114,18 @@ function baseConfig(s, overrides = {}) {
     ...overrides,
   };
 }
+
+test('parseCliArgs takes a concurrency and refuses a bad one', () => {
+  assert.equal(parseCliArgs(['--models', 'a']).concurrency, 1);
+  assert.equal(
+    parseCliArgs(['--models', 'a', '--concurrency', '6']).concurrency,
+    6,
+  );
+  assert.throws(
+    () => parseCliArgs(['--models', 'a', '--concurrency', '0']),
+    /--concurrency must be a positive integer/,
+  );
+});
 
 test('parseCliArgs splits runner options from CLI arguments at "--"', () => {
   const config = parseCliArgs([
@@ -266,6 +287,104 @@ test('the cost cap stops scheduling and says so', async () => {
     assert.match(renderMarkdown(data), /Stopped early/);
     const row = summarize(data.runs, data.meta.variants, data.meta.models)[0];
     assert.equal(row.runs, 1);
+  } finally {
+    rmSync(s.dir, { recursive: true, force: true });
+  }
+});
+
+test('runs in parallel give the same results as one at a time', async () => {
+  const s = scratch();
+  try {
+    const data = await runEval(
+      baseConfig(s, { only: FIRST_THREE, concurrency: 3 }),
+      () => {},
+    );
+    const byTask = Object.fromEntries(data.runs.map((r) => [r.task, r.status]));
+    assert.deepEqual(byTask, {
+      'add-slugify': 'fail',
+      'fix-range': 'pass',
+      'rename-total': 'fail',
+    });
+    assert.equal(data.meta.concurrency, 3);
+    assert.match(renderMarkdown(data), /Concurrency: 3 runs at once/);
+  } finally {
+    rmSync(s.dir, { recursive: true, force: true });
+  }
+});
+
+test('parallel runs reserve their cost, so the cap holds as it does one at a time', async () => {
+  // Each stub run costs $3.42. Without a reservation, three runs would start
+  // at once under a $1 cap and a $5 cap alike.
+  for (const [cap, ran] of [
+    [1, 1],
+    [5, 2],
+  ]) {
+    const s = scratch();
+    try {
+      const data = await runEval(
+        baseConfig(s, { only: FIRST_THREE, concurrency: 3, maxCostUsd: cap }),
+        () => {},
+      );
+      assert.equal(
+        data.runs.filter((r) => r.status !== 'skipped').length,
+        ran,
+        `cap $${cap}`,
+      );
+      assert.equal(data.runs.length, 3);
+    } finally {
+      rmSync(s.dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a gateway error is retried once and kept out of the pass rate', async () => {
+  const s = scratch();
+  try {
+    const tasks = join(s.dir, 'tasks');
+    mkdirSync(join(tasks, 'flaky'), { recursive: true });
+    writeFileSync(
+      join(tasks, 'flaky', 'task.json'),
+      JSON.stringify({
+        prompt: `GATEWAY:${join(s.dir, 'marker')} fix src/range.js`,
+        fixture: 'fix-range',
+        check: 'grep -q "i < end" src/range.js',
+      }),
+    );
+    const logs = [];
+    const data = await runEval(baseConfig(s, { tasksDir: tasks }), (line) =>
+      logs.push(line),
+    );
+    assert.deepEqual(
+      data.runs.map((r) => r.status),
+      ['infra-error', 'pass'],
+    );
+    assert.ok(logs.some((line) => line.includes('retrying once')));
+    const [row] = data.summary;
+    assert.equal(row.runs, 1);
+    assert.equal(row.passRate, 1);
+    assert.match(renderMarkdown(data), /1 run\(s\) broke off/);
+  } finally {
+    rmSync(s.dir, { recursive: true, force: true });
+  }
+});
+
+test('--resume keeps the finished runs and runs only the rest', async () => {
+  const s = scratch();
+  try {
+    await runEval(baseConfig(s, { only: ['fix-range'] }), () => {});
+    const logs = [];
+    const data = await runEval(
+      baseConfig(s, {
+        only: FIRST_THREE,
+        out: undefined,
+        resume: join(s.dir, 'out'),
+      }),
+      (line) => logs.push(line),
+    );
+    assert.ok(logs.includes('Resuming: 1 finished run(s) kept, 2 to go.'));
+    assert.equal(data.runs.length, 3);
+    assert.equal(data.outDir, join(s.dir, 'out'));
+    assert.ok(Math.abs(data.meta.estimatedSpendUsd - 3 * 3.42) < 1e-9);
   } finally {
     rmSync(s.dir, { recursive: true, force: true });
   }

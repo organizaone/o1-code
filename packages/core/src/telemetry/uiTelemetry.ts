@@ -107,6 +107,8 @@ export interface ModelMetricsCore {
     candidates: number;
     total: number;
     cached: number;
+    /** Prompt-cache writes; absent until a provider reports one. */
+    cacheCreation?: number;
     thoughts: number;
   };
 }
@@ -615,6 +617,11 @@ export class UiTelemetryService extends EventEmitter {
       bucket.tokens.candidates += event.output_token_count;
       bucket.tokens.total += total;
       bucket.tokens.cached += event.cached_content_token_count;
+      if (event.cache_creation_input_token_count !== undefined) {
+        bucket.tokens.cacheCreation =
+          (bucket.tokens.cacheCreation ?? 0) +
+          event.cache_creation_input_token_count;
+      }
       bucket.tokens.thoughts += event.thoughts_token_count;
     };
     // A response without tokens made no model call (the gateway handing over a

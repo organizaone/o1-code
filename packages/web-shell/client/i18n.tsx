@@ -4061,6 +4061,7 @@ const ZH: Messages = {
   'toolName.record_artifact': '记录制品',
   'toolName.record_source': '记录来源',
   'toolName.report_findings': '上报评审发现',
+  'toolName.report_problem': '报告问题',
   'toolName.image_gen': '生成图片',
   'toolName.omni_downsample_image': '降采样图像',
   'toolName.omni_downscale_video': '降采样视频',

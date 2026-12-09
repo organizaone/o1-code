@@ -315,6 +315,8 @@ O1-Code can abort an unattended run when it crosses one of the following thresho
 | `--max-tool-calls`    | `model.maxToolCalls`       | Cumulative top-level tool calls dispatched by the main run loop (counts successes _and_ failures — the model still consumes tokens on errors). See "Scope" below for subagent / structured-output exemptions. |
 | `--max-session-turns` | `model.maxSessionTurns`    | Number of user/model/tool turns; pre-existing. Exits with code 53 on overrun (distinct from budget exit 55).                                                                                                  |
 
+The model is told about the limits it runs against before it hits them, so it can leave the work in a state someone can pick up instead of stopping mid-edit: once when a quarter of `--max-session-turns` is left and again on the last turn, at 50%, 75% and 90% of `--max-wall-time`, and once when the conversation nears automatic compaction (in interactive sessions too).
+
 #### Scope
 
 - **`--max-tool-calls` counts top-level dispatches only.** When the model calls the `agent` tool, the dispatch counts as **1**; inner tool calls performed by the spawned subagent are **not** counted. A model that funnels work through subagents can do unbounded inner work under a small top-level budget. Combine with `--exclude-tools agent` if you need a tighter cap.
@@ -322,6 +324,23 @@ O1-Code can abort an unattended run when it crosses one of the following thresho
 - **`structured_output` is NOT exempt from `--max-session-turns`.** That counter is pre-existing and bumps for every turn including the terminal contract. Size `--max-session-turns` to `N+1` if you want to allow `N` real-work turns under `--json-schema`.
 - **Single-shot vs `--input-format stream-json`:** in stream-json input mode the daemon resets the budget counters at the start of every user message; the budget is per-message, not per-process.
 - **`o1-code serve` / ACP sessions:** the daemon ACP session path does NOT currently consult `--max-wall-time` / `--max-tool-calls` from settings.json. These budgets only apply to single-shot `o1-code -p` runs and to `--input-format stream-json` sessions. (`o1-code serve` does emit the YOLO-no-sandbox warning at boot if `tools.approvalMode: 'yolo'` is set in settings.)
+
+### Problems the model reports
+
+Nobody watches a headless run, so a problem the model only works around in silence is never fixed. Headless runs give the model a `report_problem` tool for that: a broken or missing dependency, tests that fail before any change, instructions that contradict each other or the code, a tool that misbehaves, access it was not given. A report does not stop the run; the model carries on with what it can still do. Each report is in the session transcript as a tool call and, with `--output-format json` or `stream-json`, in the result message:
+
+```json
+"problem_reports": [
+  {
+    "kind": "environment",
+    "summary": "The test suite fails before any change.",
+    "details": "npm test: 3 failures in src/date.test.js",
+    "at": "2026-12-08T21:04:11.000Z"
+  }
+]
+```
+
+`kind` is one of `environment`, `instructions`, `tooling`, `access` or `other`. The field is absent when nothing was reported. Only runs with plain text input have the tool (`-p` or a piped prompt); sessions driven over `--input-format stream-json`, which is how the SDK runs the CLI, and interactive sessions do not.
 
 ### Recommended combinations
 

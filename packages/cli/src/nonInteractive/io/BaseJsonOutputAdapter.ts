@@ -1292,6 +1292,12 @@ export abstract class BaseJsonOutputAdapter {
 
     const baseUuid = randomUUID();
     const baseSessionId = this.getSessionId();
+    // Optional call: stub configs in tests may omit it.
+    const problemReports = this.config.getProblemReports?.() ?? [];
+    const problemReportsField =
+      problemReports.length > 0
+        ? { problem_reports: problemReports.map((report) => ({ ...report })) }
+        : {};
 
     if (options.isError) {
       const errorMessage = options.errorMessage ?? 'Unknown error';
@@ -1308,6 +1314,7 @@ export abstract class BaseJsonOutputAdapter {
         num_turns: options.numTurns,
         usage,
         permission_denials: [...this.permissionDenials],
+        ...problemReportsField,
         error: { message: errorMessage },
       };
     } else {
@@ -1345,6 +1352,7 @@ export abstract class BaseJsonOutputAdapter {
         result: finalResult,
         usage,
         permission_denials: [...this.permissionDenials],
+        ...problemReportsField,
       };
 
       if (options.stats) {
