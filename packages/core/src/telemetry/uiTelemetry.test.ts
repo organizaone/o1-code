@@ -247,6 +247,33 @@ describe('UiTelemetryService', () => {
       expect(service.getLastPromptTokenCount()).toBe(0);
     });
 
+    it('adds up prompt-cache writes when the provider reports them', () => {
+      const event = (cacheWrite?: number) =>
+        ({
+          'event.name': EVENT_API_RESPONSE,
+          model: 'claude-model',
+          duration_ms: 1,
+          input_token_count: 10,
+          output_token_count: 1,
+          total_token_count: 11,
+          cached_content_token_count: 0,
+          thoughts_token_count: 0,
+          ...(cacheWrite !== undefined
+            ? { cache_creation_input_token_count: cacheWrite }
+            : {}),
+        }) as ApiResponseEvent & { 'event.name': typeof EVENT_API_RESPONSE };
+
+      service.addEvent(event());
+      expect(
+        service.getMetrics().models['claude-model'].tokens,
+      ).not.toHaveProperty('cacheCreation');
+      service.addEvent(event(40));
+      service.addEvent(event(2));
+      const model = service.getMetrics().models['claude-model'];
+      expect(model.tokens.cacheCreation).toBe(42);
+      expect(model.bySource[MAIN_SOURCE].tokens.cacheCreation).toBe(42);
+    });
+
     it('should aggregate multiple ApiResponseEvents for the same model', () => {
       const event1 = {
         'event.name': EVENT_API_RESPONSE,
