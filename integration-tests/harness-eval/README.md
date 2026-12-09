@@ -25,6 +25,13 @@ node scripts/o1/harness-eval.mjs --models <id> --dry-run
   `prices.json` (US dollars per million tokens: input, output, cache read, cache write). A run that
   ends without a usage report is charged as the dearest run of the same model so far; if there is
   none yet, the eval stops, since the cap can no longer be enforced.
+- `--concurrency <n>` runs n at once; the runs mostly wait on the provider. Under a cap, each run
+  in flight is reserved at the dearest cost seen for its model, and a model runs alone until it has
+  finished one run, so parallel runs keep the cap as tight as running one at a time does.
+- A run the provider or the gateway breaks off (the CLI reports an `[API Error…]` result) is
+  recorded as `infra-error`, left out of the tables (its cost still counts) and retried once.
+- `--resume <dir>` keeps the finished runs in an earlier output directory, runs the rest and writes
+  the results back there. The cap counts the spend already in it.
 - Results go to `ops/harness-eval/<time>/` unless `--out` says otherwise, with each run's stdout,
   stderr, diff and check output under `runs/`.
 - Repetitions are the outer loop, so a run cut short still covers every cell once.
@@ -33,7 +40,7 @@ The cost is an estimate. `input_tokens` from the CLI includes cached tokens, whi
 cache-read rate. The CLI's headless result does not report cache writes yet: `results.json` records
 them as `null` and they are priced as plain input.
 
-Ctrl+C (or SIGTERM, SIGHUP) cancels the current run, leaves it out of the results and writes what ran
+Ctrl+C (or SIGTERM, SIGHUP) cancels the runs in flight, leaves them out of the results and writes what ran
 so far; a second one quits at once. Anything a run leaves running in the background is killed when
 the run ends.
 

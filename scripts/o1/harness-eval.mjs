@@ -55,6 +55,10 @@ const USAGE = `Usage: node scripts/o1/harness-eval.mjs --models <id,id> [options
   --only <ids>           Run only these task ids
   --reps <n>             Repetitions of each cell (default: ${DEFAULTS.reps})
   --max-cost-usd <n>     Stop scheduling runs once the estimated spend reaches n
+  --concurrency <n>      Runs at once (default: 1); the cost cap reserves each
+                         run in flight at the dearest cost seen for its model
+  --resume <dir>         Keep the finished runs of an earlier --out directory and
+                         run only the rest; results go back to that directory
   --prices <file>        Prices per million tokens (default: integration-tests/harness-eval/prices.json)
   --cli <file>           The CLI bundle to run (default: dist/cli.js)
   --home <dir>           Run the CLI with this O1CODE_HOME instead of the user's
@@ -82,6 +86,8 @@ export function parseCliArgs(argv) {
       only: { type: 'string' },
       reps: { type: 'string', default: String(DEFAULTS.reps) },
       'max-cost-usd': { type: 'string' },
+      concurrency: { type: 'string', default: '1' },
+      resume: { type: 'string' },
       prices: { type: 'string', default: DEFAULTS.prices },
       cli: { type: 'string', default: DEFAULTS.cli },
       home: { type: 'string' },
@@ -110,6 +116,10 @@ export function parseCliArgs(argv) {
       throw new Error('--max-cost-usd must be a positive number');
     }
   }
+  const concurrency = Number(values.concurrency);
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    throw new Error('--concurrency must be a positive integer');
+  }
   const tasksDir = resolve(values.tasks);
   return {
     help: false,
@@ -122,6 +132,8 @@ export function parseCliArgs(argv) {
     only: splitList(values.only),
     reps,
     maxCostUsd,
+    concurrency,
+    resume: values.resume === undefined ? undefined : resolve(values.resume),
     pricesFile: resolve(values.prices),
     cli: resolve(values.cli),
     home: values.home === undefined ? undefined : resolve(values.home),
@@ -316,7 +328,8 @@ export function summarize(records, variants, models) {
           r.variant === variant.name &&
           r.model === model &&
           r.status !== 'skipped' &&
-          r.status !== 'interrupted',
+          r.status !== 'interrupted' &&
+          r.status !== 'infra-error',
       );
       const measured = done.filter((r) => !r.usageMissing);
       const costs = measured.map((r) => r.estCostUsd);
@@ -379,6 +392,15 @@ export function renderMarkdown({ meta, runs: records, summary }) {
       `- ${missing} run(s) ended without a result message: they count in the pass rate and time, not in the token, cost and turn means; under a cap each is charged as the dearest run of its model`,
     );
   }
+  const infra = records.filter((r) => r.status === 'infra-error').length;
+  if (infra > 0) {
+    lines.push(
+      `- ${infra} run(s) broke off with a provider or gateway error: left out of the tables (their cost still counts) and retried once`,
+    );
+  }
+  if ((meta.concurrency ?? 1) > 1) {
+    lines.push(`- Concurrency: ${meta.concurrency} runs at once`);
+  }
   if (
     records.some((r) => !r.usageMissing && r.status !== 'skipped') &&
     records.every((r) => r.usage.cacheWrite === null)
@@ -411,7 +433,9 @@ export function renderMarkdown({ meta, runs: records, summary }) {
             r.task === task &&
             r.model === model &&
             r.variant === variant.name &&
-            r.status !== 'skipped',
+            r.status !== 'skipped' &&
+            r.status !== 'interrupted' &&
+            r.status !== 'infra-error',
         );
         return `${done.filter((r) => r.passed).length}/${done.length}`;
       });
@@ -613,6 +637,7 @@ export async function runOne(
     else if (passed) status = 'pass';
     else if (cli.timedOut) status = 'timeout';
     else if (!result) status = 'error';
+    else if (isInfraError(result)) status = 'infra-error';
     return {
       task: task.id,
       model,
@@ -640,6 +665,40 @@ export async function runOne(
   } finally {
     if (!config.keepWorkdirs) rmSync(workdir, { recursive: true, force: true });
   }
+}
+
+/**
+ * A run the provider or the gateway broke off, not one the model failed: the
+ * CLI reports these as an API error in its result.
+ */
+export function isInfraError(result) {
+  const message = result?.error?.message;
+  return (
+    result?.is_error === true &&
+    typeof message === 'string' &&
+    /^\[API Error\b/.test(message)
+  );
+}
+
+const runKey = (r) =>
+  `${r.task?.id ?? r.task}\u0000${r.model}\u0000${r.variant?.name ?? r.variant}\u0000${r.rep}`;
+
+/** The runs of an earlier results.json worth keeping when resuming. */
+export function loadFinishedRuns(dir) {
+  const file = join(dir, 'results.json');
+  if (!existsSync(file)) throw new Error(`--resume: no results.json in ${dir}`);
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  return (data.runs ?? []).filter((r) => {
+    if (['skipped', 'interrupted', 'infra-error'].includes(r.status)) {
+      return false;
+    }
+    // Results written before infra errors had their own status: look again.
+    const stdout = r.outputDir && join(r.outputDir, 'stdout.json');
+    if (r.status === 'fail' && stdout && existsSync(stdout)) {
+      return !isInfraError(extractResult(readFileSync(stdout, 'utf8')));
+    }
+    return true;
+  });
 }
 
 function skipped({ task, model, variant, rep }) {
@@ -701,7 +760,8 @@ export async function runEval(
     }
   }
   const plan = planRuns(tasks, config.models, config.variants, config.reps);
-  const outDir = config.out ?? join(root, 'ops', 'harness-eval', stamp());
+  const outDir =
+    config.out ?? config.resume ?? join(root, 'ops', 'harness-eval', stamp());
   log(
     `${plan.length} run(s): ${tasks.length} task(s) × ${config.models.length} model(s) × ${config.variants.length} variant(s) × ${config.reps} repetition(s)`,
   );
@@ -727,12 +787,24 @@ export async function runEval(
     tasks: tasks.map((t) => t.id),
     reps: config.reps,
     maxCostUsd: config.maxCostUsd,
+    concurrency: config.concurrency ?? 1,
     extraArgs: redactArgs(config.extraArgs),
     home: config.home ?? null,
     estimatedSpendUsd: 0,
     stoppedReason: null,
   };
   const records = [];
+  if (config.resume) {
+    const finished = loadFinishedRuns(config.resume);
+    const planned = new Set(plan.map(runKey));
+    for (const r of finished.filter((r) => planned.has(runKey(r)))) {
+      records.push(r);
+      meta.estimatedSpendUsd += r.estCostUsd ?? r.imputedCostUsd ?? 0;
+    }
+    log(
+      `Resuming: ${records.length} finished run(s) kept, ${plan.length - records.length} to go.`,
+    );
+  }
   const write = () => {
     const summary = summarize(records, config.variants, config.models);
     const data = { meta, summary, runs: records };
@@ -744,77 +816,131 @@ export async function runEval(
     return data;
   };
 
-  let current = null;
+  const children = new Set();
   let signals = 0;
   const onSignal = (signal) => {
     signals += 1;
     if (signals > 1) {
       // A second signal means the user wants out now, children or not.
       write();
-      killGroup(current, 'SIGKILL');
+      for (const child of children) killGroup(child, 'SIGKILL');
       process.exit(130);
     }
     meta.stoppedReason = 'interrupted';
     log(
-      `${signal}: cancelling the current run, which is left out of the results; send it again to quit now.`,
+      `${signal}: cancelling the runs in flight, which are left out of the results; send it again to quit now.`,
     );
-    killGroup(current, 'SIGTERM');
+    for (const child of children) killGroup(child, 'SIGTERM');
   };
   const signalNames = ['SIGINT', 'SIGTERM', 'SIGHUP'];
   for (const name of signalNames) process.on(name, onSignal);
-  try {
-    const runConfig = { ...config, prices };
-    for (const [i, run] of plan.entries()) {
-      if (meta.stoppedReason) {
-        records.push(skipped(run));
-        continue;
-      }
-      if (
-        config.maxCostUsd !== undefined &&
-        meta.estimatedSpendUsd >= config.maxCostUsd
-      ) {
-        const left = plan.length - i;
-        meta.stoppedReason = `estimated spend ${fmt.usd(meta.estimatedSpendUsd)} reached the cap of ${fmt.usd(config.maxCostUsd)}; ${left} run(s) not started`;
+
+  const done = new Set(records.map(runKey));
+  const queue = plan
+    .map((run, index) => ({ run, index, attempt: 0 }))
+    .filter(({ run }) => !done.has(runKey(run)));
+  const concurrency = config.concurrency ?? 1;
+  const inFlight = new Map();
+  const capped = config.maxCostUsd !== undefined;
+  // The dearest finished run of a model stands in for one still running, so
+  // runs started in parallel cannot carry the spend past the cap together.
+  const dearest = (model) => {
+    const seen = records
+      .filter((r) => r.model === model)
+      .map((r) => r.estCostUsd ?? r.imputedCostUsd)
+      .filter((c) => typeof c === 'number');
+    return seen.length > 0 ? Math.max(...seen) : undefined;
+  };
+  const reserved = () =>
+    [...inFlight.values()].reduce((sum, job) => sum + (job.reserve ?? 0), 0);
+
+  const finish = (job, record) => {
+    const { run, index } = job;
+    const label = `${run.task.id} · ${run.model} · ${run.variant.name} · rep ${run.rep}`;
+    if (record.usageMissing && capped) {
+      // A run that ended without a result still spent tokens. Charge it as
+      // the dearest run of that model so far; with none yet, nothing is
+      // known, so stop rather than let the cap go blind.
+      const cost = dearest(run.model);
+      if (cost !== undefined) {
+        record.imputedCostUsd = cost;
+      } else if (!meta.stoppedReason) {
+        meta.stoppedReason = `run ${index + 1} (${label}) ended without a usage report, so its cost is unknown and the cap cannot be enforced; ${queue.length} run(s) not started`;
         log(`Stopped: ${meta.stoppedReason}.`);
-        records.push(skipped(run));
+      }
+    }
+    if (record.status === 'infra-error' && job.attempt === 0) {
+      record.retried = true;
+      queue.unshift({ run, index, attempt: 1 });
+    }
+    records.push(record);
+    meta.estimatedSpendUsd += record.estCostUsd ?? record.imputedCostUsd ?? 0;
+    log(
+      `[${index + 1}/${plan.length}] ${label}: ${record.status}${record.retried ? ' (retrying once)' : ''} (${fmt.sec(record.durationMs)}s, ${fmt.int(record.usage.input)} in / ${fmt.int(record.usage.output)} out, ${fmt.usd(record.estCostUsd)})`,
+    );
+    write();
+  };
+
+  const start = (job) => {
+    const { run, index } = job;
+    const runDir = join(
+      outDir,
+      'runs',
+      `${String(index + 1).padStart(3, '0')}-${run.task.id}-${safeName(run.model)}-${safeName(run.variant.name)}-${run.rep}${job.attempt > 0 ? `-retry${job.attempt}` : ''}`,
+    );
+    const runChildren = new Set();
+    const promise = runOne(run, runConfig, runDir, {
+      onSpawn: (child) => {
+        runChildren.add(child);
+        children.add(child);
+      },
+      isInterrupted: () => meta.stoppedReason === 'interrupted',
+    }).then((record) => {
+      for (const child of runChildren) children.delete(child);
+      inFlight.delete(job);
+      finish(job, record);
+    });
+    job.promise = promise;
+    inFlight.set(job, job);
+  };
+
+  const runConfig = { ...config, prices };
+  try {
+    while (queue.length > 0 || inFlight.size > 0) {
+      const waitForOne = () =>
+        Promise.race([...inFlight.values()].map((job) => job.promise));
+      if (queue.length === 0 || meta.stoppedReason) {
+        if (meta.stoppedReason) {
+          for (const { run } of queue.splice(0)) records.push(skipped(run));
+        }
+        if (inFlight.size > 0) await waitForOne();
         continue;
       }
-      const label = `${run.task.id} · ${run.model} · ${run.variant.name} · rep ${run.rep}`;
-      const runDir = join(
-        outDir,
-        'runs',
-        `${String(i + 1).padStart(3, '0')}-${run.task.id}-${safeName(run.model)}-${safeName(run.variant.name)}-${run.rep}`,
-      );
-      const record = await runOne(run, runConfig, runDir, {
-        onSpawn: (child) => {
-          current = child;
-        },
-        isInterrupted: () => meta.stoppedReason === 'interrupted',
-      });
-      current = null;
-      if (record.usageMissing && config.maxCostUsd !== undefined) {
-        // A run that ended without a result still spent tokens. Charge it as
-        // the dearest run of that model so far; with none yet, nothing is
-        // known, so stop rather than let the cap go blind.
-        const seen = records
-          .filter(
-            (r) =>
-              r.model === run.model && !r.usageMissing && r.estCostUsd !== null,
-          )
-          .map((r) => r.estCostUsd);
-        if (seen.length > 0) {
-          record.imputedCostUsd = Math.max(...seen);
-        } else if (!meta.stoppedReason) {
-          meta.stoppedReason = `run ${i + 1} (${label}) ended without a usage report, so its cost is unknown and the cap cannot be enforced; ${plan.length - i - 1} run(s) not started`;
-          log(`Stopped: ${meta.stoppedReason}.`);
-        }
+      if (inFlight.size >= concurrency) {
+        await waitForOne();
+        continue;
       }
-      records.push(record);
-      meta.estimatedSpendUsd += record.estCostUsd ?? record.imputedCostUsd ?? 0;
-      log(
-        `[${i + 1}/${plan.length}] ${label}: ${record.status} (${fmt.sec(record.durationMs)}s, ${fmt.int(record.usage.input)} in / ${fmt.int(record.usage.output)} out, ${fmt.usd(record.estCostUsd)})`,
-      );
-      write();
+      const job = queue[0];
+      const estimate = dearest(job.run.model);
+      if (inFlight.size > 0) {
+        // Parallel runs need a cost to reserve: until a model has finished a
+        // run, it runs alone.
+        if (
+          estimate === undefined ||
+          (capped &&
+            meta.estimatedSpendUsd + reserved() + estimate >= config.maxCostUsd)
+        ) {
+          await waitForOne();
+          continue;
+        }
+      } else if (capped && meta.estimatedSpendUsd >= config.maxCostUsd) {
+        meta.stoppedReason = `estimated spend ${fmt.usd(meta.estimatedSpendUsd)} reached the cap of ${fmt.usd(config.maxCostUsd)}; ${queue.length} run(s) not started`;
+        log(`Stopped: ${meta.stoppedReason}.`);
+        continue;
+      }
+      queue.shift();
+      job.reserve = estimate ?? 0;
+      start(job);
     }
   } finally {
     for (const name of signalNames) process.off(name, onSignal);
