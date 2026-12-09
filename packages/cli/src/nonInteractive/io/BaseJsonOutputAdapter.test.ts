@@ -1302,6 +1302,37 @@ describe('BaseJsonOutputAdapter', () => {
       }
     });
 
+    it('carries the problems the model reported, and nothing when there are none', () => {
+      const options: ResultOptions = {
+        isError: false,
+        durationMs: 1000,
+        apiDurationMs: 800,
+        numTurns: 1,
+      };
+      expect(adapter.exposeBuildResultMessage(options)).not.toHaveProperty(
+        'problem_reports',
+      );
+
+      const report = {
+        kind: 'environment' as const,
+        summary: 'The test suite fails before any change.',
+        at: '2026-12-08T00:00:00.000Z',
+      };
+      (
+        mockConfig as unknown as { getProblemReports: () => unknown[] }
+      ).getProblemReports = () => [report];
+      expect(adapter.exposeBuildResultMessage(options).problem_reports).toEqual(
+        [report],
+      );
+      expect(
+        adapter.exposeBuildResultMessage({
+          ...options,
+          isError: true,
+          errorMessage: 'stopped',
+        }).problem_reports,
+      ).toEqual([report]);
+    });
+
     it('should build error result message', () => {
       const options: ResultOptions = {
         isError: true,

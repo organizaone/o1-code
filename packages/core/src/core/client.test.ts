@@ -10770,6 +10770,37 @@ hello
       );
     });
 
+    it('tells the model on its last allowed turn that it is the last', async () => {
+      vi.spyOn(client['config'], 'getMaxSessionTurns').mockReturnValue(1);
+      mockTurnRunFn.mockReturnValue(
+        (async function* () {
+          yield { type: 'content', value: 'Hello' };
+        })(),
+      );
+      client['chat'] = {
+        addHistory: vi.fn(),
+        getHistory: vi.fn().mockReturnValue([]),
+      } as Partial<LlmChat> as LlmChat;
+
+      for await (const _ of client.sendMessageStream(
+        [{ text: 'Fix it' }],
+        new AbortController().signal,
+        'prompt-id-last-turn',
+      )) {
+        // consume stream
+      }
+
+      const request = mockTurnRunFn.mock.calls.at(-1)![1] as unknown[];
+      expect(request.at(-1)).toBe('Fix it');
+      expect(
+        request.some(
+          (part) =>
+            typeof part === 'string' &&
+            part.startsWith('<system-reminder>\nThis is the last turn'),
+        ),
+      ).toBe(true);
+    });
+
     describe('output style turn reminder', () => {
       afterEach(() => {
         vi.unstubAllEnvs();

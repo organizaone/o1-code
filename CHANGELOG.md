@@ -12,6 +12,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `scripts/o1/harness-eval.mjs` runs a set of coding tasks against real models through the
   headless CLI and records, per task, whether the hidden check passed, the tokens and the cost,
   so a change to the prompt or the tools can be measured before it ships.
+- The model is told about the limits it runs against: when a quarter of `--max-session-turns` is
+  left and on the last turn, at 50%, 75% and 90% of a headless `--max-wall-time`, and when the
+  context nears automatic compaction. Each reminder comes once.
+- Headless runs give the model a `report_problem` tool for problems nobody is there to hear about:
+  a missing dependency, tests that fail before any change, instructions that contradict the code.
+  Reports are in the transcript and in the JSON result as `problem_reports`.
+
+### Fixed
+
+- The JSON result's usage now includes `cache_creation_input_tokens` when the provider reports
+  prompt-cache writes, so runs against Anthropic-protocol providers no longer look cheaper than
+  they were.
 
 ## [0.38.1] - 2026-12-08
 

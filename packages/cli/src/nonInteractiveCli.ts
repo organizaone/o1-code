@@ -872,6 +872,8 @@ export async function runNonInteractive(
       once: true,
     });
     budgetEnforcer.start();
+    // Optional call: stub configs in tests may omit it.
+    config.markRunStarted?.();
 
     /**
      * Called at every abort-detection site in place of

@@ -128,6 +128,8 @@ export const TOOL_NAME_ALIASES: Readonly<Record<string, string>> = {
   TodoWriteTool: 'todo_write',
   report_progress: 'report_progress',
   Progress: 'report_progress',
+  report_problem: 'report_problem',
+  ReportProblem: 'report_problem',
 
   // WebFetch tool
   web_fetch: 'web_fetch',
@@ -650,6 +652,7 @@ const CANONICAL_TO_RULE_DISPLAY: Readonly<Record<string, string>> = {
   save_memory: 'SaveMemory',
   todo_write: 'TodoList',
   report_progress: 'Progress',
+  report_problem: 'ReportProblem',
   lsp: 'Lsp',
   exit_plan_mode: 'ExitPlanMode',
   enter_plan_mode: 'EnterPlanMode',
