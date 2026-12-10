@@ -11,16 +11,10 @@
  * unit-testable and reused by every publisher backend.
  */
 
+import { ARTIFACT_BASE_CSS } from './artifact-base-css.js';
+
 /** Upload/byte ceiling for a published artifact (mirrors CC's MAX_ARTIFACT_BYTES). */
 export const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024; // 16 MB
-
-/** Minimal CSS reset injected into every artifact so bare fragments look sane. */
-const CSS_RESET = `*,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;padding:1.5rem;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5;color:#1a1a1a;background:#fff}
-img,svg,video,canvas{max-width:100%;height:auto}
-pre,table{max-width:100%;overflow-x:auto}
-:where(a){color:#0969da}`;
 
 const DEFAULT_TITLE = 'Artifact';
 
@@ -124,7 +118,7 @@ function truncate(s: string, max = 60): string {
 
 /**
  * Wraps a body-only fragment into a complete, responsive, self-contained HTML
- * document with the given title and a baseline CSS reset.
+ * document with the given title and the artifact base theme.
  */
 export function wrapArtifactHtml(
   bodyFragment: string,
@@ -138,7 +132,7 @@ export function wrapArtifactHtml(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; sandbox allow-scripts;">
 <title>${safeTitle}</title>
-<style>${CSS_RESET}</style>
+<style>${ARTIFACT_BASE_CSS}</style>
 </head>
 <body>
 ${bodyFragment}
