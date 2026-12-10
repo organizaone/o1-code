@@ -11,13 +11,20 @@ import { createArtifactPublisher } from './create-publisher.js';
 import { LocalPublisher } from './local-publisher.js';
 import { HostPublisher } from './host-publisher.js';
 import { OssPublisher } from './oss-publisher.js';
+import { GatewayPublisher } from './gateway-publisher.js';
 
 const cfg = (
-  kind: 'local' | 'host' | 'oss',
+  kind: 'local' | 'host' | 'oss' | 'gateway' | undefined,
   host?: ArtifactHostConfig,
 ): Config =>
   ({
     getArtifactPublisherKind: () => kind,
+    getCliVersion: () => '1.0.0',
+    getSessionId: () => 'session-1',
+    getContentGeneratorConfig: () => ({
+      baseUrl: 'https://api.example.com/v1',
+      apiKey: 'k',
+    }),
     getArtifactHostConfig: () => host,
     getArtifactOssConfig: () => ({
       bucket: 'artifact-bucket',
@@ -48,6 +55,27 @@ describe('createArtifactPublisher', () => {
 
   it('returns OssPublisher for the oss kind', () => {
     expect(createArtifactPublisher(cfg('oss'))).toBeInstanceOf(OssPublisher);
+  });
+
+  it('lets the gateway publisher decide when nothing is configured', async () => {
+    const pub = createArtifactPublisher(cfg(undefined));
+    expect(pub).toBeInstanceOf(GatewayPublisher);
+    // A model that does not go through a gateway publishes locally.
+    await expect(pub.resolveDestination!()).resolves.toEqual({
+      kind: 'local',
+    });
+  });
+
+  it('returns GatewayPublisher for the gateway kind', () => {
+    expect(createArtifactPublisher(cfg('gateway'))).toBeInstanceOf(
+      GatewayPublisher,
+    );
+  });
+
+  it('keeps an explicit local choice local', () => {
+    expect(createArtifactPublisher(cfg('local'))).not.toBeInstanceOf(
+      GatewayPublisher,
+    );
   });
 
   it('rejects unknown publisher kinds', () => {

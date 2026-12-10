@@ -10,6 +10,18 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const gatewayDeletions = vi.hoisted(() => ({
+  queue: vi.fn(async (_sessionIds: readonly string[]) => undefined),
+}));
+// The daemon queues the gateway deletion of removed sessions in the user's
+// home; keep the tests out of it.
+vi.mock(
+  '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js',
+  () => ({
+    queueGatewayArtifactDeletions: gatewayDeletions.queue,
+  }),
+);
 import {
   SessionIdCaseConflictError,
   SessionService,
@@ -1573,6 +1585,7 @@ describe('deleteDaemonSessions', () => {
       errors: [],
     });
     expect(acquire).toHaveBeenCalledOnce();
+    expect(gatewayDeletions.queue).toHaveBeenCalledWith([sessionId]);
     expect(fs.existsSync(sessionPath(workspaceDir, sessionId, 'active'))).toBe(
       false,
     );

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { queueGatewayArtifactDeletions } from '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js';
 import fs from 'node:fs';
 import {
   SessionIdCaseConflictError,
@@ -703,6 +704,9 @@ export async function deleteDaemonSessions(params: {
       });
     }
   }
+  // The daemon holds no gateway key: the next session that has one sends
+  // the deletion of these sessions' gateway artifacts.
+  void queueGatewayArtifactDeletions(removed).catch(() => undefined);
 
   return { removed, notFound, errors };
 }

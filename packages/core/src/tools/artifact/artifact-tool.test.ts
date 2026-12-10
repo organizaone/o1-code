@@ -474,6 +474,141 @@ describe('ArtifactTool', () => {
     expect((local as { prompt: string }).prompt).not.toMatch(/remote/i);
   });
 
+  it('says a gateway page leaves the computer and stays private for 30 days', async () => {
+    const file = path.join(workdir, 'p.html');
+    const gatewayTool = new ArtifactTool(
+      makeConfig(),
+      {
+        kind: 'gateway',
+        resolveDestination: async () => ({
+          kind: 'gateway',
+          retentionDays: 30,
+        }),
+        publish: async () => ({ id: 'x', url: 'https://h/a/x' }),
+      },
+      openSpy as unknown as UrlOpener,
+    );
+    const details = await gatewayTool
+      .build({ file_path: file })
+      .getConfirmationDetails(signal);
+    const prompt = (details as { prompt: string }).prompt;
+    expect(prompt).toMatch(/leaves this computer/);
+    expect(prompt).toMatch(/your account on the o1-gateway, private to you/);
+    expect(prompt).toMatch(/30 days after its last publication/);
+  });
+
+  it('asks as for a local page when the gateway publisher will go local', async () => {
+    const file = path.join(workdir, 'p.html');
+    const gatewayTool = new ArtifactTool(
+      makeConfig(),
+      {
+        kind: 'gateway',
+        resolveDestination: async () => ({ kind: 'local' }),
+        publish: async () => ({ id: 'x', url: 'file:///x' }),
+      },
+      openSpy as unknown as UrlOpener,
+    );
+    const details = await gatewayTool
+      .build({ file_path: file })
+      .getConfirmationDetails(signal);
+    expect((details as { prompt: string }).prompt).toBe(
+      'Publish p.html as an interactive Artifact and open it in your browser.',
+    );
+  });
+
+  it('never uploads a page whose prompt said local', async () => {
+    const file = await writeFragment('p.html', '<p>x</p>');
+    const publish = vi.fn(
+      async (input: { id: string; localOnly?: boolean }) => ({
+        id: input.id,
+        url: 'file:///x',
+      }),
+    );
+    const destinations = [
+      { kind: 'local' as const },
+      { kind: 'gateway' as const },
+    ];
+    const gatewayTool = new ArtifactTool(
+      makeConfig(false),
+      {
+        kind: 'gateway',
+        resolveDestination: async () => destinations.shift()!,
+        publish,
+      },
+      openSpy as unknown as UrlOpener,
+    );
+    const invocation = gatewayTool.build({ file_path: file });
+    await invocation.getConfirmationDetails(signal);
+    await invocation.execute(signal);
+    expect(publish.mock.calls[0]![0].localOnly).toBe(true);
+  });
+
+  it('propagates a cancel while the destination is resolved', async () => {
+    const file = path.join(workdir, 'p.html');
+    const controller = new AbortController();
+    const gatewayTool = new ArtifactTool(
+      makeConfig(),
+      {
+        kind: 'gateway',
+        resolveDestination: async () => {
+          controller.abort();
+          throw new Error('aborted');
+        },
+        publish: async () => ({ id: 'x', url: 'https://h/x' }),
+      },
+      openSpy as unknown as UrlOpener,
+    );
+    await expect(
+      gatewayTool
+        .build({ file_path: file })
+        .getConfirmationDetails(controller.signal),
+    ).rejects.toThrow(/aborted/);
+  });
+
+  it('says how long a gateway page stays', async () => {
+    const file = await writeFragment('p.html', '<p>x</p>');
+    const gatewayTool = new ArtifactTool(
+      makeConfig(false),
+      {
+        kind: 'gateway',
+        publish: async () => ({
+          id: 'x',
+          url: 'https://chat.example.test/a/a_1',
+          destination: 'gateway',
+          expiresAt: '2027-01-09T14:00:00.000Z',
+        }),
+      },
+      openSpy as unknown as UrlOpener,
+    );
+    const res = await gatewayTool.build({ file_path: file }).execute(signal);
+    expect(res.returnDisplay).toContain(
+      'Private to you in your account on the o1-gateway until 2027-01-09; publishing again renews it.',
+    );
+  });
+
+  it('shows why a page was saved locally', async () => {
+    const file = await writeFragment('p.html', '<p>x</p>');
+    const local = new LocalPublisher(outDir);
+    const gatewayTool = new ArtifactTool(
+      makeConfig(false),
+      {
+        kind: 'gateway',
+        publish: async (input) => ({
+          ...(await local.publish(input)),
+          destination: 'local',
+          notice: 'Artifact limit of the plan reached (x); saved locally.',
+        }),
+      },
+      openSpy as unknown as UrlOpener,
+    );
+    const res = await gatewayTool.build({ file_path: file }).execute(signal);
+    expect(res.error).toBeUndefined();
+    expect(res.returnDisplay).toContain(
+      'Artifact limit of the plan reached (x); saved locally.',
+    );
+    expect(res.llmContent).toContain('saved locally');
+  });
+
   it('reports a cancellation when the publisher aborts', async () => {
     const file = await writeFragment('page.html', '<p>x</p>');
     const abortErr = Object.assign(new Error('aborted'), {

@@ -4269,12 +4269,13 @@ const SETTINGS_SCHEMA = {
         label: 'Artifact Publisher',
         category: 'Experimental',
         requiresRestart: true,
-        default: 'local',
+        default: undefined as 'local' | 'host' | 'oss' | 'gateway' | undefined,
         description:
-          "Where artifacts are published: 'local' (a file:// page on disk, the default), 'host' (upload via artifact.host.uploadCommand and return a shareable link), or 'oss' (native Aliyun OSS upload).",
+          "Where artifacts are published. Unset: your account on the o1-gateway when the session's model goes through one that offers artifacts (private to you, kept 30 days after the last publication), otherwise 'local'. 'local' (a file:// page on disk), 'gateway' (always try the o1-gateway; a page it refuses is saved locally), 'host' (upload via artifact.host.uploadCommand and return a shareable link), or 'oss' (native Aliyun OSS upload).",
         showInDialog: false,
         options: [
           { value: 'local', label: 'Local (file://)' },
+          { value: 'gateway', label: 'o1-gateway account' },
           { value: 'host', label: 'Host (shareable link)' },
           { value: 'oss', label: 'Aliyun OSS' },
         ],

@@ -2944,4 +2944,6 @@ export default {
   '{{value}}K': '{{value}}K',
   '{{value}}M': '{{value}}M',
   '{{value}}B': '{{value}}B',
+  'List the artifacts in your gateway account, open one or copy its link':
+    '列出你的网关账户中的制品，打开其中一个或复制其链接',
 };

@@ -480,7 +480,10 @@ import {
   formatContextUsageText,
 } from '../ui/commands/contextCommand.js';
 import type { HistoryItemContextUsage } from '../ui/types.js';
-import { fireSessionDeleteHook } from '../hooks/session-delete-hook.js';
+import {
+  fireSessionDeleteHook,
+  flushQueuedGatewayArtifactDeletions,
+} from '../hooks/session-delete-hook.js';
 import { writeStderrLineSafe } from '../utils/stdioHelpers.js';
 import {
   executeGeneration,
@@ -15048,6 +15051,7 @@ class O1CodeAgent implements Agent {
     sessionSelection?: ReasoningSelection,
   ): Promise<void> {
     await config.refreshAuth(authType);
+    flushQueuedGatewayArtifactDeletions(config);
     const selection =
       sessionSelection ??
       parseReasoningSelection(settings.merged.model?.reasoningEffort);

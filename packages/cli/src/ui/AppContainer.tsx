@@ -36,6 +36,7 @@ import {
 } from './types.js';
 import type { RestoreOption } from './components/RewindSelector.js';
 import { useGatewayTransferConfirmation } from './hooks/use-gateway-transfer-confirmation.js';
+import { flushQueuedGatewayArtifactDeletions } from '../hooks/session-delete-hook.js';
 import { MessageType, StreamingState } from './types.js';
 import {
   type EditorType,
@@ -2876,6 +2877,12 @@ export const AppContainer = (props: AppContainerProps) => {
       }
     });
   }, [remote, handleSlashCommand]);
+  const gatewayDeletionsFlushedRef = useRef(false);
+  useEffect(() => {
+    if (!isConfigInitialized || gatewayDeletionsFlushedRef.current) return;
+    gatewayDeletionsFlushedRef.current = true;
+    flushQueuedGatewayArtifactDeletions(config);
+  }, [isConfigInitialized, config]);
   const remoteStartupRequestedRef = useRef(false);
   useEffect(() => {
     if (!remote || !isConfigInitialized || remoteStartupRequestedRef.current) {

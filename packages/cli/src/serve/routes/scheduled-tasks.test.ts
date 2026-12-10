@@ -18,6 +18,15 @@ import {
   vi,
   type Mock,
 } from 'vitest';
+
+// Session teardown queues the gateway deletion in the user's home; keep the
+// tests out of it.
+vi.mock(
+  '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js',
+  () => ({
+    queueGatewayArtifactDeletion: vi.fn(async () => undefined),
+  }),
+);
 import request from 'supertest';
 import {
   MAX_CRON_TASK_ROUTING_ID_LENGTH,

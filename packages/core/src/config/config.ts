@@ -139,6 +139,7 @@ import {
 import type {
   ArtifactHostConfig,
   ArtifactOssConfig,
+  ArtifactPublisherKind,
 } from '../tools/artifact/publisher.js';
 import type {
   LspClient,
@@ -1257,7 +1258,8 @@ export interface ConfigParameters {
   modelProposedGoals?: ModelProposedGoalsMode;
   artifactEnabled?: boolean;
   artifactAutoOpen?: boolean;
-  artifactPublisher?: 'local' | 'host' | 'oss';
+  /** Unset: the gateway when the session's one offers artifacts, else local. */
+  artifactPublisher?: ArtifactPublisherKind;
   artifactHost?: ArtifactHostConfig;
   artifactOss?: ArtifactOssConfig;
   /** Omni multimodal experiment: enable the upload-based media delivery
@@ -2952,7 +2954,7 @@ export class Config {
   private readonly artifactEnabled: boolean = true;
   private artifactSnapshotsEnabled = false;
   private readonly artifactAutoOpen: boolean = true;
-  private readonly artifactPublisher: 'local' | 'host' | 'oss' = 'local';
+  private readonly artifactPublisher?: ArtifactPublisherKind;
   private readonly artifactHost?: ArtifactHostConfig;
   private readonly artifactOss?: ArtifactOssConfig;
   private readonly omniEnabled: boolean = false;
@@ -3396,7 +3398,7 @@ export class Config {
     this.agentTeamEnabled = params.agentTeamEnabled ?? false;
     this.artifactEnabled = params.artifactEnabled ?? true;
     this.artifactAutoOpen = params.artifactAutoOpen ?? true;
-    this.artifactPublisher = params.artifactPublisher ?? 'local';
+    this.artifactPublisher = params.artifactPublisher;
     this.artifactHost = params.artifactHost;
     this.artifactOss = params.artifactOss;
     this.omniEnabled = params.omniEnabled ?? false;
@@ -9244,7 +9246,8 @@ export class Config {
     return this.artifactEnabled;
   }
 
-  getArtifactPublisherKind(): 'local' | 'host' | 'oss' {
+  /** The configured backend, or undefined to choose it at publish time. */
+  getArtifactPublisherKind(): ArtifactPublisherKind | undefined {
     return this.artifactPublisher;
   }
 

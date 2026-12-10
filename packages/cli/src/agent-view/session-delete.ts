@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 
+import { queueGatewayArtifactDeletion } from '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js';
 import { SessionService } from '@organizaone/o1-code-core/services/sessionService.js';
 import { Logger } from '@organizaone/o1-code-core/core/logger.js';
 import { Storage } from '@organizaone/o1-code-core/config/storage.js';
@@ -60,6 +61,8 @@ export async function deleteAgentSession(
     ...(deps.runtimeBaseDir ? { runtimeBaseDir: deps.runtimeBaseDir } : {}),
   }).removeSession(row.sessionId);
   if (removed) {
+    // No gateway key here: the next session that has one sends the deletion.
+    void queueGatewayArtifactDeletion(row.sessionId).catch(() => undefined);
     try {
       const logger = new Logger(
         row.sessionId,

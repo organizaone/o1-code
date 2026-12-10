@@ -4091,4 +4091,29 @@ export default {
   Working: 'Trabalhando',
   'Needs you': 'Sua ação',
   Idle: 'Ociosa',
+  // Artifacts in the gateway account
+  'List the artifacts in your gateway account, open one or copy its link':
+    'Listar os artefatos da sua conta no gateway, abrir um ou copiar o link',
+  'Artifacts in your gateway account:': 'Artefatos da sua conta no gateway:',
+  'this session': 'esta sessão',
+  'expires {{date}}': 'expira em {{date}}',
+  'Use /artifacts open <n> to open one, or /artifacts copy <n> to copy its link.':
+    'Use /artifacts open <n> para abrir um, ou /artifacts copy <n> para copiar o link.',
+  'Artifacts are kept in your account only when the session is connected to an o1-gateway.':
+    'Os artefatos ficam na sua conta só quando a sessão está conectada a um o1-gateway.',
+  'Usage: /artifacts [open <n> | copy <n>]':
+    'Uso: /artifacts [open <n> | copy <n>]',
+  'Could not list the artifacts: {{error}}':
+    'Não foi possível listar os artefatos: {{error}}',
+  'There are no artifacts in your gateway account.':
+    'Não há artefatos na sua conta no gateway.',
+  'No artifact number {{n}}; /artifacts lists them.':
+    'Não há artefato número {{n}}; /artifacts lista os artefatos.',
+  'Could not copy the link. It is: {{url}}':
+    'Não foi possível copiar o link. Ele é: {{url}}',
+  'Link copied: {{url}}': 'Link copiado: {{url}}',
+  'Failed to open browser. The artifact is at {{url}}':
+    'Não foi possível abrir o navegador. O artefato está em {{url}}',
+  'Opening {{title}} in your browser: {{url}}':
+    'Abrindo {{title}} no navegador: {{url}}',
 };

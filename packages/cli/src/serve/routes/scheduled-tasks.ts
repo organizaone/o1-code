@@ -30,6 +30,7 @@
  * Shell manages each project's schedule against that project's own file.
  */
 
+import { queueGatewayArtifactDeletion } from '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js';
 import type { Application, Request, RequestHandler, Response } from 'express';
 import { isDeepStrictEqual } from 'node:util';
 import { access } from 'node:fs/promises';
@@ -561,7 +562,11 @@ async function teardownBoundSession(
     })
       .removeSession(sessionId)
       .catch(() => false);
-    if (removed) target.bridge.markSessionCatalogChanged?.();
+    if (removed) {
+      target.bridge.markSessionCatalogChanged?.();
+      // No gateway key in the daemon: a later session sends the deletion.
+      void queueGatewayArtifactDeletion(sessionId).catch(() => undefined);
+    }
   }
 }
 

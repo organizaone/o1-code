@@ -11,10 +11,11 @@ import path from 'node:path';
  * Backend-agnostic contract for publishing an artifact. The local backend
  * writes to disk and returns a file:// URL; the host/oss backends upload to a
  * configured destination and return an https://
- * link. The {@link ArtifactTool} depends only on this interface so backends are
+ * link; the gateway backend stores it in the person's account on the
+ * o1-gateway the session's model goes through. The {@link ArtifactTool} depends only on this interface so backends are
  * swappable without touching the tool.
  */
-export type ArtifactPublisherKind = 'local' | 'host' | 'oss';
+export type ArtifactPublisherKind = 'local' | 'host' | 'oss' | 'gateway';
 
 export interface ArtifactPublisher {
   /** Backend identifier, e.g. 'local'. */
@@ -28,6 +29,18 @@ export interface ArtifactPublisher {
     input: PublishArtifactInput,
     signal?: AbortSignal,
   ): Promise<PublishedArtifact>;
+  /**
+   * Where the next publish will go, for a backend that decides at run time
+   * (the gateway one falls back to local). Backends without it always go
+   * to {@link kind}.
+   */
+  resolveDestination?(signal?: AbortSignal): Promise<ArtifactDestination>;
+}
+
+export interface ArtifactDestination {
+  kind: ArtifactPublisherKind;
+  /** Days the page lives after its last publication, when the backend expires it. */
+  retentionDays?: number;
 }
 
 export interface PublishArtifactInput {
@@ -37,6 +50,11 @@ export interface PublishArtifactInput {
   title: string;
   /** The full, wrapped, self-contained HTML document to publish. */
   html: string;
+  /**
+   * The person approved a local publish: a backend that decides at run time
+   * must not upload this one, whatever it would decide now.
+   */
+  localOnly?: boolean;
 }
 
 export interface PublishedArtifact {
@@ -46,6 +64,12 @@ export interface PublishedArtifact {
   url: string;
   /** Absolute path of the published document, when the backend writes to disk. */
   filePath?: string;
+  /** Where it actually went, when that differs from the publisher's kind. */
+  destination?: ArtifactPublisherKind;
+  /** One line for the user: why it went somewhere other than intended. */
+  notice?: string;
+  /** When the backend drops it unless it is published again (ISO 8601). */
+  expiresAt?: string;
 }
 
 /**

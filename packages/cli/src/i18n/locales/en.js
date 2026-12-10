@@ -3757,4 +3757,29 @@ export default {
   Working: 'Working',
   'Needs you': 'Needs you',
   Idle: 'Idle',
+  // Artifacts in the gateway account
+  'List the artifacts in your gateway account, open one or copy its link':
+    'List the artifacts in your gateway account, open one or copy its link',
+  'Artifacts in your gateway account:': 'Artifacts in your gateway account:',
+  'this session': 'this session',
+  'expires {{date}}': 'expires {{date}}',
+  'Use /artifacts open <n> to open one, or /artifacts copy <n> to copy its link.':
+    'Use /artifacts open <n> to open one, or /artifacts copy <n> to copy its link.',
+  'Artifacts are kept in your account only when the session is connected to an o1-gateway.':
+    'Artifacts are kept in your account only when the session is connected to an o1-gateway.',
+  'Usage: /artifacts [open <n> | copy <n>]':
+    'Usage: /artifacts [open <n> | copy <n>]',
+  'Could not list the artifacts: {{error}}':
+    'Could not list the artifacts: {{error}}',
+  'There are no artifacts in your gateway account.':
+    'There are no artifacts in your gateway account.',
+  'No artifact number {{n}}; /artifacts lists them.':
+    'No artifact number {{n}}; /artifacts lists them.',
+  'Could not copy the link. It is: {{url}}':
+    'Could not copy the link. It is: {{url}}',
+  'Link copied: {{url}}': 'Link copied: {{url}}',
+  'Failed to open browser. The artifact is at {{url}}':
+    'Failed to open browser. The artifact is at {{url}}',
+  'Opening {{title}} in your browser: {{url}}':
+    'Opening {{title}} in your browser: {{url}}',
 };

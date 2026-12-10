@@ -34,7 +34,12 @@ import {
   validateSelfContained,
   wrapArtifactHtml,
 } from './html.js';
-import { artifactIdFromPath, type ArtifactPublisher } from './publisher.js';
+import {
+  artifactIdFromPath,
+  type ArtifactDestination,
+  type ArtifactPublisher,
+} from './publisher.js';
+import { DEFAULT_GATEWAY_RETENTION_DAYS } from './gateway-publisher.js';
 import { createArtifactPublisher } from './create-publisher.js';
 import {
   deleteArtifactSnapshot,
@@ -93,6 +98,7 @@ class ArtifactToolInvocation extends BaseToolInvocation<
   ToolResult
 > {
   private readonly shouldAutoOpen: boolean;
+  private confirmedDestination?: ArtifactDestination;
 
   constructor(
     private readonly config: Config,
@@ -117,28 +123,45 @@ class ArtifactToolInvocation extends BaseToolInvocation<
     return Promise.resolve('ask');
   }
 
-  override getConfirmationDetails(
-    _abortSignal: AbortSignal,
+  override async getConfirmationDetails(
+    abortSignal: AbortSignal,
   ): Promise<ToolCallConfirmationDetails> {
     const relativePath = makeRelative(
       this.params.file_path,
       this.config.getTargetDir(),
     );
+    let destination: ArtifactDestination = { kind: this.publisher.kind };
+    if (this.publisher.resolveDestination) {
+      try {
+        destination = await this.publisher.resolveDestination(abortSignal);
+      } catch (error) {
+        if (abortSignal.aborted) throw error;
+        destination = { kind: 'local' };
+      }
+    }
+    // What the person approves is what execute does: a prompt that said
+    // local never turns into an upload.
+    this.confirmedDestination = destination;
     const backendLabel =
-      this.publisher.kind === 'host' ? 'custom upload' : this.publisher.kind;
+      destination.kind === 'host' ? 'custom upload' : destination.kind;
     const openSuffix = this.shouldAutoOpen
       ? ' and open it in your browser'
       : '';
     const remoteOpenSuffix = this.shouldAutoOpen
       ? ' and opens the shareable link in your browser'
       : '';
-    // Remote backends (host/oss) upload the HTML to a server and hand back a
-    // shareable link — say so in the prompt so the user knows the page leaves
-    // their machine before they approve.
-    const prompt =
-      this.publisher.kind === 'local'
-        ? `Publish ${shortenPath(relativePath)} as an interactive Artifact${openSuffix}.`
-        : `Publish ${shortenPath(relativePath)} as an interactive Artifact. This uploads the page to a remote host (${backendLabel})${remoteOpenSuffix}.`;
+    // Remote backends upload the HTML to a server and hand back a link — say
+    // so in the prompt so the user knows the page leaves their machine
+    // before they approve.
+    let prompt: string;
+    if (destination.kind === 'local') {
+      prompt = `Publish ${shortenPath(relativePath)} as an interactive Artifact${openSuffix}.`;
+    } else if (destination.kind === 'gateway') {
+      const days = destination.retentionDays ?? DEFAULT_GATEWAY_RETENTION_DAYS;
+      prompt = `Publish ${shortenPath(relativePath)} as an interactive Artifact. The page leaves this computer and is stored in your account on the o1-gateway, private to you, for ${days} days after its last publication${this.shouldAutoOpen ? '; its link opens in your browser' : ''}.`;
+    } else {
+      prompt = `Publish ${shortenPath(relativePath)} as an interactive Artifact. This uploads the page to a remote host (${backendLabel})${remoteOpenSuffix}.`;
+    }
     const details: ToolInfoConfirmationDetails = {
       type: 'info',
       title: 'Publish Artifact',
@@ -147,7 +170,7 @@ class ArtifactToolInvocation extends BaseToolInvocation<
         // Persistence handled by coreToolScheduler via PM rules.
       },
     };
-    return Promise.resolve(details);
+    return details;
   }
 
   async execute(signal: AbortSignal): Promise<ToolResult> {
@@ -222,14 +245,30 @@ class ArtifactToolInvocation extends BaseToolInvocation<
     let managedId: string;
     let url: string;
     let filePath: string | undefined;
+    let notice: string | undefined;
+    let keptUntil: string | undefined;
     try {
       const published = await this.publisher.publish(
-        { id: artifactIdFromPath(file_path), title, html },
+        {
+          id: artifactIdFromPath(file_path),
+          title,
+          html,
+          ...(this.confirmedDestination?.kind === 'local'
+            ? { localOnly: true }
+            : {}),
+        },
         signal,
       );
       managedId = published.id;
       url = published.url;
       filePath = published.filePath;
+      notice = published.notice;
+      if (published.destination === 'gateway') {
+        const day = /^\d{4}-\d{2}-\d{2}/.exec(published.expiresAt ?? '')?.[0];
+        keptUntil = day
+          ? `Private to you in your account on the o1-gateway until ${day}; publishing again renews it.`
+          : 'Private to you in your account on the o1-gateway; publishing again renews it.';
+      }
     } catch (err) {
       // A user-initiated cancel (Esc / aborted signal) is not a failure —
       // surface it as a cancellation rather than a publish error.
@@ -307,10 +346,10 @@ class ArtifactToolInvocation extends BaseToolInvocation<
         };
       }
     }
-    const llmContent = `Published artifact "${title}" to ${url}${saveVersion ? ' and saved a separate local HTML version for this turn' : ''}. Share or open this URL to view the latest interactive page. Re-run Artifact with the same file path to update it${saveVersion ? '; earlier saved versions remain unchanged' : ''}.`;
+    const llmContent = `Published artifact "${title}" to ${url}${saveVersion ? ' and saved a separate local HTML version for this turn' : ''}. Share or open this URL to view the latest interactive page. Re-run Artifact with the same file path to update it${saveVersion ? '; earlier saved versions remain unchanged' : ''}.${keptUntil ? ` ${keptUntil}` : ''}${notice ? ` Note for the user: ${notice}` : ''}`;
     return {
       llmContent,
-      returnDisplay: `Published artifact **${title}**\n\n${url}`,
+      returnDisplay: `Published artifact **${title}**\n\n${url}${keptUntil ? `\n\n${keptUntil}` : ''}${notice ? `\n\n${notice}` : ''}`,
       resultFilePaths: filePath ? [filePath] : undefined,
       artifacts,
     };
