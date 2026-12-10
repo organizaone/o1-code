@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-10
+
 ### Security
 
 - Secrets O1-Code saves are no longer kept in plain text. API keys and o1-gateway device tokens in
