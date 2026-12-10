@@ -7,6 +7,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Secrets O1-Code saves are no longer kept in plain text. API keys and o1-gateway device tokens in
+  `credentials/` and MCP OAuth tokens are encrypted like extension secrets already were, and the
+  key that encrypts them moves to the system's store: the macOS keychain, the Windows Credential
+  Manager or the Linux Secret Service. Without one it stays in the O1-Code home as before, and
+  `O1CODE_FORCE_FILE_STORAGE=true` keeps it there. Files written in plain text by earlier versions
+  are encrypted at the next start.
+
 ## [0.40.0] - 2026-12-09
 
 ### Changed

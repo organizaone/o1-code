@@ -395,6 +395,8 @@ function runCli(home, env, args = []) {
           ...env,
           O1CODE_HOME: join(home, '.o1-code'),
           HOME: home,
+          // A throwaway home must not leave an item in the real keychain.
+          O1CODE_FORCE_FILE_STORAGE: 'true',
           O1CODE_SANDBOX: 'false',
           NO_COLOR: '1',
         },

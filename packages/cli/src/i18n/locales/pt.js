@@ -1206,6 +1206,8 @@ export default {
     'Esta configuração do o1-gateway é de uma versão antiga e não pode ser usada. A conexão salva aqui foi removida. Cole um novo código de conexão com /auth.',
   'The secret store cannot be read: {{reason}}. Setting up the connection code again offers to keep it as a .bak and start a new one.':
     'O armazenamento de segredos não pode ser lido: {{reason}}. Configurar o código de conexão de novo oferece mantê-lo como .bak e começar um novo.',
+  'The secret store cannot be read: {{reason}}.':
+    'O armazenamento de segredos não pode ser lido: {{reason}}.',
   'The secret store refused the connection ({{reason}}).':
     'O armazenamento de segredos recusou a conexão ({{reason}}).',
   'The secret store refused the connection (locked or unavailable).':

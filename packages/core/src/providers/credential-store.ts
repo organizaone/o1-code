@@ -7,6 +7,11 @@
  * so that no secret lives in `settings.json`. A settings entry refers to its
  * key by id (`modelProviders.<authType>[].credential`).
  *
+ * The key itself is sealed with the secret key of the o1-code home (kept in
+ * the system keychain where there is one); the file holds only the sealed
+ * value and what is safe to show. A file an earlier version wrote in plain
+ * text is still read, and sealed again on the spot.
+ *
  * The functions are synchronous: the key is read where a content generator
  * config is built, which is synchronous code.
  */
@@ -16,6 +21,12 @@ import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { Storage } from '../config/storage.js';
 import { createDebugLogger } from '../utils/debugLogger.js';
+import {
+  SEALED_PREFIX,
+  loadSecretKeySync,
+  openSealedParts,
+  sealText,
+} from '../mcp/token-storage/secret-key.js';
 
 const debugLogger = createDebugLogger('CREDENTIAL_STORE');
 
@@ -79,6 +90,84 @@ function chmodQuietly(target: string, mode: number): void {
   }
 }
 
+/** Binds a sealed key to its credential, so it cannot be moved to another id. */
+function associatedData(id: string): Buffer {
+  return Buffer.from(`o1-code:credentials/${id}.json`, 'utf8');
+}
+
+function sealApiKey(id: string, apiKey: string): string {
+  const secretKey = loadSecretKeySync(Storage.getGlobalO1CodeDir(), {
+    create: true,
+  });
+  if (!secretKey) throw new Error('The secret key could not be created');
+  return sealText(secretKey, apiKey, associatedData(id));
+}
+
+function openApiKey(id: string, sealed: string): string {
+  const parts = sealed.split(':');
+  if (parts.length !== 5 || parts[0] !== SEALED_PREFIX) {
+    throw new Error('not a sealed value');
+  }
+  const secretKey = loadSecretKeySync(Storage.getGlobalO1CodeDir(), {
+    create: false,
+  });
+  if (!secretKey || secretKey.id !== parts[1]) {
+    throw new Error('sealed with another secret key');
+  }
+  return openSealedParts(secretKey.key, parts.slice(2), associatedData(id));
+}
+
+/** What a credential file holds; `apiKey` only in files of earlier versions. */
+interface CredentialFile {
+  sealedApiKey?: unknown;
+  apiKey?: unknown;
+  savedAt?: unknown;
+  expiresAt?: unknown;
+  deviceName?: unknown;
+}
+
+/**
+ * Writes a credential file atomically. With `onlyIfUnchanged`, the file is
+ * replaced only while it still holds that content, so sealing a key read in
+ * plain text never undoes a key another process saved in the meantime.
+ */
+function writeCredentialFile(
+  id: string,
+  apiKey: string,
+  credential: Omit<StoredCredential, 'apiKey'>,
+  onlyIfUnchanged?: string,
+): void {
+  const file = credentialPath(id);
+  const dir = path.dirname(file);
+  const content: CredentialFile = {
+    sealedApiKey: sealApiKey(id, apiKey),
+    ...credential,
+  };
+  fs.mkdirSync(dir, { recursive: true, mode: DIR_MODE });
+  chmodQuietly(dir, DIR_MODE);
+  const temp = path.join(
+    dir,
+    `.${id}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`,
+  );
+  try {
+    fs.writeFileSync(temp, `${JSON.stringify(content, null, 2)}\n`, {
+      mode: FILE_MODE,
+    });
+    chmodQuietly(temp, FILE_MODE);
+    if (
+      onlyIfUnchanged !== undefined &&
+      fs.readFileSync(file, 'utf8') !== onlyIfUnchanged
+    ) {
+      fs.rmSync(temp, { force: true });
+      return;
+    }
+    fs.renameSync(temp, file);
+  } catch (error) {
+    fs.rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
 /** The saved credential, or `undefined` when absent or unreadable. */
 export function readCredential(id: string): StoredCredential | undefined {
   const file = credentialPath(id);
@@ -88,32 +177,48 @@ export function readCredential(id: string): StoredCredential | undefined {
   } catch {
     return undefined;
   }
+  let parsed: CredentialFile;
+  let apiKey: string;
+  let plainText = false;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    const apiKey =
-      parsed && typeof parsed === 'object'
-        ? (parsed as { apiKey?: unknown }).apiKey
-        : undefined;
-    if (typeof apiKey !== 'string' || !apiKey.trim()) {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object') throw new Error('not an object');
+    parsed = value as CredentialFile;
+    if (typeof parsed.sealedApiKey === 'string') {
+      apiKey = openApiKey(id, parsed.sealedApiKey);
+    } else if (typeof parsed.apiKey === 'string') {
+      apiKey = parsed.apiKey;
+      plainText = true;
+    } else {
       throw new Error('no apiKey');
     }
-    const { savedAt, expiresAt, deviceName } = parsed as {
-      savedAt?: unknown;
-      expiresAt?: unknown;
-      deviceName?: unknown;
-    };
-    return {
-      apiKey,
-      savedAt: typeof savedAt === 'string' ? savedAt : '',
-      ...(expiresAt === null || typeof expiresAt === 'string'
-        ? { expiresAt }
-        : {}),
-      ...(typeof deviceName === 'string' && deviceName ? { deviceName } : {}),
-    };
-  } catch {
-    debugLogger.debug(`Ignoring unreadable credential file for "${id}".`);
+    if (!apiKey.trim()) throw new Error('no apiKey');
+  } catch (error) {
+    debugLogger.warn(
+      `Ignoring unreadable credential file for "${id}": ${error instanceof Error ? error.message : String(error)}`,
+    );
     return undefined;
   }
+  const { savedAt, expiresAt, deviceName } = parsed;
+  const credential: StoredCredential = {
+    apiKey,
+    savedAt: typeof savedAt === 'string' ? savedAt : '',
+    ...(expiresAt === null || typeof expiresAt === 'string'
+      ? { expiresAt }
+      : {}),
+    ...(typeof deviceName === 'string' && deviceName ? { deviceName } : {}),
+  };
+  if (plainText) {
+    const { apiKey: key, ...rest } = credential;
+    try {
+      writeCredentialFile(id, key, rest, raw);
+    } catch (error) {
+      debugLogger.warn(
+        `The credential "${id}" stays in plain text: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  return credential;
 }
 
 /** Saves `apiKey` under `id`, replacing any saved key atomically. */
@@ -121,34 +226,18 @@ export function writeCredential(
   id: string,
   { apiKey, expiresAt, deviceName }: CredentialInput,
 ): StoredCredential {
-  const file = credentialPath(id);
+  assertCredentialId(id);
   if (!apiKey.trim()) {
     throw new Error(`Refusing to save an empty API key for "${id}".`);
   }
-  const dir = path.dirname(file);
-  fs.mkdirSync(dir, { recursive: true, mode: DIR_MODE });
-  chmodQuietly(dir, DIR_MODE);
-
   const credential: StoredCredential = {
     apiKey,
     savedAt: new Date().toISOString(),
     ...(expiresAt !== undefined ? { expiresAt } : {}),
     ...(deviceName ? { deviceName } : {}),
   };
-  const temp = path.join(
-    dir,
-    `.${id}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`,
-  );
-  try {
-    fs.writeFileSync(temp, `${JSON.stringify(credential, null, 2)}\n`, {
-      mode: FILE_MODE,
-    });
-    chmodQuietly(temp, FILE_MODE);
-    fs.renameSync(temp, file);
-  } catch (error) {
-    fs.rmSync(temp, { force: true });
-    throw error;
-  }
+  const { apiKey: _key, ...rest } = credential;
+  writeCredentialFile(id, apiKey, rest);
   return credential;
 }
 
@@ -177,6 +266,32 @@ export function listCredentials(): string[] {
     .map((name) => name.slice(0, -'.json'.length))
     .filter(isValidCredentialId)
     .sort();
+}
+
+/**
+ * Seals every key an earlier version saved in plain text, so a file nothing
+ * reads in this session does not keep it. Never throws: a key that cannot be
+ * sealed now stays readable and is tried again next time. Returns the ids
+ * sealed.
+ */
+export function sealPlaintextCredentials(): string[] {
+  const sealed: string[] = [];
+  for (const id of listCredentials()) {
+    try {
+      const raw = fs.readFileSync(credentialPath(id), 'utf8');
+      if (!raw.includes('"apiKey"')) continue;
+      readCredential(id);
+      const after = JSON.parse(
+        fs.readFileSync(credentialPath(id), 'utf8'),
+      ) as CredentialFile;
+      if (after.apiKey === undefined) sealed.push(id);
+    } catch (error) {
+      debugLogger.warn(
+        `Could not seal the credential "${id}": ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  return sealed;
 }
 
 /**

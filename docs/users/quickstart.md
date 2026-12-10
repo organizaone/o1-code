@@ -71,7 +71,7 @@ entries:
 - **Custom** — any OpenAI-compatible or Anthropic endpoint, given by its base URL, an API key and
   the models you want. Use it for a proxy, a gateway, or any provider without a preset.
 
-The key you enter is saved in `~/.o1-code/credentials/`, not in `settings.json`.
+The key you enter is saved encrypted in `~/.o1-code/credentials/`, not in `settings.json`.
 
 > [!note]
 >

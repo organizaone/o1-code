@@ -2457,6 +2457,8 @@ export default {
     'This o1-gateway setup is from an older version and cannot be used. The connection saved here was removed. Paste a new connection code with /auth.',
   'The secret store cannot be read: {{reason}}. Setting up the connection code again offers to keep it as a .bak and start a new one.':
     'The secret store cannot be read: {{reason}}. Setting up the connection code again offers to keep it as a .bak and start a new one.',
+  'The secret store cannot be read: {{reason}}.':
+    'The secret store cannot be read: {{reason}}.',
   'The secret store refused the connection ({{reason}}).':
     'The secret store refused the connection ({{reason}}).',
   'The secret store refused the connection (locked or unavailable).':

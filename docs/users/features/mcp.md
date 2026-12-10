@@ -391,12 +391,9 @@ OAuth configuration properties:
 
 OAuth tokens are automatically:
 
-- **Stored** in `~/.o1-code/mcp-oauth-tokens.json` (plaintext, mode 0600) by default. If `O1CODE_FORCE_ENCRYPTED_FILE_STORAGE=true` is set, O1-Code uses keychain-backed storage where available, or `~/.o1-code/mcp-oauth-tokens-v2.json` with AES-256-GCM encryption. The key is random and lives in `~/.o1-code/secret-key-v1.json`, so encrypted files open on any host that shares the same o1-code home (a roaming profile, a terminal-server farm); keep that file as private as the files it protects.
+- **Stored** in `~/.o1-code/mcp-oauth-tokens.json`, encrypted with AES-256-GCM under the secret key of the O1-Code home, which lives in the system keychain where there is one (see [How secrets are protected](../configuration/auth.md#how-secrets-are-protected)). A file an earlier version wrote in plain text is encrypted the next time it is read. With `O1CODE_FORCE_ENCRYPTED_FILE_STORAGE=true`, O1-Code uses its other encrypted store, `~/.o1-code/mcp-oauth-tokens-v2.json`.
 - **Refreshed** when expired (if refresh tokens are available)
 - **Validated** before each connection attempt
-
-> [!WARNING]
-> By default, OAuth tokens are stored unencrypted on disk. On shared or multi-user machines, set `O1CODE_FORCE_ENCRYPTED_FILE_STORAGE=true` to protect credentials.
 
 Use the `/mcp` dialog within O1-Code to inspect MCP servers and manage
 authentication interactively.

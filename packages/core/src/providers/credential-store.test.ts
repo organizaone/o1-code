@@ -20,8 +20,10 @@ import {
   readCredential,
   removeCredential,
   resolveApiKey,
+  sealPlaintextCredentials,
   writeCredential,
 } from './credential-store.js';
+import { clearSecretKeyCache } from '../mcp/token-storage/secret-key.js';
 
 const isPosix = process.platform !== 'win32';
 
@@ -38,25 +40,89 @@ describe('credential store', () => {
     if (originalHome === undefined) delete process.env['O1CODE_HOME'];
     else process.env['O1CODE_HOME'] = originalHome;
     fs.rmSync(home, { recursive: true, force: true });
+    clearSecretKeyCache();
     vi.useRealTimers();
   });
 
   const fileOf = (id: string) => path.join(home, 'credentials', `${id}.json`);
+  const writePlainText = (id: string, content: object) => {
+    fs.mkdirSync(path.join(home, 'credentials'), { recursive: true });
+    fs.writeFileSync(fileOf(id), JSON.stringify(content));
+  };
 
-  it('writes one file per provider with the key and when it was saved', () => {
+  it('writes one file per provider with the sealed key and when it was saved', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-27T12:00:00.000Z'));
 
     writeCredential('anthropic', { apiKey: 'sk-ant-1' });
 
-    expect(JSON.parse(fs.readFileSync(fileOf('anthropic'), 'utf8'))).toEqual({
-      apiKey: 'sk-ant-1',
+    const raw = fs.readFileSync(fileOf('anthropic'), 'utf8');
+    expect(raw).not.toContain('sk-ant-1');
+    expect(JSON.parse(raw)).toEqual({
+      sealedApiKey: expect.stringMatching(/^o1s2:/),
       savedAt: '2026-09-27T12:00:00.000Z',
     });
     expect(readCredential('anthropic')).toEqual({
       apiKey: 'sk-ant-1',
       savedAt: '2026-09-27T12:00:00.000Z',
     });
+  });
+
+  it('seals again, on reading, a key an earlier version saved in plain text', () => {
+    writePlainText('openai', {
+      apiKey: 'sk-plain',
+      savedAt: '2026-01-01T00:00:00.000Z',
+      expiresAt: null,
+      deviceName: 'laptop',
+    });
+
+    expect(readCredential('openai')).toEqual({
+      apiKey: 'sk-plain',
+      savedAt: '2026-01-01T00:00:00.000Z',
+      expiresAt: null,
+      deviceName: 'laptop',
+    });
+    const raw = fs.readFileSync(fileOf('openai'), 'utf8');
+    expect(raw).not.toContain('sk-plain');
+    expect(JSON.parse(raw)).toEqual({
+      sealedApiKey: expect.stringMatching(/^o1s2:/),
+      savedAt: '2026-01-01T00:00:00.000Z',
+      expiresAt: null,
+      deviceName: 'laptop',
+    });
+    expect(readCredential('openai')?.apiKey).toBe('sk-plain');
+  });
+
+  it('seals every plain-text key at once and leaves sealed ones alone', () => {
+    writeCredential('anthropic', { apiKey: 'sk-sealed' });
+    const sealedBefore = fs.readFileSync(fileOf('anthropic'), 'utf8');
+    writePlainText('openai', { apiKey: 'sk-a', savedAt: 'x' });
+    writePlainText('zai', { apiKey: 'sk-b', savedAt: 'y' });
+
+    expect(sealPlaintextCredentials()).toEqual(['openai', 'zai']);
+    expect(fs.readFileSync(fileOf('anthropic'), 'utf8')).toBe(sealedBefore);
+    expect(fs.readFileSync(fileOf('openai'), 'utf8')).not.toContain('sk-a');
+    expect(fs.readFileSync(fileOf('zai'), 'utf8')).not.toContain('sk-b');
+    expect(sealPlaintextCredentials()).toEqual([]);
+  });
+
+  it('does not open a sealed key copied under another id', () => {
+    writeCredential('openai', { apiKey: 'sk-1' });
+    fs.copyFileSync(fileOf('openai'), fileOf('deepseek'));
+
+    expect(readCredential('deepseek')).toBeUndefined();
+  });
+
+  it('does not open a key sealed in another o1-code home', () => {
+    writeCredential('openai', { apiKey: 'sk-1' });
+    const copy = fs.readFileSync(fileOf('openai'), 'utf8');
+    fs.rmSync(path.join(home, 'secret-key-v1.json'));
+    clearSecretKeyCache();
+    writeCredential('anthropic', { apiKey: 'sk-2' });
+    fs.writeFileSync(fileOf('openai'), copy);
+
+    expect(readCredential('openai')).toBeUndefined();
+    expect(readCredential('anthropic')?.apiKey).toBe('sk-2');
   });
 
   it.runIf(isPosix)('keeps the directory 0700 and the file 0600', () => {

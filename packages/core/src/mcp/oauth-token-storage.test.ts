@@ -19,6 +19,7 @@ import type { MCPOAuthTokenStorage as MCPOAuthTokenStorageType } from './oauth-t
 import type { OAuthCredentials, OAuthToken } from './token-storage/types.js';
 import { O1CODE_DIR } from '../utils/paths.js';
 import { atomicWriteFile } from '../utils/atomicFileWrite.js';
+import { openSealedParts, sealText } from './token-storage/secret-key.js';
 
 // Mock debugLogger
 const mockDebugLogger = vi.hoisted(() => ({
@@ -38,6 +39,7 @@ vi.mock('node:fs', () => ({
     writeFile: vi.fn(),
     mkdir: vi.fn(),
     unlink: vi.fn(),
+    rename: vi.fn(),
   },
 }));
 
@@ -46,8 +48,23 @@ vi.mock('../utils/atomicFileWrite.js', () => ({
 }));
 
 vi.mock('node:path', () => ({
+  basename: vi.fn(() => 'mcp-oauth-tokens.json'),
   dirname: vi.fn(),
   join: vi.fn(),
+}));
+
+const testSecretKey = vi.hoisted(() => ({
+  key: Buffer.alloc(32, 7),
+  id: 'test-key-id-0000',
+  filePath: '/mock/home/secret-key-v1.json',
+}));
+const keyState = vi.hoisted(() => ({ error: undefined as unknown }));
+vi.mock('./token-storage/secret-key.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./token-storage/secret-key.js')>()),
+  loadSecretKey: vi.fn(async () => {
+    if (keyState.error) throw keyState.error;
+    return testSecretKey;
+  }),
 }));
 
 vi.mock('../config/storage.js', () => ({
@@ -71,6 +88,24 @@ vi.mock('./token-storage/hybrid-token-storage.js', () => ({
 }));
 
 const ONE_HR_MS = 3600000;
+
+const ASSOCIATED_DATA = Buffer.from('o1-code:mcp-oauth-tokens.json', 'utf8');
+
+function sealed(tokens: OAuthCredentials[]): string {
+  return sealText(testSecretKey, JSON.stringify(tokens), ASSOCIATED_DATA);
+}
+
+function openWritten(call: unknown[]): OAuthCredentials[] {
+  const text = call[1] as string;
+  expect(text.startsWith('o1s2:')).toBe(true);
+  return JSON.parse(
+    openSealedParts(
+      testSecretKey.key,
+      text.split(':').slice(2),
+      ASSOCIATED_DATA,
+    ),
+  ) as OAuthCredentials[];
+}
 
 describe('MCPOAuthTokenStorage', () => {
   let MCPOAuthTokenStorage: typeof import('./oauth-token-storage.js').MCPOAuthTokenStorage;
@@ -115,6 +150,7 @@ describe('MCPOAuthTokenStorage', () => {
     });
 
     afterEach(() => {
+      keyState.error = undefined;
       vi.unstubAllEnvs();
       vi.restoreAllMocks();
     });
@@ -143,6 +179,62 @@ describe('MCPOAuthTokenStorage', () => {
         );
       });
 
+      it('opens a sealed token file', async () => {
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([mockCredentials]));
+
+        const tokens = await tokenStorage.getAllCredentials();
+
+        expect(tokens.get('test-server')).toEqual(mockCredentials);
+        expect(atomicWriteFile).not.toHaveBeenCalled();
+      });
+
+      it('seals again a file an earlier version wrote in plain text', async () => {
+        vi.mocked(fs.readFile).mockResolvedValue(
+          JSON.stringify([mockCredentials]),
+        );
+        vi.mocked(atomicWriteFile).mockResolvedValue(undefined);
+
+        const tokens = await tokenStorage.getAllCredentials();
+
+        expect(tokens.get('test-server')).toEqual(mockCredentials);
+        expect(openWritten(vi.mocked(atomicWriteFile).mock.calls[0])).toEqual([
+          mockCredentials,
+        ]);
+      });
+
+      it('does not reseal over a file another process changed meanwhile', async () => {
+        vi.mocked(fs.readFile)
+          .mockResolvedValueOnce(JSON.stringify([mockCredentials]))
+          .mockResolvedValueOnce(sealed([]));
+
+        const tokens = await tokenStorage.getAllCredentials();
+
+        expect(tokens.get('test-server')).toEqual(mockCredentials);
+        expect(atomicWriteFile).not.toHaveBeenCalled();
+      });
+
+      it('reads nothing from a file sealed with another key', async () => {
+        vi.mocked(fs.readFile).mockResolvedValue(
+          sealText(
+            {
+              ...testSecretKey,
+              key: Buffer.alloc(32, 9),
+              id: 'another-key-00000',
+            },
+            JSON.stringify([mockCredentials]),
+            ASSOCIATED_DATA,
+          ),
+        );
+
+        const tokens = await tokenStorage.getAllCredentials();
+
+        expect(tokens.size).toBe(0);
+        expect(atomicWriteFile).not.toHaveBeenCalled();
+        expect(mockDebugLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('Failed to load MCP OAuth tokens'),
+        );
+      });
+
       it('should handle corrupted token file gracefully', async () => {
         vi.mocked(fs.readFile).mockResolvedValue('invalid json');
 
@@ -168,22 +260,68 @@ describe('MCPOAuthTokenStorage', () => {
     });
 
     describe('saveToken', () => {
-      it('should warn once when writing plaintext tokens', async () => {
+      it('sets aside a file it cannot open instead of overwriting it', async () => {
+        vi.mocked(fs.readFile).mockResolvedValue(
+          sealText(
+            {
+              ...testSecretKey,
+              key: Buffer.alloc(32, 9),
+              id: 'another-key-00000',
+            },
+            JSON.stringify([mockCredentials]),
+            ASSOCIATED_DATA,
+          ),
+        );
+        vi.mocked(fs.rename).mockResolvedValue(undefined);
+        vi.mocked(atomicWriteFile).mockResolvedValue(undefined);
+
+        await tokenStorage.saveToken('new-server', mockToken);
+
+        expect(fs.rename).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(fs.rename).mock.calls[0][1]).toMatch(
+          /\.unreadable-\d{8}-\d{6}\.bak$/,
+        );
+        expect(
+          openWritten(vi.mocked(atomicWriteFile).mock.calls[0]).map(
+            (c: OAuthCredentials) => c.serverName,
+          ),
+        ).toEqual(['new-server']);
+      });
+
+      it('writes nothing while the secret key cannot be read', async () => {
+        const { UnreachableSecretKeyError } = await import(
+          './token-storage/secret-key.js'
+        );
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([mockCredentials]));
+        keyState.error = new UnreachableSecretKeyError(
+          testSecretKey.filePath,
+          'keyring-failed',
+          { cause: new Error('locked') },
+        );
+
+        await expect(
+          tokenStorage.saveToken('new-server', mockToken),
+        ).rejects.toBeInstanceOf(UnreachableSecretKeyError);
+        expect(fs.rename).not.toHaveBeenCalled();
+        expect(atomicWriteFile).not.toHaveBeenCalled();
+      });
+
+      it('never writes the token in plain text', async () => {
         vi.mocked(fs.readFile).mockRejectedValue({ code: 'ENOENT' });
         vi.mocked(fs.mkdir).mockResolvedValue(undefined);
         vi.mocked(atomicWriteFile).mockResolvedValue(undefined);
 
         await tokenStorage.saveToken('server1', mockToken);
-        await tokenStorage.saveToken('server2', mockToken);
 
-        expect(mockDebugLogger.warn).toHaveBeenCalledTimes(1);
-        expect(mockDebugLogger.warn).toHaveBeenCalledWith(
-          expect.stringContaining(FORCE_ENCRYPTED_FILE_ENV_VAR),
+        const written = vi.mocked(atomicWriteFile).mock.calls[0][1] as string;
+        expect(written).not.toContain(mockToken.accessToken);
+        expect(written).not.toContain(mockToken.refreshToken);
+        expect(
+          openWritten(vi.mocked(atomicWriteFile).mock.calls[0])[0],
+        ).toEqual(
+          expect.objectContaining({ serverName: 'server1', token: mockToken }),
         );
-        expect(stderrWriteSpy).toHaveBeenCalledTimes(1);
-        expect(stderrWriteSpy).toHaveBeenCalledWith(
-          expect.stringContaining(FORCE_ENCRYPTED_FILE_ENV_VAR),
-        );
+        expect(stderrWriteSpy).not.toHaveBeenCalled();
       });
 
       it('should save token with restricted permissions', async () => {
@@ -204,9 +342,12 @@ describe('MCPOAuthTokenStorage', () => {
         );
         expect(atomicWriteFile).toHaveBeenCalledWith(
           path.join('/mock/home', O1CODE_DIR, 'mcp-oauth-tokens.json'),
-          expect.stringContaining('test-server'),
+          expect.stringMatching(/^o1s2:/),
           { mode: 0o600, forceMode: true, noFollow: true },
         );
+        expect(
+          openWritten(vi.mocked(atomicWriteFile).mock.calls[0])[0].serverName,
+        ).toBe('test-server');
       });
 
       it('should update existing token for same server', async () => {
@@ -214,9 +355,7 @@ describe('MCPOAuthTokenStorage', () => {
           ...mockCredentials,
           serverName: 'existing-server',
         };
-        vi.mocked(fs.readFile).mockResolvedValue(
-          JSON.stringify([existingCredentials]),
-        );
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([existingCredentials]));
         vi.mocked(atomicWriteFile).mockResolvedValue(undefined);
 
         const newToken: OAuthToken = {
@@ -225,10 +364,7 @@ describe('MCPOAuthTokenStorage', () => {
         };
         await tokenStorage.saveToken('existing-server', newToken);
 
-        const writeCall = vi.mocked(atomicWriteFile).mock.calls[0];
-        const savedData = JSON.parse(
-          writeCall[1] as string,
-        ) as OAuthCredentials[];
+        const savedData = openWritten(vi.mocked(atomicWriteFile).mock.calls[0]);
 
         expect(savedData).toHaveLength(1);
         expect(savedData[0].token.accessToken).toBe('new_access_token');
@@ -249,49 +385,11 @@ describe('MCPOAuthTokenStorage', () => {
           expect.stringContaining('Failed to save MCP OAuth token'),
         );
       });
-
-      it('should warn on a successful retry after a plaintext write fails', async () => {
-        vi.mocked(fs.readFile).mockRejectedValue({ code: 'ENOENT' });
-        vi.mocked(fs.mkdir).mockResolvedValue(undefined);
-        vi.mocked(atomicWriteFile)
-          .mockRejectedValueOnce(new Error('Disk full'))
-          .mockResolvedValueOnce(undefined);
-
-        await expect(
-          tokenStorage.saveToken('test-server', mockToken),
-        ).rejects.toThrow('Disk full');
-
-        expect(mockDebugLogger.warn).not.toHaveBeenCalled();
-        expect(stderrWriteSpy).not.toHaveBeenCalled();
-
-        await tokenStorage.saveToken('test-server', mockToken);
-
-        expect(mockDebugLogger.warn).toHaveBeenCalledTimes(1);
-        expect(stderrWriteSpy).toHaveBeenCalledTimes(1);
-      });
-
-      it('should not fail token writes when stderr warning output fails', async () => {
-        vi.mocked(fs.readFile).mockRejectedValue({ code: 'ENOENT' });
-        vi.mocked(fs.mkdir).mockResolvedValue(undefined);
-        vi.mocked(atomicWriteFile).mockResolvedValue(undefined);
-        stderrWriteSpy.mockImplementationOnce(() => {
-          throw new Error('EPIPE');
-        });
-
-        await expect(
-          tokenStorage.saveToken('test-server', mockToken),
-        ).resolves.toBeUndefined();
-
-        expect(stderrWriteSpy).toHaveBeenCalledTimes(1);
-        expect(mockDebugLogger.error).not.toHaveBeenCalled();
-      });
     });
 
     describe('getCredentials', () => {
       it('should return token for existing server', async () => {
-        vi.mocked(fs.readFile).mockResolvedValue(
-          JSON.stringify([mockCredentials]),
-        );
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([mockCredentials]));
 
         const result = await tokenStorage.getCredentials('test-server');
 
@@ -299,9 +397,7 @@ describe('MCPOAuthTokenStorage', () => {
       });
 
       it('should return null for non-existent server', async () => {
-        vi.mocked(fs.readFile).mockResolvedValue(
-          JSON.stringify([mockCredentials]),
-        );
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([mockCredentials]));
 
         const result = await tokenStorage.getCredentials('non-existent');
 
@@ -328,29 +424,20 @@ describe('MCPOAuthTokenStorage', () => {
           serverName: 'server2',
         };
         vi.mocked(fs.readFile).mockResolvedValue(
-          JSON.stringify([credentials1, credentials2]),
+          sealed([credentials1, credentials2]),
         );
         vi.mocked(atomicWriteFile).mockResolvedValue(undefined);
 
         await tokenStorage.deleteCredentials('server1');
 
-        const writeCall = vi.mocked(atomicWriteFile).mock.calls[0];
-        const savedData = JSON.parse(writeCall[1] as string);
+        const savedData = openWritten(vi.mocked(atomicWriteFile).mock.calls[0]);
 
         expect(savedData).toHaveLength(1);
         expect(savedData[0].serverName).toBe('server2');
-        expect(mockDebugLogger.warn).toHaveBeenCalledWith(
-          expect.stringContaining(FORCE_ENCRYPTED_FILE_ENV_VAR),
-        );
-        expect(stderrWriteSpy).toHaveBeenCalledWith(
-          expect.stringContaining(FORCE_ENCRYPTED_FILE_ENV_VAR),
-        );
       });
 
       it('should remove token file when no tokens remain', async () => {
-        vi.mocked(fs.readFile).mockResolvedValue(
-          JSON.stringify([mockCredentials]),
-        );
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([mockCredentials]));
         vi.mocked(fs.unlink).mockResolvedValue(undefined);
 
         await tokenStorage.deleteCredentials('test-server');
@@ -362,9 +449,7 @@ describe('MCPOAuthTokenStorage', () => {
       });
 
       it('should handle removal of non-existent token gracefully', async () => {
-        vi.mocked(fs.readFile).mockResolvedValue(
-          JSON.stringify([mockCredentials]),
-        );
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([mockCredentials]));
 
         await tokenStorage.deleteCredentials('non-existent');
 
@@ -373,9 +458,7 @@ describe('MCPOAuthTokenStorage', () => {
       });
 
       it('should handle file operation errors gracefully', async () => {
-        vi.mocked(fs.readFile).mockResolvedValue(
-          JSON.stringify([mockCredentials]),
-        );
+        vi.mocked(fs.readFile).mockResolvedValue(sealed([mockCredentials]));
         vi.mocked(fs.unlink).mockRejectedValue(new Error('Permission denied'));
 
         await tokenStorage.deleteCredentials('test-server');

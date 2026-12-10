@@ -1200,6 +1200,29 @@ describe('package asset scripts', () => {
     expect(distPackageJson.optionalDependencies.sharp).toBe('0.35.3');
   });
 
+  it('publishes the keyring module at the version core pins, and refuses a range', () => {
+    const rootDir = createFixtureRoot();
+    const corePath = path.join(rootDir, 'packages/core/package.json');
+    const core = JSON.parse(readFileSync(corePath, 'utf8'));
+    core.optionalDependencies = { '@napi-rs/keyring': '2.1.2' };
+    writeFileSync(corePath, JSON.stringify(core));
+    createBundleArtifacts(rootDir);
+    stubConsole();
+
+    preparePackage({ rootDir, requireNativeAudioCapture: false });
+
+    const published = JSON.parse(
+      readFileSync(path.join(rootDir, 'dist/package.json'), 'utf8'),
+    );
+    expect(published.optionalDependencies['@napi-rs/keyring']).toBe('2.1.2');
+
+    core.optionalDependencies = { '@napi-rs/keyring': '^2.1.2' };
+    writeFileSync(corePath, JSON.stringify(core));
+    expect(() =>
+      preparePackage({ rootDir, requireNativeAudioCapture: false }),
+    ).toThrow(/@napi-rs\/keyring must use an exact version/);
+  });
+
   it('derives every published node-pty pin from the core manifest', () => {
     const rootDir = createFixtureRoot();
     const corePath = path.join(rootDir, 'packages/core/package.json');

@@ -22,6 +22,7 @@ import {
   exportCredentialToEnv,
   forgetExportedCredentials,
   isExportedCredentialEnv,
+  readCredential,
 } from '../credential-store.js';
 import {
   ORGANIZAONE_ANTHROPIC_BASE_URL,
@@ -983,9 +984,8 @@ describe('applyProviderInstallPlan', () => {
       'credentials',
       'test-provider.json',
     );
-    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({
-      apiKey: 'sk-file',
-    });
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('sk-file');
+    expect(readCredential('test-provider')?.apiKey).toBe('sk-file');
   });
 
   it('persists the credential, auth selection, selected model, and the installed provider only', async () => {

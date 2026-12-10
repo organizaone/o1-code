@@ -10,6 +10,7 @@ import {
   hasLoadedEnvironmentValues,
 } from './config/environment.js';
 import { prepareFileWatchersForProcessExit } from '@organizaone/o1-code-core/utils/file-watcher-cleanup.js';
+import { sealPlaintextCredentials } from '@organizaone/o1-code-core/providers/credential-store.js';
 import { validateExecutionSandboxSelection } from './config/execution-sandbox-settings.js';
 import {
   type ChatRecord,
@@ -107,6 +108,7 @@ import { bindSupervisorLifetime } from './utils/supervisor-lifetime.js';
 import { start_sandbox } from './serve/sandbox.js';
 import { getStartupWarnings } from './utils/startupWarnings.js';
 import { organizaOneStartupWarnings } from './utils/organizaone-key-warning.js';
+import { secretKeyStartupWarnings } from './utils/secret-key-warning.js';
 import { getUserStartupWarnings } from './utils/userStartupWarnings.js';
 import { getInterruptedWorkflowRunsNotice } from './utils/interrupted-workflow-runs.js';
 import { initializeWarningHandler } from './utils/warningHandler.js';
@@ -533,6 +535,10 @@ export async function main() {
   if (isBareMode(argv.bare)) {
     process.env[O1CODE_SIMPLE_ENV_VAR] = '1';
   }
+
+  // Keys an earlier version saved in plain text are sealed before anything
+  // reads them.
+  sealPlaintextCredentials();
 
   // Load user settings — bare mode uses minimal config, normal mode loads full.
   markAcpStartup('settingsLoadStart');
@@ -1318,6 +1324,7 @@ export async function main() {
         ...organizaOneStartupWarnings({
           baseUrl: config.getContentGeneratorConfig()?.baseUrl,
         }),
+        ...secretKeyStartupWarnings(),
       ]),
     ];
     const emittedStartupWarnings = new Set(startupWarnings);
