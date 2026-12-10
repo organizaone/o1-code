@@ -35,12 +35,11 @@ export async function refreshGatewayModels(
       'unavailable',
       'The selected account/model is no longer advertised by this gateway. Select an available route or start a new empty conversation; no fallback was made.',
     );
+  // The gateway answers for the window of each route (the plan, the
+  // provider's real limit), so its `context_length` replaces whatever was
+  // saved when the provider was set up, larger or smaller.
   const limit = selected.contextWindowSize;
-  if (limit)
-    generation.contextWindowSize = Math.min(
-      generation.contextWindowSize ?? limit,
-      limit,
-    );
+  if (limit) generation.contextWindowSize = limit;
   if (selected.modalities) generation.modalities = selected.modalities;
   if (selected.maxOutputTokens)
     generation.samplingParams = {
@@ -85,14 +84,7 @@ export async function refreshGatewayModels(
               },
               generationConfig: {
                 ...entry.generationConfig,
-                ...(window
-                  ? {
-                      contextWindowSize: Math.min(
-                        entry.generationConfig?.contextWindowSize ?? window,
-                        window,
-                      ),
-                    }
-                  : {}),
+                ...(window ? { contextWindowSize: window } : {}),
                 ...(discovered.modalities
                   ? { modalities: discovered.modalities }
                   : {}),

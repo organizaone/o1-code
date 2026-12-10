@@ -497,6 +497,13 @@ export enum CompressionStatus {
    * that it answered with nothing.
    */
   COMPRESSION_FAILED_REFUSED,
+
+  /**
+   * The history did not fit the model's context window, not even split into
+   * parts. `estimatedInputTokens` and `contextWindowSize` on the info say by
+   * how much, so the user is told what to do rather than "API error".
+   */
+  COMPRESSION_FAILED_TOO_LARGE,
 }
 
 export function isCompressionFailureStatus(
@@ -508,7 +515,8 @@ export function isCompressionFailureStatus(
     status === CompressionStatus.COMPRESSION_FAILED_EMPTY_SUMMARY ||
     status === CompressionStatus.COMPRESSION_FAILED_OUTPUT_TRUNCATED ||
     status === CompressionStatus.COMPRESSION_FAILED_API_ERROR ||
-    status === CompressionStatus.COMPRESSION_FAILED_REFUSED
+    status === CompressionStatus.COMPRESSION_FAILED_REFUSED ||
+    status === CompressionStatus.COMPRESSION_FAILED_TOO_LARGE
   );
 }
 
@@ -543,6 +551,10 @@ export interface ChatCompressionInfo {
   triggerReason?: CompactionTriggerReason;
   /** Set when the compaction model was swapped for the main model at runtime. */
   warning?: string;
+  /** Estimated size of the compaction request, set on COMPRESSION_FAILED_TOO_LARGE. */
+  estimatedInputTokens?: number;
+  /** Window of the model that received the compaction, set with estimatedInputTokens. */
+  contextWindowSize?: number;
 }
 
 export type ServerLlmChatCompressedEvent = {

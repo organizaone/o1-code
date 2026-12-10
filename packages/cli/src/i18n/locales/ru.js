@@ -1106,6 +1106,10 @@ export default {
     'Не удалось сжать историю чата из-за ошибки API.',
   'Could not compress chat history because the model refused the compression request.':
     'Не удалось сжать историю чата: модель отклонила запрос на сжатие.',
+  "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    'Не удалось сжать историю чата: разговор (~{{estimatedTokens}} токенов) не помещается в контекстное окно модели ({{contextWindow}} токенов), даже по частям. Попросите в разговоре сводку текущего состояния, затем начните заново с /clear или переключитесь на модель с большим окном.',
+  "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    'Не удалось сжать историю чата: разговор не помещается в контекстное окно модели, даже по частям. Попросите в разговоре сводку текущего состояния, затем начните заново с /clear или переключитесь на модель с большим окном.',
   // ============================================================================
   // Команды - Директория
   // ============================================================================

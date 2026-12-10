@@ -1224,6 +1224,10 @@ export default {
     "No s'ha pogut comprimir l'historial del xat per un error de l'API.",
   'Could not compress chat history because the model refused the compression request.':
     "No s'ha pogut comprimir l'historial del xat perquè el model ha rebutjat la sol·licitud de compressió.",
+  "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    "No s'ha pogut comprimir l'historial del xat: la conversa (~{{estimatedTokens}} tokens) no cap a la finestra de context del model ({{contextWindow}} tokens), ni tan sols dividida en parts. Demana a la conversa un resum de l'estat actual i després torna a començar amb /clear, o canvia a un model amb una finestra més gran.",
+  "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    "No s'ha pogut comprimir l'historial del xat: la conversa no cap a la finestra de context del model, ni tan sols dividida en parts. Demana a la conversa un resum de l'estat actual i després torna a començar amb /clear, o canvia a un model amb una finestra més gran.",
   // ============================================================================
   // Ordres - Directori
   // ============================================================================

@@ -1234,6 +1234,10 @@ export default {
     "Impossible de compresser l'historique du chat en raison d'une erreur d'API.",
   'Could not compress chat history because the model refused the compression request.':
     "Impossible de compresser l'historique du chat, car le modèle a refusé la demande de compression.",
+  "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    "Impossible de compresser l'historique du chat : la conversation (~{{estimatedTokens}} jetons) ne tient pas dans la fenêtre de contexte du modèle ({{contextWindow}} jetons), même découpée en parties. Demandez dans la conversation un résumé de l'état actuel, puis recommencez avec /clear, ou passez à un modèle avec une fenêtre plus grande.",
+  "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    "Impossible de compresser l'historique du chat : la conversation ne tient pas dans la fenêtre de contexte du modèle, même découpée en parties. Demandez dans la conversation un résumé de l'état actuel, puis recommencez avec /clear, ou passez à un modèle avec une fenêtre plus grande.",
   // ============================================================================
   // Commandes - Répertoire
   // ============================================================================

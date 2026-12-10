@@ -6,7 +6,8 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import type { Content, GenerateContentParameters } from '@google/genai';
+import type { Content, GenerateContentParameters, Part } from '@google/genai';
+import { historyTranscriptParts } from './history-transcript.js';
 
 export const GATEWAY_OPERATION_PURPOSES = [
   'title',
@@ -112,6 +113,18 @@ export function createGatewayIndependentRequest(
   return { id: randomUUID(), ...(purpose ? { purpose } : {}) };
 }
 
+export const GATEWAY_SOURCE_MATERIAL_HEADER =
+  'Source material for this independent task (conversation transcript):\n';
+
+/** The conversation as one plain-text transcript, after its header. */
+export function gatewaySourceMaterialParts(contents: Content[]): Part[] {
+  const [first, ...rest] = historyTranscriptParts(contents);
+  if (!first) return [{ text: GATEWAY_SOURCE_MATERIAL_HEADER }];
+  return typeof first.text === 'string'
+    ? [{ text: GATEWAY_SOURCE_MATERIAL_HEADER + first.text }, ...rest]
+    : [{ text: GATEWAY_SOURCE_MATERIAL_HEADER }, first, ...rest];
+}
+
 /** Source material is input to a new task, never an authenticated assistant/tool chain. */
 export function gatewayIndependentInput(contents: Content[]): Content[] {
   if (
@@ -124,16 +137,7 @@ export function gatewayIndependentInput(contents: Content[]): Content[] {
     )
   )
     return contents;
-  return [
-    {
-      role: 'user',
-      parts: [
-        {
-          text: `Source material for this independent task (JSON):\n${JSON.stringify(contents)}`,
-        },
-      ],
-    },
-  ];
+  return [{ role: 'user', parts: gatewaySourceMaterialParts(contents) }];
 }
 
 /**
@@ -153,13 +157,7 @@ export function gatewaySideCallInput(
     {
       role: 'user',
       parts: [
-        ...(plain
-          ? (only.parts ?? [])
-          : [
-              {
-                text: `Source material for this independent task (JSON):\n${JSON.stringify(contents)}`,
-              },
-            ]),
+        ...(plain ? (only.parts ?? []) : gatewaySourceMaterialParts(contents)),
         { text: instruction },
       ],
     },

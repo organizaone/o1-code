@@ -12,12 +12,13 @@ import {
   beforeEach,
   afterEach,
   type Mocked,
+  onTestFinished,
 } from 'vitest';
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { GenerateContentResponse } from '@google/genai';
+import type { Content, GenerateContentResponse } from '@google/genai';
 import {
   BaseLlmClient,
   type GenerateJsonOptions,
@@ -623,6 +624,62 @@ describe('BaseLlmClient', () => {
   });
 
   describe('generateText - streaming', () => {
+    it('slims the history, then sends it to the gateway as one plain transcript', async () => {
+      vi.mocked(mockConfig.getContentGeneratorConfig).mockReturnValue({
+        model: 'test-model',
+        authType: AuthType.USE_ANTHROPIC,
+        baseUrl: 'https://api.organizaone.com/v1',
+        modalities: { image: false },
+      });
+      onTestFinished(() => {
+        vi.mocked(mockConfig.getContentGeneratorConfig).mockReturnValue({
+          authType: AuthType.USE_GEMINI,
+        } as ReturnType<Config['getContentGeneratorConfig']>);
+      });
+      mockGenerateContentStream.mockImplementation(async () =>
+        mockTextStream(['ok'], undefined),
+      );
+      vi.mocked(getFunctionCalls).mockReturnValue(undefined);
+
+      await client.generateText({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: 'see "this"' },
+              { inlineData: { mimeType: 'image/png', data: 'AAAA' } },
+            ],
+          },
+          {
+            role: 'model',
+            parts: [
+              { text: 'secret reasoning', thought: true },
+              { text: 'answer\nwith "quotes"', thoughtSignature: 'sig' },
+            ],
+          },
+          { role: 'user', parts: [{ text: 'summarize' }] },
+        ],
+        model: 'test-model',
+        abortSignal: abortController.signal,
+        promptId: 'p',
+        stream: true,
+      });
+
+      const request = mockGenerateContentStream.mock.calls[0][0] as {
+        contents: Content[];
+      };
+      expect(request.contents).toHaveLength(1);
+      const parts = request.contents[0].parts ?? [];
+      expect(parts.some((part) => part.inlineData)).toBe(false);
+      const text = parts.map((part) => part.text ?? '').join('');
+      expect(text).toContain('[user] see "this"');
+      expect(text).toContain('[assistant] answer\nwith "quotes"');
+      expect(text).toContain('[user] summarize');
+      expect(text).not.toContain('secret reasoning');
+      expect(text).not.toContain('AAAA');
+      expect(text).not.toContain('\\"');
+    });
+
     it('routes through generateContentStream, concatenates deltas, trims once, and captures final-chunk usage', async () => {
       const usage = {
         promptTokenCount: 11,

@@ -22,6 +22,8 @@ export interface CompressionStatusTextOptions {
   compressionStatus?: CompressionStatus | null;
   originalTokenCountIsEstimated?: boolean;
   newTokenCountIsEstimated?: boolean;
+  estimatedInputTokens?: number;
+  contextWindowSize?: number;
 }
 
 export function getCompressionStatusText({
@@ -31,6 +33,8 @@ export function getCompressionStatusText({
   compressionStatus,
   originalTokenCountIsEstimated,
   newTokenCountIsEstimated,
+  estimatedInputTokens,
+  contextWindowSize,
 }: CompressionStatusTextOptions) {
   if (isPending) {
     return t('Compressing chat history');
@@ -80,6 +84,18 @@ export function getCompressionStatusText({
       return t(
         'Could not compress chat history because the model refused the compression request.',
       );
+    case CompressionStatus.COMPRESSION_FAILED_TOO_LARGE:
+      return estimatedInputTokens && contextWindowSize
+        ? t(
+            "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.",
+            {
+              estimatedTokens: estimatedInputTokens.toLocaleString(),
+              contextWindow: contextWindowSize.toLocaleString(),
+            },
+          )
+        : t(
+            "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.",
+          );
     case CompressionStatus.NOOP:
       return 'Nothing to compress.';
     default:

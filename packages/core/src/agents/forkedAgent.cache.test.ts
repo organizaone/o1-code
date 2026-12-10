@@ -289,7 +289,9 @@ describe('createForkedChat', () => {
         role: 'user',
         parts: [
           {
-            text: `Source material for this independent task (JSON):\n${JSON.stringify(history)}`,
+            text:
+              'Source material for this independent task (conversation transcript):\n' +
+              '[user] source marker\n\n[tool_call write_file] {}',
           },
         ],
       },

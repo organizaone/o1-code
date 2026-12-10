@@ -7,6 +7,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `/compress` and automatic compaction no longer fail with "prompt is too long" on long sessions
+  through the o1-gateway. The history now goes to the summarizer as plain text, without reasoning,
+  instead of escaped JSON that could take up to four times the room. A history that still does not
+  fit is summarized in parts. When even that fails, the message gives the conversation's size and
+  the model's window and says what to do. The window the gateway states for a model now replaces
+  the one saved in settings.
+
 ## [0.43.0] - 2026-12-10
 
 ### Changed
