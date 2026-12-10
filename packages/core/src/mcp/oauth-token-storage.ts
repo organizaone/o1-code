@@ -20,25 +20,25 @@ import {
   DEFAULT_SERVICE_NAME,
   FORCE_ENCRYPTED_FILE_ENV_VAR,
 } from './token-storage/index.js';
+import { setAsideUnreadableSecretFile } from './token-storage/file-token-storage.js';
+import {
+  DamagedSecretKeyError,
+  SEALED_PREFIX,
+  UnreachableSecretKeyError,
+  loadSecretKey,
+  openSealedParts,
+  sealText,
+} from './token-storage/secret-key.js';
 
 const debugLogger = createDebugLogger('MCP_OAUTH');
 
-let didWarnPlaintextTokenStorage = false;
-
-function warnPlaintextTokenStorage(tokenFile: string): void {
-  if (didWarnPlaintextTokenStorage) {
-    return;
-  }
-  didWarnPlaintextTokenStorage = true;
-  const message =
-    `MCP OAuth tokens are stored unencrypted at ${tokenFile}. ` +
-    `Set ${FORCE_ENCRYPTED_FILE_ENV_VAR}=true to require encrypted file storage.`;
-  debugLogger.warn(message);
-  try {
-    process.stderr.write(`Warning: ${message}\n`);
-  } catch {
-    // Stderr is best-effort; token persistence has already succeeded.
-  }
+/**
+ * The token file is sealed with the secret key of the o1-code home (kept in
+ * the system keychain where there is one), bound to the file's name. A file
+ * an earlier version wrote in plain text is read once and sealed again.
+ */
+function associatedData(tokenFile: string): Buffer {
+  return Buffer.from(`o1-code:${path.basename(tokenFile)}`, 'utf8');
 }
 
 /**
@@ -68,6 +68,123 @@ export class MCPOAuthTokenStorage implements TokenStorage {
     await fs.mkdir(configDir, { recursive: true });
   }
 
+  private async secretKey(create: boolean) {
+    return loadSecretKey(path.dirname(this.getTokenFilePath()), { create });
+  }
+
+  private async open(sealed: string, tokenFile: string): Promise<string> {
+    const parts = sealed.trim().split(':');
+    const secretKey = await this.secretKey(false);
+    if (parts.length !== 5 || !secretKey || secretKey.id !== parts[1]) {
+      throw new Error(`${tokenFile} was sealed with another secret key`);
+    }
+    return openSealedParts(
+      secretKey.key,
+      parts.slice(2),
+      associatedData(tokenFile),
+    );
+  }
+
+  /**
+   * Seals and writes the token file. With `onlyIfUnchanged`, the file is
+   * written only while it still holds that content, so resealing tokens read
+   * in plain text never drops one another process saved in the meantime.
+   */
+  private async writeTokens(
+    tokens: OAuthCredentials[],
+    onlyIfUnchanged?: string,
+  ): Promise<void> {
+    const tokenFile = this.getTokenFilePath();
+    const secretKey = await this.secretKey(true);
+    if (!secretKey) throw new Error('The secret key could not be created');
+    const sealed = sealText(
+      secretKey,
+      JSON.stringify(tokens, null, 2),
+      associatedData(tokenFile),
+    );
+    if (
+      onlyIfUnchanged !== undefined &&
+      (await fs.readFile(tokenFile, 'utf-8')) !== onlyIfUnchanged
+    ) {
+      return;
+    }
+    await atomicWriteFile(tokenFile, sealed, {
+      mode: 0o600,
+      forceMode: true,
+      noFollow: true,
+    });
+  }
+
+  /**
+   * Reads the token file. `unreadable` holds why a file that exists could
+   * not be opened; its tokens then read as none.
+   */
+  private async readTokens(): Promise<{
+    tokens: Map<string, OAuthCredentials>;
+    unreadable?: unknown;
+  }> {
+    const tokenMap = new Map<string, OAuthCredentials>();
+    const tokenFile = this.getTokenFilePath();
+    let data: string;
+    try {
+      data = await fs.readFile(tokenFile, 'utf-8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        debugLogger.error(
+          `Failed to load MCP OAuth tokens: ${getErrorMessage(error)}`,
+        );
+      }
+      return { tokens: tokenMap };
+    }
+
+    const plainText = !data.startsWith(`${SEALED_PREFIX}:`);
+    try {
+      const text = plainText ? data : await this.open(data, tokenFile);
+      const tokens = JSON.parse(text) as OAuthCredentials[];
+      for (const credential of tokens) {
+        tokenMap.set(credential.serverName, credential);
+      }
+    } catch (error) {
+      debugLogger.error(
+        `Failed to load MCP OAuth tokens: ${getErrorMessage(error)}`,
+      );
+      return { tokens: new Map(), unreadable: error };
+    }
+
+    if (plainText) {
+      await this.writeTokens(Array.from(tokenMap.values()), data).catch(
+        (error) =>
+          debugLogger.warn(
+            `MCP OAuth tokens stay unencrypted: ${getErrorMessage(error)}`,
+          ),
+      );
+    }
+
+    return { tokens: tokenMap };
+  }
+
+  /**
+   * The tokens to change before a write. A file that exists but cannot be
+   * opened is never overwritten: when the key itself cannot be read the
+   * write fails, and otherwise (sealed with another key, or damaged) the
+   * file is set aside so it stays openable where it was sealed.
+   */
+  private async tokensForWrite(): Promise<Map<string, OAuthCredentials>> {
+    const { tokens, unreadable } = await this.readTokens();
+    if (unreadable === undefined) return tokens;
+    if (
+      unreadable instanceof UnreachableSecretKeyError ||
+      unreadable instanceof DamagedSecretKeyError
+    ) {
+      throw unreadable;
+    }
+    const backup = await setAsideUnreadableSecretFile(this.getTokenFilePath());
+    debugLogger.warn(
+      `MCP OAuth tokens that could not be read were moved to ${backup}: ${getErrorMessage(unreadable)}`,
+    );
+    return tokens;
+  }
+
   /**
    * Load all stored MCP OAuth tokens.
    *
@@ -77,26 +194,7 @@ export class MCPOAuthTokenStorage implements TokenStorage {
     if (this.useEncryptedFile) {
       return this.hybridTokenStorage.getAllCredentials();
     }
-    const tokenMap = new Map<string, OAuthCredentials>();
-
-    try {
-      const tokenFile = this.getTokenFilePath();
-      const data = await fs.readFile(tokenFile, 'utf-8');
-      const tokens = JSON.parse(data) as OAuthCredentials[];
-
-      for (const credential of tokens) {
-        tokenMap.set(credential.serverName, credential);
-      }
-    } catch (error) {
-      // File doesn't exist or is invalid, return empty map
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        debugLogger.error(
-          `Failed to load MCP OAuth tokens: ${getErrorMessage(error)}`,
-        );
-      }
-    }
-
-    return tokenMap;
+    return (await this.readTokens()).tokens;
   }
 
   async listServers(): Promise<string[]> {
@@ -111,19 +209,11 @@ export class MCPOAuthTokenStorage implements TokenStorage {
     if (this.useEncryptedFile) {
       return this.hybridTokenStorage.setCredentials(credentials);
     }
-    const tokens = await this.getAllCredentials();
+    const tokens = await this.tokensForWrite();
     tokens.set(credentials.serverName, credentials);
 
-    const tokenArray = Array.from(tokens.values());
-    const tokenFile = this.getTokenFilePath();
-
     try {
-      await atomicWriteFile(tokenFile, JSON.stringify(tokenArray, null, 2), {
-        mode: 0o600,
-        forceMode: true,
-        noFollow: true,
-      });
-      warnPlaintextTokenStorage(tokenFile);
+      await this.writeTokens(Array.from(tokens.values()));
     } catch (error) {
       debugLogger.error(
         `Failed to save MCP OAuth token: ${getErrorMessage(error)}`,
@@ -191,7 +281,7 @@ export class MCPOAuthTokenStorage implements TokenStorage {
     if (this.useEncryptedFile) {
       return this.hybridTokenStorage.deleteCredentials(serverName);
     }
-    const tokens = await this.getAllCredentials();
+    const tokens = await this.tokensForWrite();
 
     if (tokens.delete(serverName)) {
       const tokenArray = Array.from(tokens.values());
@@ -202,12 +292,7 @@ export class MCPOAuthTokenStorage implements TokenStorage {
           // Remove file if no tokens left
           await fs.unlink(tokenFile);
         } else {
-          await atomicWriteFile(
-            tokenFile,
-            JSON.stringify(tokenArray, null, 2),
-            { mode: 0o600, forceMode: true, noFollow: true },
-          );
-          warnPlaintextTokenStorage(tokenFile);
+          await this.writeTokens(tokenArray);
         }
       } catch (error) {
         debugLogger.error(

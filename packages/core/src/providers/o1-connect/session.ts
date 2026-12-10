@@ -250,6 +250,17 @@ export function describeO1ConnectError(
   if (
     isO1ConnectError(error) &&
     error.code === 'store_failed' &&
+    isUnreadableSecretFileError(error.cause) &&
+    error.cause.reason === 'key-unreachable'
+  ) {
+    // A new file would need the same key: setting this one aside fixes nothing.
+    return say('The secret store cannot be read: {{reason}}.', {
+      reason: error.cause.message,
+    });
+  }
+  if (
+    isO1ConnectError(error) &&
+    error.code === 'store_failed' &&
     isUnreadableSecretFileError(error.cause)
   ) {
     return {

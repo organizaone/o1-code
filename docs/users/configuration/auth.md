@@ -293,6 +293,10 @@ platform honours modes; on Windows your user profile's permissions protect it, a
 `settings.json`. The model entries in `settings.json` only name the saved key, with
 `"credential": "<provider-id>"`.
 
+The key in that file is encrypted (AES-256-GCM, field `sealedApiKey`); the file keeps in plain text
+only when it was saved, the expiry and the device name. See [How secrets are
+protected](#how-secrets-are-protected).
+
 When a model runs, O1-Code reads its key from the entry's `envKey` variable first, so a key exported
 in your shell or a `.env` file always wins, and then from the saved credential the entry names.
 
@@ -461,10 +465,47 @@ If you prefer to skip the interactive `/auth` flow, add the following to `~/.o1-
 >
 > The Token Plan uses dedicated, region-specific endpoints (`*.maas.aliyuncs.com`) that are different from the standard DashScope endpoint. Make sure the `baseUrl` matches the region of your subscription.
 
+## How secrets are protected
+
+O1-Code encrypts what it saves for you: the keys entered in `/auth` (`credentials/`), the MCP OAuth
+tokens (`mcp-oauth-tokens.json`), extension secrets (`extension-secrets-v1.json`) and the o1-gateway
+device connection. All of them are sealed with one random key, the secret key of the O1-Code home.
+
+Where the system has a credential store, that key lives there and `~/.o1-code/secret-key-v1.json`
+only names it:
+
+| System  | Where the secret key lives                                               |
+| ------- | ------------------------------------------------------------------------ |
+| macOS   | The login keychain, item `o1-code` (written through `/usr/bin/security`) |
+| Windows | The Credential Manager                                                   |
+| Linux   | The Secret Service (GNOME Keyring, KWallet), when a session provides one |
+
+Without one (a server or container without a Secret Service, a missing native module), the key stays
+in `~/.o1-code/secret-key-v1.json`, as in earlier versions, and moves to the store the first time
+O1-Code runs where one answers. A key saved in plain text by an earlier version is encrypted the
+next time O1-Code starts.
+
+What this protects: a copy of `~/.o1-code` (a backup, a synced folder, a lost disk) or another
+program reading its files opens nothing without the system's store. What it does not protect: a
+program running as your user while your session is unlocked can ask the store too, and a key in use
+travels in each request O1-Code makes. To keep a key off the machine entirely, sign in to the
+o1-gateway and use a device key you can revoke.
+
+- `O1CODE_FORCE_FILE_STORAGE=true` keeps the secret key in the O1-Code home. Use it for a home that
+  roams across machines, such as a terminal-server farm, where each host has its own store. Set it
+  on every host before the first run. If the key has already moved to one host's store, run O1-Code
+  once with the variable set on that host: it reads the key from the store and puts it back in the
+  home, and the other hosts can read it again.
+- If O1-Code reports that the system keychain cannot be reached (for example on macOS over SSH,
+  where the login keychain is locked), unlock it (`security unlock-keychain`) and run again. A key
+  it cannot reach is never replaced: nothing saved is lost.
+- If the item was deleted from the store, the files sealed with it cannot be opened. Remove
+  `~/.o1-code/secret-key-v1.json` and save the keys again with `/auth`.
+
 ## Security notes
 
 - Don't commit API keys to version control.
-- Keys entered in `/auth` live in `~/.o1-code/credentials/`, outside `settings.json`; don't copy
-  that directory when you share or sync your settings.
+- Keys entered in `/auth` live in `~/.o1-code/credentials/`, outside `settings.json` and encrypted;
+  don't copy that directory when you share or sync your settings.
 - Prefer `.o1-code/.env` for project-local secrets (and keep it out of git).
 - Treat your terminal output as sensitive if it prints credentials for verification.

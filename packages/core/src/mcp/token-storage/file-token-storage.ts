@@ -6,27 +6,24 @@
 
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import * as crypto from 'node:crypto';
 import { BaseTokenStorage } from './base-token-storage.js';
 import type { OAuthCredentials, SecretStorage } from './types.js';
 import { Storage } from '../../config/storage.js';
 import { atomicWriteFile } from '../../utils/atomicFileWrite.js';
 import {
   DamagedSecretKeyError,
+  SEALED_PREFIX,
+  UnreachableSecretKeyError,
   legacySecretKey,
   loadSecretKey,
+  openSealedParts,
+  sealText,
   type SecretKey,
 } from './secret-key.js';
 
 // Secrets are keyed by service name so a single encrypted file can hold secrets
 // for many callers, mirroring how the keychain backend namespaces by service.
 type SecretFileContents = Record<string, Record<string, string>>;
-
-// `o1s2:<key id>:<iv>:<auth tag>:<ciphertext>`, sealed with the random key of
-// the o1-code home and the file's own name as associated data. Earlier
-// versions wrote `<iv>:<auth tag>:<ciphertext>` under a host-bound key.
-const SEALED_PREFIX = 'o1s2';
-const AUTH_TAG_BYTES = 16;
 
 /**
  * Why a sealed file cannot be opened:
@@ -35,17 +32,21 @@ const AUTH_TAG_BYTES = 16;
  * - `other-key`: it was sealed with a key other than the one in the home's
  *   key file, which was replaced or recreated;
  * - `modified`: it failed its integrity check, edited or damaged;
- * - `key-damaged`: the key file itself failed its integrity check.
+ * - `key-damaged`: the key file itself failed its integrity check;
+ * - `key-unreachable`: the key is in the system keychain, which cannot give
+ *   it in this session (locked, missing the item, or not available).
  */
 export type UnreadableSecretFileReason =
   | 'other-machine'
   | 'other-key'
   | 'modified'
-  | 'key-damaged';
+  | 'key-damaged'
+  | 'key-unreachable';
 
 function describeReason(
   filePath: string,
   reason: UnreadableSecretFileReason,
+  cause: unknown,
 ): string {
   switch (reason) {
     case 'other-machine':
@@ -56,6 +57,10 @@ function describeReason(
       return `${filePath} failed its integrity check: it was modified or damaged`;
     case 'key-damaged':
       return `${filePath} failed its integrity check: the secret key was modified or damaged`;
+    case 'key-unreachable':
+      return cause instanceof Error
+        ? `${filePath} cannot be opened. ${cause.message}`
+        : `${filePath} cannot be opened: its secret key is in the system keychain, which cannot be reached in this session`;
     default:
       return `${filePath} cannot be read`;
   }
@@ -76,7 +81,7 @@ export class UnreadableSecretFileError extends Error {
   ) {
     const reason = options?.reason ?? 'other-machine';
     super(
-      describeReason(filePath, reason),
+      describeReason(filePath, reason, options?.cause),
       options?.cause === undefined ? undefined : { cause: options.cause },
     );
     this.name = 'UnreadableSecretFileError';
@@ -141,6 +146,12 @@ export class FileTokenStorage
           cause: error,
         });
       }
+      if (error instanceof UnreachableSecretKeyError) {
+        throw new UnreadableSecretFileError(error.filePath, {
+          reason: 'key-unreachable',
+          cause: error,
+        });
+      }
       throw error;
     }
   }
@@ -156,24 +167,14 @@ export class FileTokenStorage
     if (!secretKey) {
       throw new Error('The secret key could not be created');
     }
-    const iv = crypto.randomBytes(16);
-    const cipher = crypto.createCipheriv('aes-256-gcm', secretKey.key, iv, {
-      authTagLength: AUTH_TAG_BYTES,
-    });
-    cipher.setAAD(FileTokenStorage.associatedData(filePath));
-    const encrypted = cipher.update(text, 'utf8', 'hex') + cipher.final('hex');
-    return [
-      SEALED_PREFIX,
-      secretKey.id,
-      iv.toString('hex'),
-      cipher.getAuthTag().toString('hex'),
-      encrypted,
-    ].join(':');
+    return sealText(secretKey, text, FileTokenStorage.associatedData(filePath));
   }
 
   /**
-   * Opens a sealed file. `legacy` is set when it was sealed under the host-bound
-   * key of an earlier version, so the caller seals it again under the new key.
+   * Opens a sealed file: `o1s2:<key id>:<iv>:<auth tag>:<ciphertext>`, bound
+   * to the file's own name. `legacy` is set for `<iv>:<auth tag>:<ciphertext>`,
+   * sealed under the host-bound key of an earlier version, so the caller
+   * seals it again under the new key.
    */
   private async decrypt(
     sealed: string,
@@ -183,7 +184,7 @@ export class FileTokenStorage
     if (parts.length === 3) {
       try {
         return {
-          text: FileTokenStorage.open(legacySecretKey(), parts, null),
+          text: openSealedParts(legacySecretKey(), parts, null),
           legacy: true,
         };
       } catch (error) {
@@ -202,7 +203,7 @@ export class FileTokenStorage
     }
     try {
       return {
-        text: FileTokenStorage.open(
+        text: openSealedParts(
           secretKey.key,
           parts.slice(2),
           FileTokenStorage.associatedData(filePath),
@@ -215,24 +216,6 @@ export class FileTokenStorage
         cause: error,
       });
     }
-  }
-
-  private static open(
-    key: Buffer,
-    [iv, authTag, encrypted]: string[],
-    associatedData: Buffer | null,
-  ): string {
-    // A fixed tag length: GCM would otherwise accept a truncated tag, which
-    // weakens the integrity check to as little as 32 bits.
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      key,
-      Buffer.from(iv, 'hex'),
-      { authTagLength: AUTH_TAG_BYTES },
-    );
-    decipher.setAuthTag(Buffer.from(authTag, 'hex'));
-    if (associatedData) decipher.setAAD(associatedData);
-    return decipher.update(encrypted, 'hex', 'utf8') + decipher.final('utf8');
   }
 
   /** Reads and opens a sealed file; null when it does not exist. */

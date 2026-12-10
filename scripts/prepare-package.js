@@ -370,6 +370,16 @@ function writeDistPackageJson(rootDir, distDir, { includeAudioCapture } = {}) {
   // hardcoded table, so a bump of the native backend in one manifest cannot
   // silently ship an unverified pin here. Mirrors the sharp / audio-capture
   // derivations above.
+  // The system keyring module (Windows Credential Manager, Linux Secret
+  // Service) is externalized in esbuild; its own optionalDependencies pull the
+  // platform binary. Without it the secret key stays in the o1-code home.
+  const keyringVersion =
+    coreManifest.optionalDependencies?.['@napi-rs/keyring'];
+  if (keyringVersion !== undefined && !semver.valid(keyringVersion)) {
+    throw new Error(
+      '@napi-rs/keyring must use an exact version in core optionalDependencies',
+    );
+  }
   const nodePtyPins = Object.fromEntries(
     Object.entries(coreManifest.optionalDependencies ?? {}).filter(([name]) =>
       name.startsWith('@lydell/node-pty'),
@@ -447,6 +457,7 @@ function writeDistPackageJson(rootDir, distDir, { includeAudioCapture } = {}) {
         ? { '@organizaone/o1-code-audio-capture': rootPackageJson.version }
         : {}),
       ...nodePtyPins,
+      ...(keyringVersion ? { '@napi-rs/keyring': keyringVersion } : {}),
       '@teddyzhu/clipboard': '0.0.5',
       '@teddyzhu/clipboard-darwin-arm64': '0.0.5',
       '@teddyzhu/clipboard-darwin-x64': '0.0.5',
