@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-10
+
 ### Changed
 
 - Remote sessions (`/rc`, `--rc`) take the conversation's name instead of the machine's. A
