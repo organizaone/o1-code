@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.43.1] - 2026-12-10
+
 ### Fixed
 
 - `/compress` and automatic compaction no longer fail with "prompt is too long" on long sessions
