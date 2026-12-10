@@ -7,6 +7,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Remote sessions (`/rc`, `--rc`) take the conversation's name instead of the machine's. A
+  conversation named with `/rename`, or titled automatically, goes to the account page under that
+  name; one without a name is asked for it first, and the name typed also becomes the
+  conversation's. An empty answer keeps the machine's name as before, and a name given with
+  `--rc <name>` or `/rc name` still wins.
+
 ## [0.42.0] - 2026-12-10
 
 ### Added

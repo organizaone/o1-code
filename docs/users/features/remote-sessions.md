@@ -15,22 +15,26 @@ sessions. It is a channel of the gateway, not an app: nothing runs in the browse
    o1-gateway device code).
 2. Type `/rc`. The first time, a notice says what is mirrored and what the gateway keeps; Enter
    accepts it once.
-3. The dialog shows the viewer's address under your account page and a QR code. Open it signed
+3. The remote session takes the conversation's name, the one set with `/rename` or generated for
+   it. A conversation without a name yet is asked for one: what you type also becomes the
+   conversation's name, as with `/rename`, and Enter on an empty field keeps the machine's name.
+4. The dialog shows the viewer's address under your account page and a QR code. Open it signed
    in with the same account: **Remote sessions** lists the terminal, and the session view says
    "Connected to the terminal" with the recent conversation.
 
 The footer shows `remote: active · 1 viewer` while a browser is attached, `remote: reconnecting`
 while the gateway is away, and `remote: ended: <reason>` when the gateway ended the session.
 
-| Command           | What it does                                                                    |
-| ----------------- | ------------------------------------------------------------------------------- |
-| `/rc`             | Puts the session in remote mode and shows the address and the QR code again.    |
-| `/rc off`         | Leaves remote mode; the gateway ends the session at once and tells the viewers. |
-| `/rc status`      | The state, the session's name and the address.                                  |
-| `/rc name <name>` | Renames the session (the same address: a new hello under the new name).         |
+| Command           | What it does                                                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/rc`             | Puts the session in remote mode and shows the address and the QR code again.                                                     |
+| `/rc off`         | Leaves remote mode; the gateway ends the session at once and tells the viewers.                                                  |
+| `/rc status`      | The state, the session's name and the address.                                                                                   |
+| `/rc name <name>` | Renames the remote session only (the same address: a new hello under the new name), and keeps that name over the conversation's. |
 
-`o1-code --rc [name]` starts a session in remote mode; `remote.atStartup: true` does it for every
-interactive session.
+`o1-code --rc [name]` starts a session in remote mode, under that name when one is given;
+`remote.atStartup: true` does it for every interactive session. A new conversation has no name
+yet, so without one the dialog asks for it at startup.
 
 ## What travels, and what does not
 

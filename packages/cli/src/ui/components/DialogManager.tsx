@@ -524,7 +524,12 @@ export const DialogManager = ({
     );
   }
   if (uiState.isRemoteDialogOpen) {
-    return <RemoteControlDialog onClose={uiActions.closeRemoteDialog} />;
+    return (
+      <RemoteControlDialog
+        onClose={uiActions.closeRemoteDialog}
+        width={mainAreaWidth}
+      />
+    );
   }
   if (uiState.isMcpDialogOpen) {
     return <MCPManagementDialog onClose={uiActions.closeMcpDialog} />;

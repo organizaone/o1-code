@@ -92,7 +92,16 @@ export class RemoteController {
   private removeSink: (() => void) | null = null;
   private readonly unsubscribe: Array<() => void> = [];
   private readonly specs = new Map<string, RemoteDecisionSpec>();
-  private sessionName: string;
+  /** The live session's name, as the gateway was told it. */
+  private sessionName = '';
+  /** A name given to remote mode itself: `--rc <name>` or `/rc name`. */
+  private givenName: string | undefined;
+  /**
+   * The dialog's answer for one conversation: blank (the machine's name), or
+   * typed when it could not become the conversation's title. `/clear` starts
+   * a new conversation, which is asked again.
+   */
+  private answered: { sessionId: string; name?: string } | undefined;
   private last: RemoteSessionSnapshot | undefined;
   private lastStatus: RemoteTurnStatus | null = null;
   private historyProvider: () => unknown[] = () => [];
@@ -108,7 +117,34 @@ export class RemoteController {
   >();
 
   constructor(private readonly options: RemoteControllerOptions) {
-    this.sessionName = this.defaultName();
+    this.givenName = options.config.getRemoteSessionName()?.trim() || undefined;
+  }
+
+  /**
+   * The name a start would use without asking: the one given to remote mode,
+   * else the session's own title (`/rename` or the generated one), else an
+   * earlier answer to the dialog's question. Undefined when there is none,
+   * and the dialog asks.
+   */
+  knownName(): string | undefined {
+    if (this.givenName) return boundName(this.givenName);
+    const title = this.options.config
+      .getChatRecordingService()
+      ?.getCurrentCustomTitle()
+      ?.trim();
+    if (title) return boundName(title);
+    if (this.answered?.sessionId !== this.options.config.getSessionId()) {
+      return undefined;
+    }
+    return this.answered.name ?? this.fallbackName();
+  }
+
+  /** The machine's name, for a session left without one. */
+  fallbackName(): string {
+    const host = hostname().split('.')[0] || 'terminal';
+    return boundName(
+      `${host}-${this.options.config.getSessionId().slice(0, 4)}`,
+    );
   }
 
   /** The conversation on screen, read at every hello; wired by the UI. */
@@ -120,7 +156,9 @@ export class RemoteController {
     const session = this.session;
     return {
       active: session !== null,
-      name: this.sessionName,
+      name: session
+        ? this.sessionName
+        : (this.knownName() ?? this.fallbackName()),
       ...(session
         ? {
             url: session.url,
@@ -186,7 +224,15 @@ export class RemoteController {
     return this.bridge?.isOpen(id) ?? false;
   }
 
-  start(options: { name?: string } = {}): Promise<RemoteStartOutcome> {
+  /**
+   * `name` names remote mode and is kept for later starts. With `answer`, it
+   * is the reply to the dialog's question instead: typed, it also becomes
+   * the session's title once remote mode is on, like `/rename`; blank, the
+   * machine's name is used from then on.
+   */
+  start(
+    options: { name?: string; answer?: boolean } = {},
+  ): Promise<RemoteStartOutcome> {
     if (this.session) {
       return Promise.resolve({ status: 'active', url: this.session.url });
     }
@@ -217,17 +263,24 @@ export class RemoteController {
 
   private async doStart({
     name,
+    answer,
   }: {
     name?: string;
+    answer?: boolean;
   }): Promise<RemoteStartOutcome> {
     const { config } = this.options;
+    const chosen = name?.trim() ? boundName(name) : undefined;
     if (!config.isRemoteEnabled()) return { status: 'disabled' };
     const eligibility = await (
       this.options.checkEligibility ?? checkRemoteEligibility
     )(config);
     if (eligibility.status !== 'ok') return eligibility;
 
-    const sessionName = boundName(name?.trim() || this.sessionName);
+    const sessionName =
+      chosen ??
+      (answer ? this.fallbackName() : undefined) ??
+      this.knownName() ??
+      this.fallbackName();
     let session: RemoteSession;
     try {
       session = await (this.options.open ?? RemoteSession.open)({
@@ -264,6 +317,15 @@ export class RemoteController {
       };
     }
     this.attach(session, sessionName);
+    // Names are kept only once remote mode is on, so a failed start leaves
+    // nothing behind and the next one asks again.
+    if (!answer) {
+      if (chosen) this.givenName = chosen;
+    } else if (!chosen) {
+      this.answered = { sessionId: config.getSessionId() };
+    } else if (!(await this.titleSession(chosen))) {
+      this.answered = { sessionId: config.getSessionId(), name: chosen };
+    }
     return { status: 'started', url: session.url, remoteId: session.remoteId };
   }
 
@@ -344,13 +406,20 @@ export class RemoteController {
     }
   }
 
-  private defaultName(): string {
-    const configured = this.options.config.getRemoteSessionName()?.trim();
-    if (configured) return boundName(configured);
-    const host = hostname().split('.')[0] || 'terminal';
-    return boundName(
-      `${host}-${this.options.config.getSessionId().slice(0, 4)}`,
-    );
+  /** Records the name as the session's title; the prompt's border follows it. */
+  private async titleSession(name: string): Promise<boolean> {
+    const recording = this.options.config.getChatRecordingService();
+    if (!recording) return false;
+    if (recording.getCurrentCustomTitle()?.trim() === name) return true;
+    try {
+      if (await recording.recordCustomTitle(name, 'manual')) return true;
+      this.options.log?.('could not record the session title');
+    } catch (error) {
+      this.options.log?.(
+        `could not record the session title: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    return false;
   }
 }
 

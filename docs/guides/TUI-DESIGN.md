@@ -500,6 +500,13 @@ never leaves; it only shortens from the start.
   view and retains checked models. A list already saved opens with every model
   the provider still serves checked, ready to toggle off; ids the provider no
   longer serves stay visible in the input.
+- **Remote sessions** (`RemoteControlDialog.tsx`): `/rc` opens a content-sized panel with a `rule`
+  border and the accent title. Its phases follow one another in place: the one-time notice, the
+  session's name, connecting, then the address, QR code and actions, or the reason it could not
+  start. The name phase appears only when the conversation has no title and no name was given
+  with `--rc` or `/rc name`; its field sits in a brand-bordered box sized to the panel, the
+  machine's name as the placeholder, and a muted line says the name also titles the conversation.
+  Enter confirms, an empty field keeps the machine's name, Esc closes the panel.
 - **One selection style everywhere** (`shared/BaseSelectionList.tsx`, `SuggestionsDisplay.tsx`,
   model and login lists): the selected item gets `❯` in brand and its text in bold primary; the rest
   are secondary with two spaces in place of the arrow. Numbers stay. The selected colour is
