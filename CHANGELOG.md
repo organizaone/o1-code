@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-09
+
 ### Changed
 
 - Published artifacts get a sober base theme instead of a bare reset: neutral ink, one accent, a
