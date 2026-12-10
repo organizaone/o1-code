@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-10
+
 ### Added
 
 - Artifacts can live in your o1-gateway account. When the session's model goes through an
