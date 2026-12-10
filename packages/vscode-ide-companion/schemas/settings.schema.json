@@ -4376,13 +4376,13 @@
           "default": true
         },
         "publisher": {
-          "description": "Where artifacts are published: 'local' (a file:// page on disk, the default), 'host' (upload via artifact.host.uploadCommand and return a shareable link), or 'oss' (native Aliyun OSS upload). Options: local, host, oss",
+          "description": "Where artifacts are published. Unset: your account on the o1-gateway when the session's model goes through one that offers artifacts (private to you, kept 30 days after the last publication), otherwise 'local'. 'local' (a file:// page on disk), 'gateway' (always try the o1-gateway; a page it refuses is saved locally), 'host' (upload via artifact.host.uploadCommand and return a shareable link), or 'oss' (native Aliyun OSS upload). Options: local, gateway, host, oss",
           "enum": [
             "local",
+            "gateway",
             "host",
             "oss"
-          ],
-          "default": "local"
+          ]
         },
         "host": {
           "description": "Host-backend config, used when artifact.publisher is \"host\".",

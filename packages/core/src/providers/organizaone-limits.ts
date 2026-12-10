@@ -197,6 +197,17 @@ export interface KeyLimitScope {
   usage: UsageValues;
 }
 
+export interface KeyArtifacts {
+  enabled: boolean;
+  /** Largest wrapped document the gateway accepts; undefined when not announced. */
+  maxBytes?: number;
+  maxCount?: number;
+  maxTotalBytes?: number;
+  perDay?: number;
+  /** Days an artifact lives after its last publication. */
+  days?: number;
+}
+
 export interface KeyInfo {
   conversationOperations?: { version: 1; purposes: GatewayOperationPurpose[] };
   device?: { name?: string; expiresAt?: string };
@@ -224,6 +235,12 @@ export interface KeyInfo {
    * that predates remote sessions.
    */
   remote: { enabled: boolean; maxSessions: number; maxViewers: number } | null;
+  /**
+   * Whether the key may publish artifacts to the gateway, and the plan's
+   * ceilings. Absent for a key without an owner, or from a proxy that
+   * predates artifacts.
+   */
+  artifacts?: KeyArtifacts;
   /** The selected model's applicable quota, never an installation account-pool reading. */
   modelQuota?: {
     source: 'plan' | 'own';
@@ -348,6 +365,26 @@ function readModelQuota(value: unknown): KeyInfo['modelQuota'] {
   };
 }
 
+function readArtifacts(value: Record<string, unknown>): KeyArtifacts {
+  const positive = (entry: unknown) => {
+    const n = num(entry);
+    return n !== undefined && n > 0 ? n : undefined;
+  };
+  const out: KeyArtifacts = { enabled: value['enabled'] === true };
+  const fields: Array<[keyof Omit<KeyArtifacts, 'enabled'>, string]> = [
+    ['maxBytes', 'max_bytes'],
+    ['maxCount', 'max_count'],
+    ['maxTotalBytes', 'max_total_bytes'],
+    ['perDay', 'per_day'],
+    ['days', 'days'],
+  ];
+  for (const [key, wire] of fields) {
+    const n = positive(value[wire]);
+    if (n !== undefined) out[key] = n;
+  }
+  return out;
+}
+
 /** The `{ data: … }` answer of `GET /v1/key`, or null when it is not one. */
 export function parseKeyInfo(body: unknown): KeyInfo | null {
   if (!isRecord(body) || !isRecord(body['data'])) return null;
@@ -382,6 +419,7 @@ export function parseKeyInfo(body: unknown): KeyInfo | null {
   const device = isRecord(data['device']) ? data['device'] : undefined;
   const own = isRecord(data['own']) ? data['own'] : undefined;
   const remote = isRecord(data['remote']) ? data['remote'] : undefined;
+  const artifacts = isRecord(data['artifacts']) ? data['artifacts'] : undefined;
   const modelQuota = readModelQuota(data['model_quota']);
   return {
     ...(device
@@ -420,6 +458,7 @@ export function parseKeyInfo(body: unknown): KeyInfo | null {
           maxViewers: num(remote['max_viewers']) ?? 0,
         }
       : null,
+    ...(artifacts ? { artifacts: readArtifacts(artifacts) } : {}),
     ...(modelQuota ? { modelQuota } : {}),
   };
 }

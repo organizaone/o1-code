@@ -246,6 +246,42 @@ describe('parseKeyInfo', () => {
     expect(info).toEqual({ scopes: [], plan: null, own: null, remote: null });
   });
 
+  it('reads the artifacts the plan includes', () => {
+    const info = parseKeyInfo({
+      data: {
+        limits: { scopes: [] },
+        artifacts: {
+          enabled: true,
+          max_bytes: 5242880,
+          max_count: 200,
+          max_total_bytes: 104857600,
+          per_day: 300,
+          days: 30,
+        },
+      },
+    });
+    expect(info?.artifacts).toEqual({
+      enabled: true,
+      maxBytes: 5242880,
+      maxCount: 200,
+      maxTotalBytes: 104857600,
+      perDay: 300,
+      days: 30,
+    });
+  });
+
+  it('reads artifacts switched off, or absent', () => {
+    expect(
+      parseKeyInfo({
+        data: { limits: { scopes: [] }, artifacts: { enabled: false } },
+      })?.artifacts,
+    ).toEqual({ enabled: false });
+    expect(
+      parseKeyInfo({ data: { limits: { scopes: [] }, artifacts: null } })
+        ?.artifacts,
+    ).toBeUndefined();
+  });
+
   it('reads a remote that the plan or the installation switched off', () => {
     const info = parseKeyInfo({
       data: {

@@ -30,6 +30,7 @@ import { contextCommand } from '../ui/commands/contextCommand.js';
 import { curatorCommand } from '../ui/commands/curator-command.js';
 import { copyCommand } from '../ui/commands/copyCommand.js';
 import { docsCommand } from '../ui/commands/docsCommand.js';
+import { artifactsCommand } from '../ui/commands/artifacts-command.js';
 import { doctorCommand } from '../ui/commands/doctorCommand.js';
 import { diffCommand } from '../ui/commands/diffCommand.js';
 import { directoryCommand } from '../ui/commands/directoryCommand.js';
@@ -136,6 +137,7 @@ export class BuiltinCommandLoader implements ICommandLoader {
       this.config?.isWorkflowsEnabled() ? workflowsCommand : null,
       arenaCommand,
       approvalModeCommand,
+      artifactsCommand,
       authCommand,
       branchCommand,
       peersCommand,

@@ -28,6 +28,7 @@
  * gap is caught up when the session loads.
  */
 
+import { queueGatewayArtifactDeletion } from '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js';
 import * as fsSync from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -290,7 +291,11 @@ export function startScheduledTaskKeepalive(
       const removed = await new SessionService(boundWorkspace, {
         runtimeBaseDir: opts.runtimeBaseDir,
       }).removeSession(sessionId);
-      if (removed) bridge.markSessionCatalogChanged?.();
+      if (removed) {
+        bridge.markSessionCatalogChanged?.();
+        // No gateway key in the daemon: a later session sends the deletion.
+        void queueGatewayArtifactDeletion(sessionId).catch(() => undefined);
+      }
     });
 
   // Per-session revive state: `nextAttemptAt` gates retries after failures so a

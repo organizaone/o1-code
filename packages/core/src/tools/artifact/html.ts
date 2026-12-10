@@ -40,7 +40,11 @@ function escapeForTitle(s: string): string {
  * This is a deliberately simple scanner, not a full HTML/CSS/JS parser: it
  * catches the common mistakes (full-document wrappers, CDN scripts, external
  * stylesheets/fonts/images, JS network calls, protocol-relative URLs). The
- * generated wrapper also adds a browser CSP as a second no-egress guard.
+ * generated wrapper also adds a CSP meta tag, which blocks fetches and
+ * subresources from other origins. A CSP delivered by meta cannot apply
+ * `sandbox`, `frame-ancestors` or `report-uri`, and no CSP stops the page from
+ * navigating itself elsewhere: only a server can add the rest, as the
+ * o1-gateway does with its own response headers for the artifacts it serves.
  */
 export function validateSelfContained(fragment: string): string | null {
   if (!fragment.trim()) {
@@ -118,7 +122,9 @@ function truncate(s: string, max = 60): string {
 
 /**
  * Wraps a body-only fragment into a complete, responsive, self-contained HTML
- * document with the given title and the artifact base theme.
+ * document with the given title and the artifact base theme. Browsers ignore
+ * the `frame-ancestors` and `sandbox` directives of its meta CSP; they stay
+ * for a server that copies the policy into a header.
  */
 export function wrapArtifactHtml(
   bodyFragment: string,

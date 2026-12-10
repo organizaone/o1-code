@@ -8,6 +8,15 @@ import { promises as fsp } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Session teardown queues the gateway deletion in the user's home; keep the
+// tests out of it.
+vi.mock(
+  '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js',
+  () => ({
+    queueGatewayArtifactDeletion: vi.fn(async () => undefined),
+  }),
+);
 import {
   Storage,
   readCronTasks,

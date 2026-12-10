@@ -7,6 +7,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Artifacts can live in your o1-gateway account. When the session's model goes through an
+  o1-gateway whose plan includes artifacts, the Artifact tool publishes the page there, private to
+  you for 30 days after its last publication, and returns its link; otherwise it stays a local page
+  as before. `artifact.publisher: "gateway"` or `"local"` forces one. A page the gateway does not
+  take (too large, plan limit reached, gateway unavailable) is saved locally, with one line saying
+  why. Deleting a session also removes its artifacts from the gateway, and `/artifacts` lists them,
+  opens one or copies its link.
+
 ## [0.41.0] - 2026-12-10
 
 ### Security

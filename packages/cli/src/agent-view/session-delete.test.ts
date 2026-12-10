@@ -12,7 +12,16 @@ const mocks = vi.hoisted(() => ({
   initialize: vi.fn<() => Promise<void>>(),
   purge: vi.fn<(ids: readonly string[]) => Promise<boolean>>(),
   storageCwds: [] as string[],
+  queueGatewayDeletion: vi.fn<(sessionId: string) => Promise<void>>(),
 }));
+
+vi.mock(
+  '@organizaone/o1-code-core/tools/artifact/gateway-deletions.js',
+  () => ({
+    queueGatewayArtifactDeletion: (sessionId: string) =>
+      mocks.queueGatewayDeletion(sessionId),
+  }),
+);
 
 vi.mock('@organizaone/o1-code-core/services/sessionService.js', () => ({
   SessionService: class {
@@ -67,6 +76,7 @@ beforeEach(() => {
   mocks.removeSession.mockResolvedValue(true);
   mocks.initialize.mockResolvedValue();
   mocks.purge.mockResolvedValue(true);
+  mocks.queueGatewayDeletion.mockResolvedValue();
 });
 
 describe('agentSessionDeleteRefusal', () => {
@@ -194,5 +204,18 @@ describe('deleteAgentSession', () => {
     ).rejects.toThrow(/cannot be deleted/);
     expect(removeManaged).not.toHaveBeenCalled();
     expect(mocks.removeSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteAgentSession and gateway artifacts', () => {
+  it('queues the gateway deletion of a removed session', async () => {
+    await deleteAgentSession(row(), { removeManaged: vi.fn() });
+    expect(mocks.queueGatewayDeletion).toHaveBeenCalledWith('session-a');
+  });
+
+  it('queues nothing when the transcript was not found', async () => {
+    mocks.removeSession.mockResolvedValue(false);
+    await deleteAgentSession(row(), { removeManaged: vi.fn() });
+    expect(mocks.queueGatewayDeletion).not.toHaveBeenCalled();
   });
 });

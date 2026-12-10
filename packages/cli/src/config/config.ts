@@ -2631,7 +2631,7 @@ export async function loadCliConfig(
     agentTeamEnabled: settings.experimental?.agentTeam ?? false,
     artifactEnabled: settings.experimental?.artifact ?? true,
     artifactAutoOpen: settings.artifact?.autoOpen ?? true,
-    artifactPublisher: settings.artifact?.publisher ?? 'local',
+    artifactPublisher: settings.artifact?.publisher,
     artifactHost: settings.artifact?.host
       ? {
           uploadCommand: settings.artifact?.host?.uploadCommand ?? '',
