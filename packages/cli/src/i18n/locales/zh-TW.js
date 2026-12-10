@@ -1532,6 +1532,10 @@ export default {
     '由於 API 錯誤，無法壓縮聊天歷史。',
   'Could not compress chat history because the model refused the compression request.':
     '模型拒絕了壓縮請求，無法壓縮聊天歷史。',
+  "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    '無法壓縮聊天歷史：對話（約 {{estimatedTokens}} 個 token）即使分段也放不進模型的上下文視窗（{{contextWindow}} 個 token）。請先在對話中讓模型總結目前狀態，然後用 /clear 重新開始，或切換到視窗更大的模型。',
+  "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    '無法壓縮聊天歷史：對話即使分段也放不進模型的上下文視窗。請先在對話中讓模型總結目前狀態，然後用 /clear 重新開始，或切換到視窗更大的模型。',
   'Configuration is not available.': '配置不可用。',
   'Please provide at least one path to add.': '請提供至少一個要添加的路徑。',
   'The /directory add command is not supported in restrictive sandbox profiles. Please use --include-directories when starting the session instead.':

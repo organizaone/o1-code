@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ChatCompressionService,
+  CHUNK_WINDOW_FRACTION,
   COMPACT_MAX_OUTPUT_TOKENS,
   COMPACTION_BUDGET_SAFETY_MARGIN,
   computeCompactionOutputBudget,
@@ -28,6 +29,7 @@ import { ApprovalMode } from '../config/config.js';
 import type {
   BaseLlmClient,
   GenerateTextOptions,
+  GenerateTextResult,
 } from '../core/baseLlmClient.js';
 import { AuthType } from '../core/contentGenerator.js';
 import { PreCompactTrigger, PostCompactTrigger } from '../hooks/types.js';
@@ -36,6 +38,7 @@ import * as postCompactModule from './postCompactAttachments.js';
 import * as slimmingModule from './compactionInputSlimming.js';
 import { logChatCompression } from '../telemetry/loggers.js';
 import { estimateContentTokens } from './tokenEstimation.js';
+import { FinishReason } from '../core/genai-compat.js';
 
 vi.mock('../telemetry/uiTelemetry.js');
 vi.mock('../core/tokenLimits.js');
@@ -2229,7 +2232,7 @@ describe('ChatCompressionService', () => {
         debug: vi.fn(),
       });
       vi.spyOn(sideQueryModule, 'runSideQuery').mockRejectedValue(
-        new Error('context window exceeded'),
+        new Error('connection reset by peer'),
       );
 
       const result = await service.compress(mockChat, {
@@ -5099,6 +5102,14 @@ describe('compression side-query output budget vs small windows', () => {
     vi.restoreAllMocks();
   });
 
+  const SMALL_WINDOW = 20_536;
+  function useWindow(window: number) {
+    vi.mocked(mockConfig.getContentGeneratorConfig).mockReturnValue({
+      model: 'test-model',
+      contextWindowSize: window,
+    } as ReturnType<Config['getContentGeneratorConfig']>);
+  }
+
   // Emulates the vLLM/OpenAI-compatible backend preflight check:
   // prompt_tokens + max_tokens must fit the model window or the request is
   // rejected with a 400 before generation starts. With hitCap the mock model
@@ -5283,22 +5294,25 @@ describe('compression side-query output budget vs small windows', () => {
     // the model emits is definitionally truncated and must be dropped —
     // persisting it would replace the entire history with a 1-token fragment
     // while resetting the failure breaker.
-    // 257,900 chars (~64.5K tokens) puts the estimate inside the narrow
+    // 77,900 chars (~19.5K tokens) on a 20.5K window puts the estimate inside the narrow
     // floor band where estimate >= window - margin (budget floors at 1) yet
     // estimate + 1 still fits the window, so the backend accepts the request
     // instead of 400-ing preflight.
+    // A window too small to split into parts keeps the single request, so
+    // the floor band is still reachable there.
+    useWindow(SMALL_WINDOW);
     vi.mocked(mockChat.getHistory).mockReturnValue([
-      { role: 'user', parts: [{ text: 'x'.repeat(257_900) }] },
+      { role: 'user', parts: [{ text: 'x'.repeat(77_900) }] },
       { role: 'model', parts: [{ text: 'ok' }] },
     ]);
-    mockVllmBackend(WINDOW, true);
+    mockVllmBackend(SMALL_WINDOW, true);
 
     const result = await service.compress(mockChat, {
       promptId: 'test-prompt-id',
       force: true,
       config: mockConfig,
       consecutiveFailures: 0,
-      originalTokenCount: 65_000,
+      originalTokenCount: 20_000,
     });
     expect(capturedMaxOutputTokens).toBe(1);
     expect(result.info.compressionStatus).toBe(
@@ -5312,18 +5326,21 @@ describe('compression side-query output budget vs small windows', () => {
     // count is a local estimate. The floor regime must drop estimates too:
     // no complete summary can exist at a 1-token cap, so the estimator
     // false-positive rationale for the 20K threshold cannot apply here.
+    // A window too small to split into parts keeps the single request, so
+    // the floor band is still reachable there.
+    useWindow(SMALL_WINDOW);
     vi.mocked(mockChat.getHistory).mockReturnValue([
-      { role: 'user', parts: [{ text: 'x'.repeat(257_900) }] },
+      { role: 'user', parts: [{ text: 'x'.repeat(77_900) }] },
       { role: 'model', parts: [{ text: 'ok' }] },
     ]);
-    mockVllmBackend(WINDOW, true, { omitUsage: true });
+    mockVllmBackend(SMALL_WINDOW, true, { omitUsage: true });
 
     const result = await service.compress(mockChat, {
       promptId: 'test-prompt-id',
       force: true,
       config: mockConfig,
       consecutiveFailures: 0,
-      originalTokenCount: 65_000,
+      originalTokenCount: 20_000,
     });
     expect(capturedMaxOutputTokens).toBe(1);
     expect(result.info.compressionStatus).toBe(
@@ -5369,9 +5386,10 @@ describe('compression side-query output budget vs small windows', () => {
     // ceiling the estimate never reaches the fixed threshold. The
     // well-formedness gate must drop the unclosed fragment instead of
     // persisting it as COMPRESSED.
-    // ~55K history clamps the budget to ~8.6K on the 65K window.
+    // ~50K history clamps the budget to ~13.5K on the 65K window while the
+    // input stays under the single-request ceiling.
     vi.mocked(mockChat.getHistory).mockReturnValue([
-      { role: 'user', parts: [{ text: 'x'.repeat(220_000) }] },
+      { role: 'user', parts: [{ text: 'x'.repeat(200_000) }] },
       { role: 'model', parts: [{ text: 'ok' }] },
     ]);
     mockVllmBackend(WINDOW, true, { omitUsage: true });
@@ -5381,7 +5399,7 @@ describe('compression side-query output budget vs small windows', () => {
       force: true,
       config: mockConfig,
       consecutiveFailures: 0,
-      originalTokenCount: 55_000,
+      originalTokenCount: 50_000,
     });
     expect(capturedMaxOutputTokens).toBeLessThan(COMPACT_MAX_OUTPUT_TOKENS);
     expect(result.info.compressionStatus).toBe(
@@ -5407,5 +5425,306 @@ describe('compression side-query output budget vs small windows', () => {
     it('floors at 1 when the estimate already exceeds the window', () => {
       expect(computeCompactionOutputBudget(70_000, 65_536)).toBe(1);
     });
+  });
+});
+
+describe('compression of a history larger than one request', () => {
+  const PARTS_WINDOW = 100_000;
+  let service: ChatCompressionService;
+  let mockChat: LlmChat;
+  let mockConfig: Config;
+  let requests: Array<{ contents: Content[]; promptTokens: number }>;
+
+  beforeEach(() => {
+    requests = [];
+    service = new ChatCompressionService();
+    mockChat = {
+      getHistory: vi.fn(),
+      getHistoryShallow: vi.fn((curated?: boolean) =>
+        mockChat.getHistory(curated),
+      ),
+    } as unknown as LlmChat;
+    mockConfig = {
+      getChatCompression: vi.fn(),
+      getAutoCompactThreshold: vi.fn(),
+      getBaseLlmClient: vi.fn(),
+      getContentGeneratorConfig: vi.fn().mockReturnValue({
+        model: 'o1gw/account/claude/1/claude-opus-5-5',
+        baseUrl: 'https://api.organizaone.com/v1',
+        contextWindowSize: PARTS_WINDOW,
+      }),
+      getHookSystem: vi.fn().mockReturnValue(undefined),
+      getModel: () => 'o1gw/account/claude/1/claude-opus-5-5',
+      getCompactionModel: vi.fn(),
+      getFastModel: vi.fn(),
+      getAllConfiguredModels: vi.fn().mockReturnValue([]),
+      getApprovalMode: () => 'default',
+      getDebugLogger: () => ({ warn: vi.fn(), debug: vi.fn() }),
+      getTargetDir: () => '/tmp/test-workspace',
+    } as unknown as Config;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // A provider that measures what it receives and answers "prompt is too
+  // long" past `acceptTokens`, as the gateway relays from the model.
+  function mockProvider(
+    acceptTokens: number,
+    answer: (index: number) => string = (index) =>
+      `<state_snapshot>summary ${index}</state_snapshot>`,
+  ) {
+    const generateText = vi.fn(
+      async (opts: GenerateTextOptions): Promise<GenerateTextResult> => {
+        const contents = opts.contents as Content[];
+        const systemText =
+          typeof opts.systemInstruction === 'string'
+            ? opts.systemInstruction
+            : '';
+        const promptTokens =
+          estimateContentTokens(contents) + Math.ceil(systemText.length / 4);
+        requests.push({ contents, promptTokens });
+        if (promptTokens > acceptTokens)
+          throw new Error(
+            `400 invalid_request_error: prompt is too long: ${promptTokens} tokens > ${acceptTokens} maximum`,
+          );
+        return {
+          text: answer(requests.length),
+          usage: { promptTokenCount: promptTokens, candidatesTokenCount: 500 },
+        };
+      },
+    );
+    vi.mocked(mockConfig.getBaseLlmClient).mockReturnValue({
+      generateText,
+    } as unknown as BaseLlmClient);
+    return generateText;
+  }
+
+  const compress = (originalTokenCount: number) =>
+    service.compress(mockChat, {
+      promptId: 'test-prompt-id',
+      force: true,
+      config: mockConfig,
+      consecutiveFailures: 0,
+      originalTokenCount,
+    });
+
+  it('measures the serialized request and splits a history that fits only when structured', async () => {
+    // The structured estimate bills a tool result by its `output` alone, so
+    // this history looks small; its transcript carries the whole response.
+    const toolResult = 'line of tool output\n'.repeat(18_000); // ~90K tokens
+    vi.mocked(mockChat.getHistory).mockReturnValue([
+      { role: 'user', parts: [{ text: 'read the log' }] },
+      {
+        role: 'model',
+        parts: [{ functionCall: { name: 'read_file', args: { path: 'a' } } }],
+      },
+      {
+        role: 'user',
+        parts: [
+          {
+            functionResponse: {
+              name: 'read_file',
+              response: { content: toolResult },
+            },
+          },
+        ],
+      },
+      { role: 'model', parts: [{ text: 'done' }] },
+    ]);
+    expect(
+      estimateContentTokens((mockChat.getHistory as () => Content[])()),
+    ).toBeLessThan(1_000);
+    mockProvider(PARTS_WINDOW);
+
+    await compress(200_000);
+
+    // What is checked here is what went out; the post-compaction count of
+    // this synthetic history depends on the local estimator, covered above.
+    expect(requests.length).toBeGreaterThan(1);
+    for (const request of requests) {
+      expect(request.contents).toHaveLength(1);
+      expect(request.promptTokens).toBeLessThanOrEqual(
+        PARTS_WINDOW * CHUNK_WINDOW_FRACTION,
+      );
+    }
+    // Each later part carries the snapshot of the parts before it.
+    const lastText = (requests.at(-1)!.contents[0].parts ?? [])
+      .map((part) => part.text ?? '')
+      .join('');
+    expect(lastText).toContain(
+      `<state_snapshot>summary ${requests.length - 1}</state_snapshot>`,
+    );
+    expect(lastText).toContain(`part ${requests.length} of ${requests.length}`);
+  });
+
+  it('splits into parts when the provider answers "prompt is too long" and then succeeds', async () => {
+    // ~60K tokens fit the single-request ceiling by estimate, but the
+    // provider counts more than the estimate and refuses anything over 40K.
+    vi.mocked(mockChat.getHistory).mockReturnValue([
+      { role: 'user', parts: [{ text: 'x'.repeat(240_000) }] },
+      { role: 'model', parts: [{ text: 'ok' }] },
+    ]);
+    mockProvider(40_000);
+
+    const result = await compress(60_000);
+
+    expect(result.info.compressionStatus).toBe(CompressionStatus.COMPRESSED);
+    expect(requests[0].promptTokens).toBeGreaterThan(40_000);
+    expect(requests.length).toBeGreaterThan(2);
+    for (const request of requests.slice(1))
+      expect(request.promptTokens).toBeLessThanOrEqual(40_000);
+    // The new count drops the whole history the parts read, not only the
+    // last part's share of it.
+    expect(result.info.newTokenCount).toBeLessThan(5_000);
+  });
+
+  it('reports the estimated size and the window when nothing fits', async () => {
+    vi.mocked(mockChat.getHistory).mockReturnValue([
+      { role: 'user', parts: [{ text: 'x'.repeat(240_000) }] },
+      { role: 'model', parts: [{ text: 'ok' }] },
+    ]);
+    mockProvider(0);
+
+    const result = await compress(60_000);
+
+    expect(result.newHistory).toBeNull();
+    expect(result.info.compressionStatus).toBe(
+      CompressionStatus.COMPRESSION_FAILED_TOO_LARGE,
+    );
+    expect(isCompressionFailureStatus(result.info.compressionStatus)).toBe(
+      true,
+    );
+    expect(result.info.contextWindowSize).toBe(PARTS_WINDOW);
+    expect(result.info.estimatedInputTokens).toBeGreaterThan(60_000);
+  });
+
+  const longHistory = (): Content[] => [
+    { role: 'user', parts: [{ text: 'x'.repeat(400_000) }] },
+    { role: 'model', parts: [{ text: 'ok' }] },
+  ];
+
+  it('stops at a refusal in an earlier part and reports it', async () => {
+    vi.mocked(mockChat.getHistory).mockReturnValue(longHistory());
+    const generateText = mockProvider(PARTS_WINDOW);
+    generateText.mockImplementationOnce(async (opts: GenerateTextOptions) => {
+      requests.push({ contents: opts.contents as Content[], promptTokens: 0 });
+      return { text: '', usage: undefined, finishReason: FinishReason.SAFETY };
+    });
+
+    const result = await compress(100_000);
+
+    expect(requests).toHaveLength(1);
+    expect(result.info.compressionStatus).toBe(
+      CompressionStatus.COMPRESSION_FAILED_REFUSED,
+    );
+  });
+
+  it('fails as an empty summary when an earlier part answers without a snapshot', async () => {
+    vi.mocked(mockChat.getHistory).mockReturnValue(longHistory());
+    mockProvider(PARTS_WINDOW, (index) =>
+      index === 1 ? '' : `<state_snapshot>summary ${index}</state_snapshot>`,
+    );
+
+    const result = await compress(100_000);
+
+    expect(requests).toHaveLength(1);
+    expect(result.newHistory).toBeNull();
+    expect(result.info.compressionStatus).toBe(
+      CompressionStatus.COMPRESSION_FAILED_EMPTY_SUMMARY,
+    );
+  });
+
+  it('leaves each part of a small window room to re-emit the snapshot it carries', async () => {
+    const window = 64_000;
+    vi.mocked(mockConfig.getContentGeneratorConfig).mockReturnValue({
+      model: 'o1gw/account/claude/1/claude-opus-5-5',
+      baseUrl: 'https://api.organizaone.com/v1',
+      contextWindowSize: window,
+    } as ReturnType<Config['getContentGeneratorConfig']>);
+    vi.mocked(mockChat.getHistory).mockReturnValue([
+      { role: 'user', parts: [{ text: 'x'.repeat(300_000) }] },
+      { role: 'model', parts: [{ text: 'ok' }] },
+    ]);
+    const budgets: number[] = [];
+    mockProvider(
+      window,
+      (index) =>
+        `<state_snapshot>${'s'.repeat(index === 1 ? 79_000 : 10)}</state_snapshot>`,
+    ).mockImplementation(async (opts: GenerateTextOptions) => {
+      const budget = (opts.config as { maxOutputTokens: number })
+        .maxOutputTokens;
+      budgets.push(budget);
+      const contents = opts.contents as Content[];
+      const promptTokens = estimateContentTokens(contents);
+      requests.push({ contents, promptTokens });
+      expect(promptTokens + budget).toBeLessThanOrEqual(window);
+      return {
+        text: `<state_snapshot>${'s'.repeat(requests.length === 1 ? 79_000 : 10)}</state_snapshot>`,
+        usage: {
+          promptTokenCount: promptTokens,
+          candidatesTokenCount: requests.length === 1 ? 19_760 : 10,
+        },
+      };
+    });
+
+    const result = await compress(75_000);
+
+    expect(result.info.compressionStatus).toBe(CompressionStatus.COMPRESSED);
+    expect(budgets.length).toBeGreaterThan(1);
+    for (const budget of budgets)
+      expect(budget).toBe(COMPACT_MAX_OUTPUT_TOKENS);
+  });
+
+  it('reports a too-large history when one request fails on a window too small for parts', async () => {
+    vi.mocked(mockConfig.getContentGeneratorConfig).mockReturnValue({
+      model: 'o1gw/account/claude/1/claude-opus-5-5',
+      baseUrl: 'https://api.organizaone.com/v1',
+      contextWindowSize: 24_000,
+    } as ReturnType<Config['getContentGeneratorConfig']>);
+    vi.mocked(mockChat.getHistory).mockReturnValue([
+      { role: 'user', parts: [{ text: 'x'.repeat(60_000) }] },
+      { role: 'model', parts: [{ text: 'ok' }] },
+    ]);
+    mockProvider(10_000);
+
+    const result = await compress(15_000);
+
+    expect(requests).toHaveLength(1);
+    expect(result.info.compressionStatus).toBe(
+      CompressionStatus.COMPRESSION_FAILED_TOO_LARGE,
+    );
+    expect(result.info.contextWindowSize).toBe(24_000);
+  });
+
+  it('fails as truncated when an earlier part ends without a closed snapshot', async () => {
+    vi.mocked(mockChat.getHistory).mockReturnValue([
+      { role: 'user', parts: [{ text: 'x'.repeat(400_000) }] },
+      { role: 'model', parts: [{ text: 'ok' }] },
+    ]);
+    const generateText = mockProvider(
+      PARTS_WINDOW,
+      () => '<state_snapshot>cut',
+    );
+    generateText.mockImplementationOnce(async (opts: GenerateTextOptions) => {
+      requests.push({ contents: opts.contents as Content[], promptTokens: 0 });
+      return {
+        text: '<state_snapshot>cut',
+        usage: {
+          promptTokenCount: 1,
+          candidatesTokenCount: (opts.config as { maxOutputTokens: number })
+            .maxOutputTokens,
+        },
+      };
+    });
+
+    const result = await compress(100_000);
+
+    expect(requests).toHaveLength(1);
+    expect(result.newHistory).toBeNull();
+    expect(result.info.compressionStatus).toBe(
+      CompressionStatus.COMPRESSION_FAILED_OUTPUT_TRUNCATED,
+    );
   });
 });

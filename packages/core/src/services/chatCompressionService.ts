@@ -21,6 +21,9 @@ import { DEFAULT_TOKEN_LIMIT } from '../core/tokenLimits.js';
 import { getCompressionPrompt } from '../core/prompts.js';
 import { runSideQuery } from '../utils/sideQuery.js';
 import { reachesOrganizaOne } from '../providers/presets/organizaone.js';
+import { gatewayIndependentInput } from '../providers/gateway-request.js';
+import { isContextLengthExceededError } from '../utils/contextLengthError.js';
+import { splitHistoryIntoTranscriptChunks } from './compaction-chunks.js';
 import { resolveModelId } from '../utils/modelId.js';
 import { supportsOpenAIPrefixCaching } from '../core/openaiContentGenerator/prefix-caching.js';
 import { logChatCompression } from '../telemetry/loggers.js';
@@ -102,6 +105,59 @@ export function computeCompactionOutputBudget(
 // Asks for the snapshot alone. A request to write out reasoning first is
 // refused by newer models (stop_reason `refusal`, `reasoning_extraction`).
 const COMPRESSION_REQUEST_DIRECTIVE = 'Produce the <state_snapshot> XML now.';
+
+/**
+ * Share of the receiving model's window one compaction request may fill when
+ * the history is summarized in parts. char/4 misses dense code and CJK by
+ * tens of percent, so each part keeps that much headroom.
+ */
+export const CHUNK_WINDOW_FRACTION = 0.8;
+
+/** Below this, a part is too small to make progress; the history is reported as too large. */
+export const MIN_CHUNK_TOKENS = 4_000;
+
+/** Times a part size is halved after the provider still answers "prompt is too long". */
+const MAX_CHUNK_SHRINKS = 2;
+
+/** Room for the framing text each part request adds around its transcript. */
+const CHUNK_FRAMING_TOKENS = 500;
+
+/** A part ended without a usable snapshot; the whole compaction fails with this status. */
+class CompactionPartFailure extends Error {
+  constructor(
+    readonly status:
+      | CompressionStatus.COMPRESSION_FAILED_EMPTY_SUMMARY
+      | CompressionStatus.COMPRESSION_FAILED_OUTPUT_TRUNCATED,
+  ) {
+    super('A compaction part produced no usable state snapshot.');
+  }
+}
+
+function chunkRequestParts(
+  chunk: Content['parts'],
+  index: number,
+  total: number,
+  previousSnapshot: string | undefined,
+): NonNullable<Content['parts']> {
+  if (total === 1)
+    return [
+      { text: 'Conversation transcript:\n' },
+      ...(chunk ?? []),
+      { text: `\n\n${COMPRESSION_REQUEST_DIRECTIVE}` },
+    ];
+  const intro =
+    `The conversation is too long for one request, so it is summarized in ` +
+    `${total} parts, oldest first. This is part ${index + 1} of ${total}.\n\n` +
+    (previousSnapshot
+      ? `The <state_snapshot> of everything before this part:\n${previousSnapshot}\n\n`
+      : '') +
+    `Conversation transcript, part ${index + 1}:\n`;
+  const last = index === total - 1;
+  const directive = last
+    ? `\n\n${COMPRESSION_REQUEST_DIRECTIVE} It must cover the whole conversation: the earlier snapshot and this last part.`
+    : `\n\nProduce the <state_snapshot> XML now, covering the earlier snapshot and this part; the next part builds on it.`;
+  return [{ text: intro }, ...(chunk ?? []), { text: directive }];
+}
 
 /**
  * Finish reasons that mean the provider declined or blocked the answer.
@@ -675,13 +731,23 @@ export class ChatCompressionService {
     // for slimming. The compaction-model guard adds the output reserve as
     // its third term; the budget clamp adds the directive — keeping the
     // leading terms in one place so the two checks cannot drift.
+    // Measured on what goes on the wire: through the gateway the history
+    // travels as one transcript message (without reasoning), elsewhere as is.
     let cachedColdInputEstimate: number | undefined;
+    const sendsTranscript = reachesOrganizaOne(
+      config.getContentGeneratorConfig(),
+    );
+    const systemInstructionTokens = Math.ceil(
+      systemInstruction.length / CHARS_PER_TOKEN,
+    );
     const getColdInputEstimate = () =>
       (cachedColdInputEstimate ??=
         estimateContentTokens(
-          getColdInput().slimmedHistory,
+          sendsTranscript
+            ? gatewayIndependentInput(getColdInput().slimmedHistory)
+            : getColdInput().slimmedHistory,
           slimmingConfig.imageTokenEstimate,
-        ) + Math.ceil(systemInstruction.length / CHARS_PER_TOKEN));
+        ) + systemInstructionTokens);
     // Window the output budget clamps against: the window of the model that
     // actually receives the side-query. Defaults to the main model's window;
     // switched below to a distinct compaction model's window when the guard
@@ -725,7 +791,42 @@ export class ChatCompressionService {
     // Hoisted because the truncation guard below compares the reported
     // output count against it.
     let coldOutputBudget = COMPACT_MAX_OUTPUT_TOKENS;
-    const runColdCompression = () => {
+    const directiveTokens = Math.ceil(
+      COMPRESSION_REQUEST_DIRECTIVE.length / CHARS_PER_TOKEN,
+    );
+    const summarize = (contents: Content[], maxOutputTokens: number) =>
+      runSideQuery(config, {
+        purpose: 'chat-compression',
+        skipOutputLanguagePreference: true,
+        model: effectiveCompactionModel,
+        // Compression uses the compaction model (config.getCompactionModel?.()) to reduce cost.
+        // Falls back to the main model if not set or if the payload exceeds the
+        // compaction model's context window.
+        // Stream so a slow compression inference keeps the HTTP connection alive.
+        // Non-streaming returns no bytes until the whole summary is generated, so
+        // behind a BFF gateway with a short `proxy_read_timeout` a long inference
+        // is killed with a 504 (surfaced as a 422) mid-compression, breaking the
+        // session.
+        stream: true,
+        // Best-effort: failures fall back to NOOP and the next turn re-triggers
+        // compression anyway, so don't burn 7 retries blocking the user mid-turn.
+        maxAttempts: 1,
+        systemInstruction,
+        contents,
+        // Compression output is bounded by the window-clamped budget to
+        // guarantee a predictable reserve across providers and keep
+        // `prompt + max_tokens <= window` valid on small-window deployments.
+        // Thinking is disabled because per-provider thinking-budget
+        // semantics are inconsistent (Anthropic/OpenAI count it separately,
+        // Gemini varies by model).
+        config: {
+          thinkingConfig: { includeThoughts: false },
+          maxOutputTokens,
+        },
+        abortSignal,
+        promptId,
+      });
+    const runSingleColdCompression = () => {
       const slim = getColdInput();
       if (
         slim.stats.imagesStripped > 0 ||
@@ -756,47 +857,164 @@ export class ChatCompressionService {
               `(estimated input ${getColdInputEstimate()}, window ${budgetWindow})`,
           );
       }
-      return runSideQuery(config, {
-        purpose: 'chat-compression',
-        skipOutputLanguagePreference: true,
-        model: effectiveCompactionModel,
-        // Compression uses the compaction model (config.getCompactionModel?.()) to reduce cost.
-        // Falls back to the main model if not set or if the payload exceeds the
-        // compaction model's context window.
-        // Stream so a slow compression inference keeps the HTTP connection alive.
-        // Non-streaming returns no bytes until the whole summary is generated, so
-        // behind a BFF gateway with a short `proxy_read_timeout` a long inference
-        // is killed with a 504 (surfaced as a 422) mid-compression, breaking the
-        // session.
-        stream: true,
-        // Best-effort: failures fall back to NOOP and the next turn re-triggers
-        // compression anyway, so don't burn 7 retries blocking the user mid-turn.
-        maxAttempts: 1,
-        systemInstruction,
-        contents: [
+      return summarize(
+        [
           ...slim.slimmedHistory,
+          { role: 'user', parts: [{ text: COMPRESSION_REQUEST_DIRECTIVE }] },
+        ],
+        coldOutputBudget,
+      );
+    };
+
+    // Oldest part first; each part request carries the snapshot of the parts
+    // before it, so the last answer summarizes the summaries plus the newest
+    // part. Every part goes as one transcript message, valid for any provider.
+    const summarizeInParts = async (
+      chunkTokens: number,
+    ): Promise<GenerateTextResult> => {
+      const chunks = splitHistoryIntoTranscriptChunks(
+        getColdInput().slimmedHistory,
+        chunkTokens,
+        slimmingConfig.imageTokenEstimate,
+      );
+      config
+        .getDebugLogger()
+        .debug(
+          `[chat-compression] summarizing in ${chunks.length} part(s) of up ` +
+            `to ${chunkTokens} tokens (window ${budgetWindow})`,
+        );
+      let previousSnapshot: string | undefined;
+      let result: GenerateTextResult | undefined;
+      for (let index = 0; index < chunks.length; index++) {
+        const contents: Content[] = [
           {
             role: 'user',
-            parts: [
-              {
-                text: COMPRESSION_REQUEST_DIRECTIVE,
-              },
-            ],
+            parts: chunkRequestParts(
+              chunks[index],
+              index,
+              chunks.length,
+              previousSnapshot,
+            ),
           },
-        ],
-        // Compression output is bounded by the window-clamped budget to
-        // guarantee a predictable reserve across providers and keep
-        // `prompt + max_tokens <= window` valid on small-window deployments.
-        // Thinking is disabled because per-provider thinking-budget
-        // semantics are inconsistent (Anthropic/OpenAI count it separately,
-        // Gemini varies by model).
-        config: {
-          thinkingConfig: { includeThoughts: false },
-          maxOutputTokens: coldOutputBudget,
-        },
-        abortSignal,
-        promptId,
-      });
+        ];
+        coldOutputBudget = computeCompactionOutputBudget(
+          estimateContentTokens(contents, slimmingConfig.imageTokenEstimate) +
+            systemInstructionTokens,
+          budgetWindow,
+        );
+        result = await summarize(contents, coldOutputBudget);
+        if (index === chunks.length - 1) break;
+        if (isRefusalFinishReason(result.finishReason)) return result;
+        // A part without a complete snapshot would drop everything before
+        // it from the final summary, so the compaction fails instead.
+        if (!hasStateSnapshot(result.text)) {
+          const outputTokens = result.usage?.candidatesTokenCount;
+          const truncated =
+            result.finishReason === FinishReason.MAX_TOKENS ||
+            (outputTokens !== undefined
+              ? outputTokens >= coldOutputBudget
+              : stripAnalysisBlock(result.text).trim().length > 0);
+          throw new CompactionPartFailure(
+            truncated
+              ? CompressionStatus.COMPRESSION_FAILED_OUTPUT_TRUNCATED
+              : CompressionStatus.COMPRESSION_FAILED_EMPTY_SUMMARY,
+          );
+        }
+        previousSnapshot = stripAnalysisBlock(result.text).trim();
+      }
+      if (!result) return { text: '', usage: undefined };
+      // The last part's prompt count covers only its share of the history,
+      // and parts measured by the provider do not add up to the session's
+      // count. Without it, the new count keeps the session's system and tool
+      // remainder and estimates the visible history before and after.
+      return chunks.length > 1 && result.usage
+        ? {
+            ...result,
+            usage: {
+              ...result.usage,
+              promptTokenCount: undefined,
+              totalTokenCount: undefined,
+            },
+          }
+        : result;
+    };
+    // Undefined when no part size small enough to fit was accepted.
+    const runInParts = async (
+      initialChunkTokens: number,
+    ): Promise<GenerateTextResult | undefined> => {
+      let chunkTokens = initialChunkTokens;
+      for (let shrink = 0; shrink <= MAX_CHUNK_SHRINKS; shrink++) {
+        if (chunkTokens < MIN_CHUNK_TOKENS) return undefined;
+        try {
+          return await summarizeInParts(chunkTokens);
+        } catch (error) {
+          if (abortSignal.aborted || !isContextLengthExceededError(error))
+            throw error;
+          config
+            .getDebugLogger()
+            .warn(
+              `[chat-compression] a part of ${chunkTokens} tokens was still ` +
+                `too long for the model; halving the part size.`,
+            );
+          chunkTokens = Math.floor(chunkTokens / 2);
+        }
+      }
+      return undefined;
+    };
+    const runColdCompression = async (): Promise<
+      GenerateTextResult | undefined
+    > => {
+      const requestTokens = getColdInputEstimate() + directiveTokens;
+      const ceiling = Math.floor(budgetWindow * CHUNK_WINDOW_FRACTION);
+      // A part's input is its transcript, the system prompt, the snapshot of
+      // the parts before it (at most one summary) and the framing, kept
+      // under the ceiling. On a small window it also leaves the output room
+      // for a whole snapshot, since each part re-emits the one it carries.
+      const partOverhead =
+        systemInstructionTokens +
+        COMPACT_MAX_OUTPUT_TOKENS +
+        CHUNK_FRAMING_TOKENS;
+      const chunkTokens = Math.min(
+        ceiling - partOverhead,
+        budgetWindow -
+          partOverhead -
+          COMPACT_MAX_OUTPUT_TOKENS -
+          COMPACTION_BUDGET_SAFETY_MARGIN,
+      );
+      // One request while it fits the ceiling or leaves the full output
+      // budget, whichever is larger: on a large window auto-compaction fires
+      // above 80% and one request still fits; on a small one the output
+      // budget is clamped as before. Tokenizer drift past the estimate is
+      // caught by the provider's answer below. A window too small to split
+      // into parts keeps the single request, as before parts existed.
+      const singleLimit = Math.max(
+        ceiling,
+        budgetWindow -
+          COMPACT_MAX_OUTPUT_TOKENS -
+          COMPACTION_BUDGET_SAFETY_MARGIN,
+      );
+      const single =
+        requestTokens <= singleLimit || chunkTokens < MIN_CHUNK_TOKENS;
+      if (!single) return runInParts(chunkTokens);
+      try {
+        return await runSingleColdCompression();
+      } catch (error) {
+        if (abortSignal.aborted || !isContextLengthExceededError(error))
+          throw error;
+        config
+          .getDebugLogger()
+          .warn(
+            `[chat-compression] the model answered that the request ` +
+              `(~${requestTokens} tokens estimated) is too long; ` +
+              `summarizing in parts.`,
+          );
+        return runInParts(
+          Math.min(
+            chunkTokens,
+            Math.ceil((requestTokens - systemInstructionTokens) / 2),
+          ),
+        );
+      }
     };
 
     let summaryResult: GenerateTextResult | undefined;
@@ -951,6 +1169,22 @@ export class ChatCompressionService {
         summaryResult = await runColdCompression();
       } catch (error) {
         if (abortSignal.aborted) throw error;
+        if (error instanceof CompactionPartFailure) {
+          config
+            .getDebugLogger()
+            .warn(
+              `[chat-compression] a part of the history produced no usable ` +
+                `state snapshot; keeping the history uncompressed.`,
+            );
+          return {
+            newHistory: null,
+            info: {
+              originalTokenCount,
+              newTokenCount: originalTokenCount,
+              compressionStatus: error.status,
+            },
+          };
+        }
         config
           .getDebugLogger()
           .warn(
@@ -962,6 +1196,25 @@ export class ChatCompressionService {
             originalTokenCount,
             newTokenCount: originalTokenCount,
             compressionStatus: CompressionStatus.COMPRESSION_FAILED_API_ERROR,
+          },
+        };
+      }
+      if (!summaryResult) {
+        const estimatedInputTokens = getColdInputEstimate() + directiveTokens;
+        config
+          .getDebugLogger()
+          .warn(
+            `[chat-compression] the history (~${estimatedInputTokens} tokens) ` +
+              `does not fit the ${budgetWindow}-token window, not even in parts.`,
+          );
+        return {
+          newHistory: null,
+          info: {
+            originalTokenCount,
+            newTokenCount: originalTokenCount,
+            compressionStatus: CompressionStatus.COMPRESSION_FAILED_TOO_LARGE,
+            estimatedInputTokens,
+            contextWindowSize: budgetWindow,
           },
         };
       }

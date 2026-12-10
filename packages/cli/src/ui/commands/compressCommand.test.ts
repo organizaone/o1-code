@@ -210,6 +210,27 @@ describe('compressCommand', () => {
     });
   });
 
+  it('reports a history too large for the window with its size and the window (non-interactive)', async () => {
+    mockTryCompressChat.mockResolvedValue({
+      originalTokenCount: 900000,
+      newTokenCount: 900000,
+      compressionStatus: CompressionStatus.COMPRESSION_FAILED_TOO_LARGE,
+      estimatedInputTokens: 1250000,
+      contextWindowSize: 1000000,
+    } satisfies ChatCompressionInfo);
+    const ctx = createMockCommandContext({
+      executionMode: 'non_interactive',
+      services: context.services,
+    });
+
+    const result = await compressCommand.action!(ctx, '');
+    expect(result).toMatchObject({ type: 'message', messageType: 'error' });
+    const content = (result as { content: string }).content;
+    expect(content).toContain((1250000).toLocaleString());
+    expect(content).toContain((1000000).toLocaleString());
+    expect(content).toContain('/clear');
+  });
+
   it('should report a model refusal as an explicit error (non-interactive)', async () => {
     mockTryCompressChat.mockResolvedValue({
       originalTokenCount: 100000,

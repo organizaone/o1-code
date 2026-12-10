@@ -60,7 +60,7 @@ describe('gateway catalog refresh', () => {
     return { generation, config, reload, other };
   }
 
-  it('retains smaller configured limits, removes revoked routes and isolates gateways', async () => {
+  it('takes the gateway window over the saved one, keeps smaller output caps, removes revoked routes and isolates gateways', async () => {
     const { generation, config, reload, other } = setup();
     vi.mocked(checkProviderKey).mockResolvedValue({
       status: 'ok',
@@ -75,12 +75,25 @@ describe('gateway catalog refresh', () => {
     expect(updated[0]).toMatchObject({
       id,
       generationConfig: {
-        contextWindowSize: 64000,
+        contextWindowSize: 128000,
         samplingParams: { max_tokens: 500 },
       },
     });
     expect(updated[0].capabilities.reasoning).toBeUndefined();
     expect(updated[1]).toEqual(other);
+  });
+
+  it('raises a saved window the gateway now states as larger', async () => {
+    const { generation, config, reload } = setup();
+    vi.mocked(checkProviderKey).mockResolvedValue({
+      status: 'ok',
+      models: [{ id, contextWindowSize: 400000 }],
+    });
+    await refreshGatewayModels(config, generation);
+    expect(generation.contextWindowSize).toBe(400000);
+    expect(
+      reload.mock.calls[0][0].openai[0].generationConfig.contextWindowSize,
+    ).toBe(400000);
   });
 
   it('refuses a missing selected route before mutating the registry', async () => {

@@ -471,17 +471,21 @@ export class BaseLlmClient {
     // call. A caller that opts in gets the schema as text in a one-message
     // request instead, and the JSON is read from the reply.
     const asSideCall = isGateway && options.gatewaySideCall === true;
-    const requestContents = slimCompactionInput(
-      asSideCall
-        ? gatewaySideCallInput(
-            contents,
-            `Reply with only a raw JSON object matching this JSON schema, with no Markdown fences or prose:\n${JSON.stringify(schema)}`,
-          )
-        : isGateway
-          ? gatewayIndependentInput(contents)
-          : contents,
+    // Slim the structured history before any gateway wrapping: once the
+    // history is one transcript message, media and oversized parts are no
+    // longer visible to the slimmer.
+    const slimmedContents = slimCompactionInput(
+      contents,
       contentGeneratorConfig.modalities,
     ).slimmedHistory;
+    const requestContents = asSideCall
+      ? gatewaySideCallInput(
+          slimmedContents,
+          `Reply with only a raw JSON object matching this JSON schema, with no Markdown fences or prose:\n${JSON.stringify(schema)}`,
+        )
+      : isGateway
+        ? gatewayIndependentInput(slimmedContents)
+        : slimmedContents;
     const budgetedConfig = budgetOutputTokensForWindow(
       requestConfig,
       requestContents,
@@ -630,10 +634,14 @@ export class BaseLlmClient {
     const independent = isGateway
       ? createGatewayIndependentRequest(options.gatewayPurpose)
       : undefined;
-    const requestContents = slimCompactionInput(
-      isGateway ? gatewayIndependentInput(contents) : contents,
+    // Slim first, then wrap: see generateJson.
+    const slimmedContents = slimCompactionInput(
+      contents,
       contentGeneratorConfig.modalities,
     ).slimmedHistory;
+    const requestContents = isGateway
+      ? gatewayIndependentInput(slimmedContents)
+      : slimmedContents;
     const budgetedConfig = budgetOutputTokensForWindow(
       requestConfig,
       requestContents,

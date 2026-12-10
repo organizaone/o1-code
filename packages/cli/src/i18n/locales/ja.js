@@ -848,6 +848,10 @@ export default {
     'API エラーのため、チャット履歴を圧縮できませんでした',
   'Could not compress chat history because the model refused the compression request.':
     'モデルが圧縮リクエストを拒否したため、チャット履歴を圧縮できませんでした',
+  "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    'チャット履歴を圧縮できませんでした: 会話（約 {{estimatedTokens}} トークン）は、分割してもモデルのコンテキストウィンドウ（{{contextWindow}} トークン）に収まりません。会話内で現在の状態の要約を依頼してから /clear でやり直すか、より大きなウィンドウのモデルに切り替えてください。',
+  "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    'チャット履歴を圧縮できませんでした: 会話は、分割してもモデルのコンテキストウィンドウに収まりません。会話内で現在の状態の要約を依頼してから /clear でやり直すか、より大きなウィンドウのモデルに切り替えてください。',
   // Directory
   'Configuration is not available.': '設定が利用できません',
   'Please provide at least one path to add.':

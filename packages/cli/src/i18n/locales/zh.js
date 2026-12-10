@@ -1654,6 +1654,10 @@ export default {
     '由于 API 错误，无法压缩聊天历史。',
   'Could not compress chat history because the model refused the compression request.':
     '模型拒绝了压缩请求，无法压缩聊天历史。',
+  "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    '无法压缩聊天历史：对话（约 {{estimatedTokens}} 个 token）即使分段也放不进模型的上下文窗口（{{contextWindow}} 个 token）。请先在对话中让模型总结当前状态，然后用 /clear 重新开始，或切换到窗口更大的模型。',
+  "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    '无法压缩聊天历史：对话即使分段也放不进模型的上下文窗口。请先在对话中让模型总结当前状态，然后用 /clear 重新开始，或切换到窗口更大的模型。',
   // ============================================================================
   // Commands - Directory
   // ============================================================================

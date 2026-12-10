@@ -2010,6 +2010,10 @@ export default {
     'Não foi possível comprimir o histórico do chat devido a um erro da API.',
   'Could not compress chat history because the model refused the compression request.':
     'Não foi possível comprimir o histórico do chat porque o modelo recusou o pedido de compressão.',
+  "Could not compress chat history: the conversation (~{{estimatedTokens}} tokens) does not fit the model's context window ({{contextWindow}} tokens), not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    'Não foi possível comprimir o histórico do chat: a conversa (~{{estimatedTokens}} tokens) não cabe na janela de contexto do modelo ({{contextWindow}} tokens), nem dividida em partes. Peça na própria conversa um resumo do estado atual e depois recomece com /clear, ou troque para um modelo com janela maior.',
+  "Could not compress chat history: the conversation does not fit the model's context window, not even split into parts. Ask for a summary of the current state in the conversation, then start over with /clear, or switch to a model with a larger window.":
+    'Não foi possível comprimir o histórico do chat: a conversa não cabe na janela de contexto do modelo, nem dividida em partes. Peça na própria conversa um resumo do estado atual e depois recomece com /clear, ou troque para um modelo com janela maior.',
   // ============================================================================
   // Commands - Directory
   // ============================================================================
