@@ -15,7 +15,7 @@ let gateway: FakeGateway;
 let controller: RemoteController | null = null;
 const updateSessionRegistryRemote = vi.fn().mockResolvedValue(undefined);
 
-function config(over: Partial<Config> = {}): Config {
+function config(over: Record<string, unknown> = {}): Config {
   return {
     getSessionId: () => 'sess-1',
     getTargetDir: () => '/w/app',
@@ -24,15 +24,27 @@ function config(over: Partial<Config> = {}): Config {
     getCliVersion: () => '0.15.0',
     isRemoteEnabled: () => true,
     getRemoteSessionName: () => undefined,
+    getChatRecordingService: () => undefined,
     getContentGeneratorConfig: () => undefined,
     updateSessionRegistryRemote,
     ...over,
   } as unknown as Config;
 }
 
+function recording(title: string | undefined) {
+  let current = title;
+  return {
+    getCurrentCustomTitle: () => current,
+    recordCustomTitle: vi.fn(async (next: string) => {
+      current = next;
+      return true;
+    }),
+  };
+}
+
 function make(
   eligibility?: RemoteEligibility,
-  over: Partial<Config> = {},
+  over: Record<string, unknown> = {},
 ): { controller: RemoteController; sinks: DualOutputFanout } {
   const sinks = new DualOutputFanout();
   controller = new RemoteController({
@@ -187,5 +199,115 @@ describe('RemoteController', () => {
     });
     expect(gateway.hellos.at(-1)).toMatchObject({ name: 'phone-side' });
     expect(controller.status().name).toBe('phone-side');
+  });
+
+  it('has no name to start under while the session has no title', () => {
+    const { controller } = make();
+    expect(controller.knownName()).toBeUndefined();
+    expect(controller.status().name).toBe(controller.fallbackName());
+    expect(controller.fallbackName()).toMatch(/^.+-sess$/);
+  });
+
+  it('starts under the session title, generated or set with /rename', async () => {
+    const { controller } = make(undefined, {
+      getChatRecordingService: () => recording('Fix the login flow'),
+    });
+    expect(controller.knownName()).toBe('Fix the login flow');
+    await controller.start();
+    expect(gateway.hellos[0]).toMatchObject({ name: 'Fix the login flow' });
+  });
+
+  it('keeps a name given with /rc name over the session title', async () => {
+    const { controller } = make(undefined, {
+      getChatRecordingService: () => recording('Fix the login flow'),
+    });
+    await controller.rename('desk');
+    await controller.stop();
+    expect(controller.knownName()).toBe('desk');
+  });
+
+  it('prefers the name given with --rc over the session title', () => {
+    const { controller } = make(undefined, {
+      getRemoteSessionName: () => ' desk ',
+      getChatRecordingService: () => recording('Fix the login flow'),
+    });
+    expect(controller.knownName()).toBe('desk');
+  });
+
+  it('gives a name typed in the dialog to the session too', async () => {
+    const rec = recording(undefined);
+    const { controller } = make(undefined, {
+      getChatRecordingService: () => rec,
+    });
+    await controller.start({ name: '  Gateway  login ', answer: true });
+    expect(gateway.hellos[0]).toMatchObject({ name: 'Gateway login' });
+    expect(rec.recordCustomTitle).toHaveBeenCalledWith(
+      'Gateway login',
+      'manual',
+    );
+    expect(controller.knownName()).toBe('Gateway login');
+  });
+
+  it('follows a later /rename of the session after the dialog named it', async () => {
+    const rec = recording(undefined);
+    const { controller } = make(undefined, {
+      getChatRecordingService: () => rec,
+    });
+    await controller.start({ name: 'Gateway login', answer: true });
+    await controller.stop();
+    await rec.recordCustomTitle('Billing fix');
+    await controller.start();
+    expect(gateway.hellos.at(-1)).toMatchObject({ name: 'Billing fix' });
+  });
+
+  it('keeps the answer for later starts when the session cannot take a title', async () => {
+    const { controller } = make();
+    await controller.start({ name: 'Gateway login', answer: true });
+    await controller.stop();
+    expect(controller.knownName()).toBe('Gateway login');
+  });
+
+  it('keeps the session untitled when the machine name is kept', async () => {
+    const rec = recording(undefined);
+    const { controller } = make(undefined, {
+      getChatRecordingService: () => rec,
+    });
+    await controller.start({ name: '   ', answer: true });
+    expect(gateway.hellos[0]).toMatchObject({
+      name: controller.fallbackName(),
+    });
+    expect(rec.recordCustomTitle).not.toHaveBeenCalled();
+    await controller.stop();
+    // The answer holds for the rest of the process: no second question.
+    expect(controller.knownName()).toBe(controller.fallbackName());
+  });
+
+  it('asks again in a new conversation after a blank answer', async () => {
+    let sessionId = 'sess-1';
+    const { controller } = make(undefined, { getSessionId: () => sessionId });
+    await controller.start({ name: '', answer: true });
+    await controller.stop();
+    expect(controller.knownName()).toBe(controller.fallbackName());
+    sessionId = 'sess-2';
+    expect(controller.knownName()).toBeUndefined();
+  });
+
+  it('keeps no name from a start that fails', async () => {
+    const { controller } = make({ status: 'needs-account' });
+    await controller.rename('desk');
+    await controller.start({ name: '', answer: true });
+    expect(controller.knownName()).toBeUndefined();
+  });
+
+  it('does not title the session when remote mode does not start', async () => {
+    const rec = recording(undefined);
+    const { controller } = make(
+      { status: 'needs-account' },
+      {
+        getChatRecordingService: () => rec,
+      },
+    );
+    await controller.start({ name: 'Gateway login', answer: true });
+    expect(rec.recordCustomTitle).not.toHaveBeenCalled();
   });
 });

@@ -4037,6 +4037,12 @@ export default {
     'O gateway retransmite a sessão e não guarda nada do conteúdo; registra que uma sessão existiu, quem a viu, e cada decisão e quem respondeu.',
   'Enter to continue · Esc to cancel. Shown once.':
     'Enter continua · Esc cancela. Mostrado uma vez.',
+  'This session has no name yet. How should it appear on your account page?':
+    'Esta sessão ainda não tem nome. Como ela deve aparecer na página da sua conta?',
+  "The name also becomes this session's name, as with /rename.":
+    'O nome também passa a ser o nome desta sessão, como em /rename.',
+  'Enter to confirm · Esc to cancel · empty keeps the machine name':
+    'Enter confirma · Esc cancela · vazio usa o nome da máquina',
   'Connecting to the OrganizaOne gateway…':
     'Conectando ao gateway OrganizaOne…',
   'Remote mode is on as "{{name}}". Open this address on your account page, or scan the code:':

@@ -19,12 +19,13 @@ import {
   RadioButtonSelect,
   type RadioSelectItem,
 } from './shared/RadioButtonSelect.js';
+import { TextInput } from './shared/TextInput.js';
 import {
   describeRemoteOutcome,
   describeRemoteSnapshot,
 } from '../commands/rc-command.js';
 
-type Phase = 'consent' | 'connecting' | 'on' | 'error';
+type Phase = 'consent' | 'name' | 'connecting' | 'on' | 'error';
 
 type RemoteAction = 'continue' | 'disconnect';
 
@@ -49,13 +50,19 @@ export function compactQr(code: string): string {
 /** The dialog's own rows (title, address, status, actions, border) plus the header and footer. */
 const QR_ROW_BUDGET = 15;
 
+/** Columns around the name field: the dialog's and the field's borders and padding, and the `> ` prompt. */
+const NAME_INPUT_CHROME = 10;
+
 /**
- * `/rc`: the one-time notice the first time, then the viewer's address and
- * a QR code while the session is on, or why it could not start.
+ * `/rc`: the one-time notice the first time, the session's name when it has
+ * none yet, then the viewer's address and a QR code while the session is on,
+ * or why it could not start.
  */
-export const RemoteControlDialog: React.FC<{ onClose: () => void }> = ({
-  onClose,
-}) => {
+export const RemoteControlDialog: React.FC<{
+  onClose: () => void;
+  /** The dialog's outer width; the name field fits inside it. */
+  width: number;
+}> = ({ onClose, width }) => {
   const remote = useRemoteController();
   const settings = useSettings();
   const { rows: terminalRows } = useTerminalSize();
@@ -64,23 +71,41 @@ export const RemoteControlDialog: React.FC<{ onClose: () => void }> = ({
     () => remote?.status() ?? null,
   );
   const [phase, setPhase] = useState<Phase>(() =>
-    remote?.status().active ? 'on' : consented ? 'connecting' : 'consent',
+    remote?.status().active
+      ? 'on'
+      : !consented
+        ? 'consent'
+        : remote && remote.knownName() === undefined
+          ? 'name'
+          : 'connecting',
   );
   const [message, setMessage] = useState('');
   const [qr, setQr] = useState<string | null>(null);
+  const [name, setName] = useState('');
 
-  const start = useCallback(async () => {
-    if (!remote) return;
-    setPhase('connecting');
-    const outcome = await remote.start();
-    setStatus(remote.status());
-    if (outcome.status === 'started' || outcome.status === 'active') {
-      setPhase('on');
-    } else {
-      setMessage(describeRemoteOutcome(outcome));
-      setPhase('error');
-    }
-  }, [remote]);
+  const start = useCallback(
+    async (options?: { name: string; answer: true }) => {
+      if (!remote) return;
+      setPhase('connecting');
+      const outcome = await remote.start(options);
+      setStatus(remote.status());
+      if (outcome.status === 'started' || outcome.status === 'active') {
+        setPhase('on');
+      } else {
+        setMessage(describeRemoteOutcome(outcome));
+        setPhase('error');
+      }
+    },
+    [remote],
+  );
+
+  /** A blank answer keeps the machine's name, as before the question existed. */
+  const submitName = useCallback(
+    (typed: string) => {
+      void start({ name: typed, answer: true });
+    },
+    [start],
+  );
 
   useEffect(() => {
     if (phase === 'connecting') void start();
@@ -155,7 +180,8 @@ export const RemoteControlDialog: React.FC<{ onClose: () => void }> = ({
       }
       if (phase === 'consent' && key.name === 'return') {
         settings.setValue(SettingScope.User, 'remote.consented', true);
-        void start();
+        if (remote?.knownName() === undefined) setPhase('name');
+        else void start();
       }
     },
     { isActive: true },
@@ -191,6 +217,40 @@ export const RemoteControlDialog: React.FC<{ onClose: () => void }> = ({
           <Box marginTop={1}>
             <Text color={theme.text.secondary}>
               {t('Enter to continue · Esc to cancel. Shown once.')}
+            </Text>
+          </Box>
+        </Box>
+      )}
+      {phase === 'name' && remote && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text>
+            {t(
+              'This session has no name yet. How should it appear on your account page?',
+            )}
+          </Text>
+          <Box
+            borderStyle="round"
+            borderColor={theme.border.focused}
+            paddingX={1}
+            marginTop={1}
+          >
+            <TextInput
+              value={name}
+              onChange={setName}
+              onSubmit={submitName}
+              placeholder={remote.fallbackName()}
+              inputWidth={Math.max(10, width - NAME_INPUT_CHROME)}
+              allowExternalEditor={false}
+            />
+          </Box>
+          <Text color={theme.text.secondary}>
+            {t("The name also becomes this session's name, as with /rename.")}
+          </Text>
+          <Box marginTop={1}>
+            <Text color={theme.text.secondary}>
+              {t(
+                'Enter to confirm · Esc to cancel · empty keeps the machine name',
+              )}
             </Text>
           </Box>
         </Box>
