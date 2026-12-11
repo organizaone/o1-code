@@ -50,8 +50,9 @@ when you answer in the terminal, the card closes on the page; when you answer on
 terminal applies it and says who answered. A question that is still open after an hour expires.
 
 Never remote: `/resume`, the `!` shell, `/plugin`, file access, and the approval mode itself — a
-viewer answers questions, it does not change the policy. A multi-question `AskUserQuestion` stays in
-the terminal.
+viewer answers questions, it does not change the policy. An `AskUserQuestion` with several
+questions, or with several picks, goes to the page whole and is answered there at once; this needs
+a gateway from 14.26.0 on.
 
 The gateway keeps a row per session (owner, device, name, when) and an audit entry per viewer and
 per decision (its id, kind, outcome and who answered). It never stores the content: the terminal's

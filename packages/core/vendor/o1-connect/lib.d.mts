@@ -1,4 +1,4 @@
-// o1-connect-lib 13.0.0 - Copyright (c) 2026 Silvio Chagas. All rights reserved. Proprietary: see LICENSE
+// o1-connect-lib 14.26.0 - Copyright (c) 2026 Silvio Chagas. All rights reserved. Proprietary: see LICENSE
 /**
  * o1-connect as a library (docs/O1-CODE-LOGIN.md §3): the pinned tunnel
  * of `o1-connect run`, started inside the host app instead of as a
@@ -179,6 +179,22 @@ export interface RemoteDecisionRequest {
     title: string;
     summary: string;
     options: RemoteDecisionOption[];
+    /**
+     * `ask_user` only: every question of the ask, for a viewer to answer at once. List the option
+     * `{ value: "answers", label: … }` with them: the viewer answers with that outcome and
+     * `payload.answers` (`{ "0": "label", "1": "a, b" }`, a question's index → its answer; several picks joined by ", ").
+     */
+    questions?: RemoteQuestion[];
+}
+/** One question of an `ask_user` request: its options as the terminal offers them; a viewer may also answer in its own words. */
+export interface RemoteQuestion {
+    question: string;
+    header?: string;
+    multi_select?: boolean;
+    options: {
+        label: string;
+        description?: string;
+    }[];
 }
 export interface RemoteDecision {
     outcome: string;

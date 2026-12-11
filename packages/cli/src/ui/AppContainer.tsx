@@ -304,6 +304,7 @@ import { useRemoteController } from '../remote/RemoteControllerContext.js';
 import type { RemoteStatus } from '../remote/remote-controller.js';
 import { historyToRemoteEvents } from '../remote/history-seed.js';
 import {
+  REMOTE_ANSWERS,
   describeToolConfirmation,
   remoteAnswerToConfirmation,
 } from '../remote/remote-decisions.js';
@@ -3307,9 +3308,12 @@ export const AppContainer = (props: AppContainerProps) => {
       if (!details) return;
       const confirmation = remoteAnswerToConfirmation(details, spec, answer);
       if (!confirmation) return;
+      const answers = confirmation.payload?.answers;
       const label =
-        spec.options.find((option) => option.value === answer.outcome)?.label ??
-        answer.outcome;
+        answer.outcome === REMOTE_ANSWERS && answers
+          ? Object.values(answers).join('; ')
+          : (spec.options.find((option) => option.value === answer.outcome)
+              ?.label ?? answer.outcome);
       historyManager.addItem(
         {
           type: MessageType.INFO,

@@ -11,7 +11,9 @@ that speaks the proxy's API as this device.
   works once: `setup` is online, makes the device's key pair on the machine and enrols the
   public key; each tunnel proves that key, so no request carries a gateway credential. The
   store entry is the library's own and opaque to o1-code; an entry or a code from an earlier
-  version is refused, not migrated.
+  version is refused, not migrated. Since 14.26.0 `requestDecision` carries an `ask_user`
+  request's `questions`, every question of the ask, and a request refused with
+  `x-o1gw-refused: draining` is sent again while the gateway hands over to another instance.
 - `lib.d.mts`: its types.
 
 Both are copied, never loaded at run time: the library is what protects the session on a network
@@ -29,11 +31,12 @@ a reused tunnel socket can fail after a native request has already been consumed
 
 |                             |                                                                                        |
 | --------------------------- | -------------------------------------------------------------------------------------- |
-| Version                     | 13.0.0 (`// o1-connect-lib 13.0.0`)                                                    |
-| Source                      | `github.com/organizaone/o1-gateway`, commit `219f6c47b04cb82f861e48d2aa507107fc8d63f6` |
-| `lib.mjs` SHA-256           | `47fdda1e00111c32c83e2d6b15aba0002253a055327576b1a77aae83ff416588`                     |
-| `lib.d.mts` SHA-256         | `77bf29569a332f1f6feff1dd95c98b327d701d4794ba5b7d9a733528438ea4be`                     |
-| Checked against the gateway | 2026-11-21, against the `lib.mjs.sha256` the gateway serves beside the file            |
+| Version                     | 14.26.0 (`// o1-connect-lib 14.26.0`)                                                  |
+| Source                      | `github.com/organizaone/o1-gateway`, commit `b9f8e0b832c7741c832de3d3fb5a9be735ec4e50` |
+| `lib.mjs` SHA-256           | `d6b34e3f4d97685d0fad8b4e73db4a1888d4a2338e901abc5cc0adbeed7799e7`                     |
+| `lib.d.mts` SHA-256         | `4b083972b4b83a31732c7c3e0c6fb6a0a2ab72b15a4649e362bee1f9e4227d24`                     |
+| Checked against the gateway | 2026-12-11, built from tag `v14.26.0` with its `scripts/build-client.mjs`; the same    |
+|                             | build of the 13.0.0 commit reproduced the previous copy byte for byte                  |
 
 License: the one named in the banner of each file.
 

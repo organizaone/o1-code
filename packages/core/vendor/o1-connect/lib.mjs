@@ -1,4 +1,4 @@
-// o1-connect-lib 13.0.0 - Copyright (c) 2026 Silvio Chagas. All rights reserved. Proprietary: see LICENSE
+// o1-connect-lib 14.26.0 - Copyright (c) 2026 Silvio Chagas. All rights reserved. Proprietary: see LICENSE
 
 // src/shared/tunnel-protocol.ts
 import { createHash, createPublicKey, sign, verify } from "node:crypto";
@@ -1187,6 +1187,8 @@ function sameHash(a, b) {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 }
 var REPLAY_MAX_BYTES = 10 * 1024 * 1024;
+var DRAIN_REPLAY_MS = 6e4;
+var DRAIN_REPLAY_DELAY_MS = 1e3;
 function deadTunnel(err, reusedSocket) {
   if (err instanceof SessionGoneError) return true;
   const code = err?.code;
@@ -1274,7 +1276,8 @@ function startLocalServer(o) {
     for (const [name, value] of Object.entries(req.headers)) if (!HOP.has(name) && value !== void 0) headers[name] = value;
     headers.host = o.target.host;
     const once = req.headers["x-o1gw-conversation-id"] !== void 0 || req.headers["x-o1gw-conversation-transfer"] !== void 0;
-    let kept = once ? null : [];
+    const drainUntil = now() + DRAIN_REPLAY_MS;
+    let kept = [];
     let keptBytes = 0;
     req.on("data", (c) => {
       if (!kept) return;
@@ -1286,6 +1289,23 @@ function startLocalServer(o) {
     const forward = (replay) => {
       const via = replay ? { createConnection: (opts, cb) => o.agent.createConnection(opts, cb) } : { agent: o.agent };
       const current = http5.request({ ...via, method: req.method, path: req.url, headers, setHost: false }, (up) => {
+        if (up.statusCode === 503 && up.headers["x-o1gw-refused"] === "draining" && kept && !res.headersSent && now() < drainUntil) {
+          up.resume();
+          for (const list of Object.values(o.agent.freeSockets)) for (const s of list ?? []) s.destroy();
+          o.log?.(`${req.method} ${route} retry: the gateway is handing over to another instance`);
+          remember("reconnecting");
+          const again = () => {
+            setTimeout(() => {
+              if (kept && !res.destroyed) forward(true);
+            }, DRAIN_REPLAY_DELAY_MS);
+          };
+          if (req.readableEnded) again();
+          else {
+            req.once("end", again);
+            req.resume();
+          }
+          return;
+        }
         const out = {};
         for (const [name, value] of Object.entries(up.headers)) if (!HOP.has(name) && value !== void 0) out[name] = value;
         if ((up.statusCode ?? 502) < 500) lastAnswer = now();
@@ -1296,7 +1316,7 @@ function startLocalServer(o) {
       });
       upstream = current;
       current.on("error", (err) => {
-        if (!replay && !res.headersSent && kept && deadTunnel(err, current.reusedSocket)) {
+        if (!replay && !once && !res.headersSent && kept && deadTunnel(err, current.reusedSocket)) {
           o.log?.(`${req.method} ${route} retry: the tunnel was gone`);
           const again = () => {
             if (kept && !res.destroyed) forward(true);
@@ -1784,7 +1804,7 @@ var Agent = class {
     if (this.state === "ended") return Promise.reject(new O1ConnectError("decision_closed", "the remote session has ended"));
     return new Promise((resolve, reject) => {
       this.pending.set(req.id, { resolve, reject });
-      this.keep({ v: 1, type: "decision_request", seq: ++this.seq, id: req.id, kind: req.kind, expires_at: req.expiresAt, title: req.title, summary: req.summary, options: req.options });
+      this.keep({ v: 1, type: "decision_request", seq: ++this.seq, id: req.id, kind: req.kind, expires_at: req.expiresAt, title: req.title, summary: req.summary, options: req.options, ...req.questions ? { questions: req.questions } : {} });
     });
   }
   closeDecision(id, by, outcome) {
@@ -2057,7 +2077,7 @@ async function startTunnelSession(o) {
 }
 
 // src/client/version.ts
-var VERSION = true ? "13.0.0" : "dev";
+var VERSION = true ? "14.26.0" : "dev";
 
 // src/client/lib.ts
 var version = VERSION;

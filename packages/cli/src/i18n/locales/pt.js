@@ -4032,6 +4032,7 @@ export default {
   '[from the account page] {{text}}': '[da página da conta] {{text}}',
   'Answered from the account page: {{label}}':
     'Respondido pela página da conta: {{label}}',
+  'Please answer the following question(s):': 'Responda às perguntas abaixo:',
   'Remote sessions': 'Sessões remotas',
   'The OrganizaOne gateway will mirror this terminal to your account page: what you type, what the model answers, each tool call and its result, and the questions the terminal asks.':
     'O gateway OrganizaOne vai espelhar este terminal na página da sua conta: o que você digita, o que o modelo responde, cada chamada de ferramenta e seu resultado, e as perguntas que o terminal faz.',
