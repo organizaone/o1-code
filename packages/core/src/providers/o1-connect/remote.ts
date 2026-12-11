@@ -13,6 +13,7 @@ import {
   type RemoteDecisionKind,
   type RemoteDecisionOption,
   type RemoteDecisionRequest,
+  type RemoteQuestion,
   type RemoteSessionInfo,
   type RemoteState,
 } from '../../../vendor/o1-connect/lib.mjs';
@@ -26,6 +27,7 @@ export type {
   RemoteDecisionKind,
   RemoteDecisionOption,
   RemoteDecisionRequest,
+  RemoteQuestion,
   RemoteSessionInfo,
   RemoteSessionOptions,
   RemoteState,

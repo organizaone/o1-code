@@ -1,10 +1,10 @@
 {
   "name": "o1-connect-lib",
-  "version": "13.0.0",
+  "version": "14.26.0",
   "source": "https://github.com/organizaone/o1-gateway",
-  "commit": "219f6c47b04cb82f861e48d2aa507107fc8d63f6",
+  "commit": "b9f8e0b832c7741c832de3d3fb5a9be735ec4e50",
   "files": {
-    "lib.mjs": "47fdda1e00111c32c83e2d6b15aba0002253a055327576b1a77aae83ff416588",
-    "lib.d.mts": "77bf29569a332f1f6feff1dd95c98b327d701d4794ba5b7d9a733528438ea4be"
+    "lib.mjs": "d6b34e3f4d97685d0fad8b4e73db4a1888d4a2338e901abc5cc0adbeed7799e7",
+    "lib.d.mts": "4b083972b4b83a31732c7c3e0c6fb6a0a2ab72b15a4649e362bee1f9e4227d24"
   }
 }
