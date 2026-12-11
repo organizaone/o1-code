@@ -7,6 +7,12 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- In a remote session (`/rc`), a question from the model with several questions, or with several
+  choices allowed, now reaches the chat page and can be answered there. Before, the page only
+  showed the tool running and the answer had to be given in the terminal.
+
 ## [0.43.1] - 2026-12-10
 
 ### Fixed

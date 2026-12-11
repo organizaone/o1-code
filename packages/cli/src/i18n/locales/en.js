@@ -3700,6 +3700,8 @@ export default {
   '[from the account page] {{text}}': '[from the account page] {{text}}',
   'Answered from the account page: {{label}}':
     'Answered from the account page: {{label}}',
+  'Please answer the following question(s):':
+    'Please answer the following question(s):',
   'Remote sessions': 'Remote sessions',
   'The OrganizaOne gateway will mirror this terminal to your account page: what you type, what the model answers, each tool call and its result, and the questions the terminal asks.':
     'The OrganizaOne gateway will mirror this terminal to your account page: what you type, what the model answers, each tool call and its result, and the questions the terminal asks.',

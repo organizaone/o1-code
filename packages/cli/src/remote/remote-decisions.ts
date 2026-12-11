@@ -14,11 +14,19 @@ import type {
   RemoteDecision,
   RemoteDecisionKind,
   RemoteDecisionOption,
+  RemoteQuestion,
 } from '@organizaone/o1-code-core/providers/o1-connect/remote.js';
+import { parseAnswerQuestionIndex } from '@organizaone/o1-code-core/permissions/trusted-user-answers.js';
 import { t } from '../i18n/index.js';
 
 /** The option a viewer picks to answer a question in its own words (`payload.text`). */
 export const REMOTE_OTHER_ANSWER = 'other';
+
+/**
+ * The option a viewer picks to answer every question of an ask at once
+ * (`payload.answers`: a question's index → its answer).
+ */
+export const REMOTE_ANSWERS = 'answers';
 
 /** The gateway holds a request open at most an hour, whatever this says. */
 export const REMOTE_DECISION_TTL_MS = 60 * 60 * 1000;
@@ -30,6 +38,8 @@ export interface RemoteDecisionSpec {
   title: string;
   summary: string;
   options: RemoteDecisionOption[];
+  /** `ask_user` only: every question of the ask. */
+  questions?: RemoteQuestion[];
 }
 
 const clip = (text: string): string =>
@@ -49,8 +59,8 @@ const deny = (label = t('No')): RemoteDecisionOption => ({
  * The question the terminal is asking, as a viewer may answer it
  * (contract §5.5): the outcomes the terminal's own prompt offers, minus the
  * ones that need the terminal (an external editor, a toggle of the view).
- * Null when the question cannot travel: a multi-question ask, whose
- * answers the tool wants all at once.
+ * An ask also carries every question, answered at once with `answers`; one
+ * with several questions, or several picks, travels only that way.
  */
 export function describeToolConfirmation(
   details: ToolCallConfirmationDetails,
@@ -168,7 +178,28 @@ export function describeToolConfirmation(
       };
     case 'ask_user_question': {
       const [question, ...rest] = details.questions;
-      if (!question || rest.length > 0) return null;
+      if (!question) return null;
+      const questions: RemoteQuestion[] = details.questions.map((q) => ({
+        question: q.question,
+        ...(q.header ? { header: q.header } : {}),
+        ...(q.multiSelect ? { multi_select: true } : {}),
+        options: q.options.map((option) => ({
+          label: option.label,
+          ...(option.description ? { description: option.description } : {}),
+        })),
+      }));
+      if (rest.length > 0 || question.multiSelect) {
+        return {
+          kind: 'ask_user',
+          title: t('Please answer the following question(s):'),
+          summary: '',
+          questions,
+          options: [
+            { value: REMOTE_ANSWERS, label: t('Submit answers') },
+            deny(t('Cancel')),
+          ],
+        };
+      }
       return {
         kind: 'ask_user',
         title: clip(question.question),
@@ -187,12 +218,37 @@ export function describeToolConfirmation(
             label: option.label,
           })),
           { value: REMOTE_OTHER_ANSWER, label: t('Other') },
+          { value: REMOTE_ANSWERS, label: t('Submit answers') },
         ],
+        questions,
       };
     }
     default:
       return null;
   }
+}
+
+/**
+ * A viewer's `payload.answers` as the tool takes them: an answer, not
+ * blank, for every question and for nothing else; undefined otherwise.
+ */
+function remoteAnswers(
+  payload: unknown,
+  questionCount: number,
+): Record<string, string> | undefined {
+  const raw = (payload as { answers?: unknown } | null | undefined)?.answers;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return undefined;
+  }
+  const answers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const index = parseAnswerQuestionIndex(key, questionCount);
+    if (index === undefined || typeof value !== 'string') return undefined;
+    const text = value.trim();
+    if (!text) return undefined;
+    answers[index] = text;
+  }
+  return Object.keys(answers).length === questionCount ? answers : undefined;
 }
 
 /**
@@ -212,13 +268,33 @@ export function remoteAnswerToConfirmation(
     return null;
   }
   if (details.type === 'ask_user_question') {
+    if (answer.outcome === REMOTE_ANSWERS) {
+      const answers = remoteAnswers(answer.payload, details.questions.length);
+      if (answers) {
+        return {
+          outcome: ToolConfirmationOutcome.ProceedOnce,
+          payload: { answers },
+        };
+      }
+    }
+    const [question, ...rest] = details.questions;
+    if (!question || rest.length > 0 || question.multiSelect) {
+      return answer.outcome === ToolConfirmationOutcome.Cancel
+        ? { outcome: ToolConfirmationOutcome.Cancel }
+        : null;
+    }
+    // A single question: one of its options, picked by label, or the
+    // viewer's own words. An option labelled like a reserved outcome is
+    // still that option when no valid `payload.answers` came with it.
     const text =
       answer.outcome === REMOTE_OTHER_ANSWER
         ? typeof (answer.payload as { text?: unknown } | undefined)?.text ===
           'string'
           ? (answer.payload as { text: string }).text.trim() || null
           : null
-        : answer.outcome;
+        : question.options.some((option) => option.label === answer.outcome)
+          ? answer.outcome
+          : null;
     if (!text) return null;
     return {
       outcome: ToolConfirmationOutcome.ProceedOnce,

@@ -10,6 +10,7 @@ import {
   type ToolCallConfirmationDetails,
 } from '@organizaone/o1-code-core/tools/tools.js';
 import {
+  REMOTE_ANSWERS,
   REMOTE_OTHER_ANSWER,
   RemoteDecisionBridge,
   describeToolConfirmation,
@@ -42,6 +43,23 @@ const ask: ToolCallConfirmationDetails = {
   onConfirm,
 };
 
+const two: ToolCallConfirmationDetails = {
+  ...ask,
+  type: 'ask_user_question',
+  questions: [
+    ask.questions[0]!,
+    {
+      question: 'Which features?',
+      header: 'Features',
+      multiSelect: true,
+      options: [
+        { label: 'Parsing', description: '' },
+        { label: 'Formatting', description: '' },
+      ],
+    },
+  ],
+};
+
 describe('describeToolConfirmation', () => {
   it('offers a shell command as once / always / deny, without the editor', () => {
     const spec = describeToolConfirmation(exec, { trustedFolder: true });
@@ -68,23 +86,65 @@ describe('describeToolConfirmation', () => {
     ]);
   });
 
-  it('puts a single question with its options and an "other"', () => {
+  it('puts a single question with its options, an "other" and the question itself', () => {
     const spec = describeToolConfirmation(ask, { trustedFolder: true });
     expect(spec).toMatchObject({ kind: 'ask_user', title: 'Which library?' });
     expect(spec?.options.map((o) => o.value)).toEqual([
       'date-fns',
       'dayjs',
       REMOTE_OTHER_ANSWER,
+      REMOTE_ANSWERS,
+    ]);
+    expect(spec?.questions).toEqual([
+      {
+        question: 'Which library?',
+        header: 'Library',
+        options: [
+          { label: 'date-fns', description: 'Small' },
+          { label: 'dayjs', description: 'Tiny' },
+        ],
+      },
     ]);
   });
 
-  it('keeps a multi-question ask in the terminal', () => {
-    const two: ToolCallConfirmationDetails = {
+  it('sends a multi-question ask whole, to be answered at once', () => {
+    const spec = describeToolConfirmation(two, { trustedFolder: true });
+    expect(spec).toMatchObject({ kind: 'ask_user', summary: '' });
+    expect(spec?.options.map((o) => o.value)).toEqual([
+      REMOTE_ANSWERS,
+      ToolConfirmationOutcome.Cancel,
+    ]);
+    expect(spec?.options.at(-1)?.danger).toBe(true);
+    expect(spec?.questions).toEqual([
+      {
+        question: 'Which library?',
+        header: 'Library',
+        options: [
+          { label: 'date-fns', description: 'Small' },
+          { label: 'dayjs', description: 'Tiny' },
+        ],
+      },
+      {
+        question: 'Which features?',
+        header: 'Features',
+        multi_select: true,
+        options: [{ label: 'Parsing' }, { label: 'Formatting' }],
+      },
+    ]);
+  });
+
+  it('sends a single multi-select question whole, without per-option picks', () => {
+    const multi: ToolCallConfirmationDetails = {
       ...ask,
       type: 'ask_user_question',
-      questions: [ask.questions[0]!, { ...ask.questions[0]!, header: 'B' }],
+      questions: [two.questions[1]!],
     };
-    expect(describeToolConfirmation(two, { trustedFolder: true })).toBeNull();
+    const spec = describeToolConfirmation(multi, { trustedFolder: true });
+    expect(spec?.options.map((o) => o.value)).toEqual([
+      REMOTE_ANSWERS,
+      ToolConfirmationOutcome.Cancel,
+    ]);
+    expect(spec?.questions?.[0]).toMatchObject({ multi_select: true });
   });
 
   it('describes a plan with its exits', () => {
@@ -139,6 +199,94 @@ describe('remoteAnswerToConfirmation', () => {
     expect(
       remoteAnswerToConfirmation(ask, spec, { outcome: REMOTE_OTHER_ANSWER }),
     ).toBeNull();
+    expect(
+      remoteAnswerToConfirmation(ask, spec, {
+        outcome: REMOTE_ANSWERS,
+        payload: { answers: { 0: 'date-fns' } },
+      }),
+    ).toEqual({
+      outcome: ToolConfirmationOutcome.ProceedOnce,
+      payload: { answers: { 0: 'date-fns' } },
+    });
+  });
+
+  it('turns every answer of a multi-question ask into the tool’s answers', () => {
+    const spec = describeToolConfirmation(two, { trustedFolder: true })!;
+    expect(
+      remoteAnswerToConfirmation(two, spec, {
+        outcome: REMOTE_ANSWERS,
+        payload: { answers: { '0': 'luxon', '1': 'Parsing, Formatting ' } },
+      }),
+    ).toEqual({
+      outcome: ToolConfirmationOutcome.ProceedOnce,
+      payload: { answers: { 0: 'luxon', 1: 'Parsing, Formatting' } },
+    });
+    expect(
+      remoteAnswerToConfirmation(two, spec, {
+        outcome: ToolConfirmationOutcome.Cancel,
+      }),
+    ).toEqual({ outcome: ToolConfirmationOutcome.Cancel });
+  });
+
+  it.each([
+    ['no payload', undefined],
+    ['no answers', {}],
+    ['answers as a list', { answers: ['luxon', 'Parsing'] }],
+    ['a missing question', { answers: { 0: 'luxon' } }],
+    ['an unknown index', { answers: { 0: 'luxon', 1: 'Parsing', 2: 'x' } }],
+    ['an index not in canonical form', { answers: { '00': 'luxon', 1: 'x' } }],
+    ['a blank answer', { answers: { 0: 'luxon', 1: '  ' } }],
+    ['an answer that is not text', { answers: { 0: 'luxon', 1: 1 } }],
+  ])('ignores answers with %s', (_label, payload) => {
+    const spec = describeToolConfirmation(two, { trustedFolder: true })!;
+    expect(
+      remoteAnswerToConfirmation(two, spec, {
+        outcome: REMOTE_ANSWERS,
+        payload,
+      }),
+    ).toBeNull();
+  });
+
+  it('refuses a single pick on a multi-question ask', () => {
+    const spec = describeToolConfirmation(two, { trustedFolder: true })!;
+    expect(
+      remoteAnswerToConfirmation(two, spec, { outcome: 'dayjs' }),
+    ).toBeNull();
+    expect(
+      remoteAnswerToConfirmation(two, spec, {
+        outcome: REMOTE_OTHER_ANSWER,
+        payload: { text: 'luxon' },
+      }),
+    ).toBeNull();
+  });
+
+  it('keeps an option labelled like a reserved outcome answerable', () => {
+    const reserved: ToolCallConfirmationDetails = {
+      ...ask,
+      type: 'ask_user_question',
+      questions: [
+        {
+          ...ask.questions[0]!,
+          options: [
+            { label: 'answers', description: '' },
+            { label: 'cancel', description: '' },
+          ],
+        },
+      ],
+    };
+    const spec = describeToolConfirmation(reserved, { trustedFolder: true })!;
+    expect(
+      remoteAnswerToConfirmation(reserved, spec, { outcome: 'answers' }),
+    ).toEqual({
+      outcome: ToolConfirmationOutcome.ProceedOnce,
+      payload: { answers: { 0: 'answers' } },
+    });
+    expect(
+      remoteAnswerToConfirmation(reserved, spec, { outcome: 'cancel' }),
+    ).toEqual({
+      outcome: ToolConfirmationOutcome.ProceedOnce,
+      payload: { answers: { 0: 'cancel' } },
+    });
   });
 });
 
@@ -171,6 +319,12 @@ describe('RemoteDecisionBridge', () => {
     bridge.offer('d1', spec);
     bridge.offer('d1', spec);
     expect(a.requestDecision).toHaveBeenCalledTimes(1);
+    bridge.offer('q1', describeToolConfirmation(two, { trustedFolder: true })!);
+    expect(a.requestDecision.mock.calls[1]![0]).toMatchObject({
+      id: 'q1',
+      kind: 'ask_user',
+      questions: [{ header: 'Library' }, { multi_select: true }],
+    });
     expect(a.requestDecision.mock.calls[0]![0]).toMatchObject({
       id: 'd1',
       kind: 'can_use_tool',
