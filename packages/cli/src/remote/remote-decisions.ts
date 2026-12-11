@@ -183,7 +183,13 @@ export function describeToolConfirmation(
       const [question, ...rest] = details.questions;
       if (!question) return null;
       const questions = remoteQuestions(details.questions);
-      if (rest.length > 0 || question.multiSelect) {
+      if (
+        rest.length > 0 ||
+        question.multiSelect ||
+        // An option's label is its value in the request, which the
+        // gateway takes up to 128 characters.
+        question.options.some((option) => option.label.length > 128)
+      ) {
         if (!questions) return null;
         return {
           kind: 'ask_user',
@@ -362,11 +368,21 @@ function askAnswer(
       };
     }
   }
+  // The reserved options carry a label of their own; an option of the
+  // question is offered under its label.
+  if (
+    answer.outcome === ToolConfirmationOutcome.Cancel &&
+    spec.options.some(
+      (option) =>
+        option.value === ToolConfirmationOutcome.Cancel &&
+        option.label !== option.value,
+    )
+  ) {
+    return { outcome: ToolConfirmationOutcome.Cancel };
+  }
   const [question, ...rest] = questions;
   if (!question || rest.length > 0 || question.multiSelect) {
-    return answer.outcome === ToolConfirmationOutcome.Cancel
-      ? { outcome: ToolConfirmationOutcome.Cancel }
-      : null;
+    return null;
   }
   // A single question: one of its options, picked by label, or the
   // viewer's own words. An option labelled like a reserved outcome is
@@ -444,7 +460,8 @@ export class RemoteDecisionBridge {
           if (entry.asked < REMOTE_DECISION_MAX_ASKS) {
             this.ask(id, {
               spec,
-              // The gateway takes an id once, and up to 128 characters.
+              // A new id, so the viewers see a new question; the gateway
+              // takes ids up to 128 characters.
               wireId: `${id.slice(0, 100)}#${entry.asked + 1}`,
               asked: entry.asked + 1,
             });

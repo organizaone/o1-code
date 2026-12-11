@@ -311,22 +311,52 @@ describe('remoteAnswerApplies', () => {
     ).toBe(true);
   });
 
-  it('takes a long option label as offered, uncut', () => {
-    const label = 'x'.repeat(300);
-    const long: ToolCallConfirmationDetails = {
+  it('takes a single question by its labels, uncut, while they fit an option value', () => {
+    const label = 'x'.repeat(128);
+    const fits: ToolCallConfirmationDetails = {
       ...ask,
       type: 'ask_user_question',
       questions: [
         { ...ask.questions[0]!, options: [{ label, description: '' }] },
       ],
     };
-    const spec = describeToolConfirmation(long, { trustedFolder: true })!;
-    expect(spec.questions?.[0]?.options[0]?.label.length).toBe(200);
+    const spec = describeToolConfirmation(fits, { trustedFolder: true })!;
     expect(remoteAnswerApplies(spec, { outcome: label })).toBe(true);
-    expect(remoteAnswerToConfirmation(long, spec, { outcome: label })).toEqual({
+    expect(remoteAnswerToConfirmation(fits, spec, { outcome: label })).toEqual({
       outcome: ToolConfirmationOutcome.ProceedOnce,
       payload: { answers: { 0: label } },
     });
+  });
+
+  it('sends a single question with a label too long for an option value whole', () => {
+    const long: ToolCallConfirmationDetails = {
+      ...ask,
+      type: 'ask_user_question',
+      questions: [
+        {
+          ...ask.questions[0]!,
+          options: [{ label: 'x'.repeat(300), description: '' }],
+        },
+      ],
+    };
+    const spec = describeToolConfirmation(long, { trustedFolder: true })!;
+    expect(spec.options.map((o) => o.value)).toEqual([
+      REMOTE_ANSWERS,
+      ToolConfirmationOutcome.Cancel,
+    ]);
+    expect(spec.questions?.[0]?.options[0]?.label.length).toBe(200);
+    const answer = {
+      outcome: REMOTE_ANSWERS,
+      payload: { answers: { 0: 'x'.repeat(199) + '…' } },
+    };
+    expect(remoteAnswerApplies(spec, answer)).toBe(true);
+    expect(remoteAnswerToConfirmation(long, spec, answer)).toEqual({
+      outcome: ToolConfirmationOutcome.ProceedOnce,
+      payload: answer.payload,
+    });
+    const cancel = { outcome: ToolConfirmationOutcome.Cancel };
+    expect(remoteAnswerApplies(spec, cancel)).toBe(true);
+    expect(remoteAnswerToConfirmation(long, spec, cancel)).toEqual(cancel);
   });
 
   it('keeps questions too large for a request in the terminal', () => {
