@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-12-11
+
 ### Fixed
 
 - In a remote session (`/rc`), a question from the model with several questions, or with several
