@@ -14,6 +14,7 @@ import {
   REMOTE_OTHER_ANSWER,
   RemoteDecisionBridge,
   describeToolConfirmation,
+  remoteAnswerApplies,
   remoteAnswerToConfirmation,
 } from './remote-decisions.js';
 
@@ -290,6 +291,78 @@ describe('remoteAnswerToConfirmation', () => {
   });
 });
 
+describe('remoteAnswerApplies', () => {
+  it('refuses the answers button sent without answers by an older page', () => {
+    const single = describeToolConfirmation(ask, { trustedFolder: true })!;
+    expect(remoteAnswerApplies(single, { outcome: REMOTE_ANSWERS })).toBe(
+      false,
+    );
+    expect(remoteAnswerApplies(single, { outcome: 'dayjs' })).toBe(true);
+    expect(
+      remoteAnswerApplies(single, {
+        outcome: REMOTE_OTHER_ANSWER,
+        payload: { text: 'luxon' },
+      }),
+    ).toBe(true);
+    const many = describeToolConfirmation(two, { trustedFolder: true })!;
+    expect(remoteAnswerApplies(many, { outcome: REMOTE_ANSWERS })).toBe(false);
+    expect(
+      remoteAnswerApplies(many, { outcome: ToolConfirmationOutcome.Cancel }),
+    ).toBe(true);
+  });
+
+  it('takes a long option label as offered, uncut', () => {
+    const label = 'x'.repeat(300);
+    const long: ToolCallConfirmationDetails = {
+      ...ask,
+      type: 'ask_user_question',
+      questions: [
+        { ...ask.questions[0]!, options: [{ label, description: '' }] },
+      ],
+    };
+    const spec = describeToolConfirmation(long, { trustedFolder: true })!;
+    expect(spec.questions?.[0]?.options[0]?.label.length).toBe(200);
+    expect(remoteAnswerApplies(spec, { outcome: label })).toBe(true);
+    expect(remoteAnswerToConfirmation(long, spec, { outcome: label })).toEqual({
+      outcome: ToolConfirmationOutcome.ProceedOnce,
+      payload: { answers: { 0: label } },
+    });
+  });
+
+  it('keeps questions too large for a request in the terminal', () => {
+    const big = (q: (typeof ask.questions)[number]) => ({
+      ...q,
+      question: '\u0001'.repeat(2000),
+      options: q.options.map((o) => ({
+        ...o,
+        description: '\u0001'.repeat(600),
+      })),
+    });
+    const many: ToolCallConfirmationDetails = {
+      ...ask,
+      type: 'ask_user_question',
+      questions: [1, 2, 3, 4].map(() => big(two.questions[1]!)),
+    };
+    expect(describeToolConfirmation(many, { trustedFolder: true })).toBeNull();
+    const single: ToolCallConfirmationDetails = {
+      ...ask,
+      type: 'ask_user_question',
+      questions: [
+        {
+          ...big(ask.questions[0]!),
+          options: Array.from({ length: 16 }, (_, i) => ({
+            label: `o${i}`,
+            description: '\u0001'.repeat(600),
+          })),
+        },
+      ],
+    };
+    const spec = describeToolConfirmation(single, { trustedFolder: true });
+    expect(spec?.questions).toBeUndefined();
+    expect(spec?.options.map((o) => o.value)).not.toContain(REMOTE_ANSWERS);
+  });
+});
+
 describe('RemoteDecisionBridge', () => {
   function agent() {
     const pending = new Map<
@@ -360,6 +433,58 @@ describe('RemoteDecisionBridge', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     bridge.closeLocal('d2');
     expect(a.closeDecision).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts a question again when a viewer’s answer cannot be applied', async () => {
+    const a = agent();
+    const onAnswer = vi.fn();
+    const bridge = new RemoteDecisionBridge(a as never, { onAnswer });
+    bridge.offer('q', describeToolConfirmation(two, { trustedFolder: true })!);
+    // A page from before 14.26.0: the answers button, without the answers.
+    a.pending.get('q')!.resolve({ outcome: REMOTE_ANSWERS, by: 'remote' });
+    await vi.waitFor(() => expect(a.requestDecision).toHaveBeenCalledTimes(2));
+    expect(a.closeDecision).toHaveBeenCalledWith('q', 'expired');
+    expect(a.requestDecision.mock.calls[1]![0]).toMatchObject({
+      id: 'q#2',
+      kind: 'ask_user',
+    });
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(bridge.isOpen('q')).toBe(true);
+
+    const valid = {
+      outcome: REMOTE_ANSWERS,
+      payload: { answers: { 0: 'dayjs', 1: 'Parsing' } },
+      by: 'remote',
+    };
+    a.pending.get('q#2')!.resolve(valid);
+    await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith('q', valid));
+    expect(a.closeDecision).toHaveBeenCalledWith('q#2', 'remote', 'answers');
+    expect(bridge.isOpen('q')).toBe(false);
+  });
+
+  it('stops asking again after a few answers it cannot apply', async () => {
+    const a = agent();
+    const bridge = new RemoteDecisionBridge(a as never, { onAnswer: vi.fn() });
+    bridge.offer('q', describeToolConfirmation(two, { trustedFolder: true })!);
+    for (const id of ['q', 'q#2', 'q#3']) {
+      await vi.waitFor(() => expect(a.pending.has(id)).toBe(true));
+      a.pending.get(id)!.resolve({ outcome: REMOTE_ANSWERS, by: 'remote' });
+    }
+    await vi.waitFor(() =>
+      expect(a.closeDecision).toHaveBeenCalledWith('q#3', 'expired'),
+    );
+    expect(a.requestDecision).toHaveBeenCalledTimes(3);
+    expect(bridge.isOpen('q')).toBe(false);
+  });
+
+  it('closes a question put again under the id it was put with', async () => {
+    const a = agent();
+    const bridge = new RemoteDecisionBridge(a as never, { onAnswer: vi.fn() });
+    bridge.offer('q', describeToolConfirmation(two, { trustedFolder: true })!);
+    a.pending.get('q')!.resolve({ outcome: REMOTE_ANSWERS, by: 'remote' });
+    await vi.waitFor(() => expect(a.pending.has('q#2')).toBe(true));
+    bridge.closeLocal('q', 'cancel');
+    expect(a.closeDecision).toHaveBeenLastCalledWith('q#2', 'local', 'cancel');
   });
 
   it('expires and closes everything on leave', () => {
