@@ -260,6 +260,7 @@ describe('OrganizaOne sign-in routes', () => {
         intervalMs: 5_000,
       })),
       pollDeviceToken: vi.fn(async () => ({
+        access: 'direct' as const,
         accessToken: 'secret-token',
         deviceId: 'dev-1',
         deviceName: 'o1-code on host',

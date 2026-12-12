@@ -7,6 +7,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Sign in with your account** under OrganizaOne in `/auth` now works on a network that inspects
+  traffic. Before starting, it asks how to connect: **Direct** (as before) or **Through O1-Connect
+  (for networks that inspect traffic)**. Through O1-Connect, approving on the OrganizaOne page sets
+  up the pinned tunnel instead of handing over a key: keep the approval page open, ideally on your
+  phone, compare the fingerprints O1-Code shows with the ones on the page, and type `yes`. The page
+  may change the choice before approving, and O1-Code follows it. The Web Shell's sign-in follows
+  the page's choice too.
+
 ## [0.43.2] - 2026-12-11
 
 ### Fixed

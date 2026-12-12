@@ -2445,6 +2445,34 @@ export default {
   'enter paste another code · esc back': 'enter paste another code · esc back',
   'The code was used by this attempt and nothing was saved: make a new one.':
     'The code was used by this attempt and nothing was saved: make a new one.',
+  'How should this app connect?': 'How should this app connect?',
+  Direct: 'Direct',
+  'This app gets a key for your account.':
+    'This app gets a key for your account.',
+  'Through O1-Connect (for networks that inspect traffic)':
+    'Through O1-Connect (for networks that inspect traffic)',
+  'A pinned tunnel; you compare its fingerprints with the approval page.':
+    'A pinned tunnel; you compare its fingerprints with the approval page.',
+  'Keep the approval page open: you will compare fingerprints':
+    'Keep the approval page open: you will compare fingerprints',
+  'Approved through O1-Connect.': 'Approved through O1-Connect.',
+  'Compare every fingerprint with the approval page, open on a device off this network (your phone). Type yes if they all match:':
+    'Compare every fingerprint with the approval page, open on a device off this network (your phone). Type yes if they all match:',
+  'The code was used by this attempt and nothing was saved: sign in again.':
+    'The code was used by this attempt and nothing was saved: sign in again.',
+  'The page approved a direct connection, but this network presented a key that is not pinned, so this app does not use one here. On your account page (/account › My devices), use Disconnect on this device, then sign in again through O1-Connect.':
+    'The page approved a direct connection, but this network presented a key that is not pinned, so this app does not use one here. On your account page (/account › My devices), use Disconnect on this device, then sign in again through O1-Connect.',
+  'enter sign in again · esc back': 'enter sign in again · esc back',
+  'Someone used this sign-in’s connection code before this app could, so nothing was saved. Check the device on your account page (/account › My devices) and use Disconnect if the connected machine is not yours. Then sign in again.':
+    'Someone used this sign-in’s connection code before this app could, so nothing was saved. Check the device on your account page (/account › My devices) and use Disconnect if the connected machine is not yours. Then sign in again.',
+  'The connection code from this sign-in expired (it works for 30 minutes). Nothing was saved: sign in again.':
+    'The connection code from this sign-in expired (it works for 30 minutes). Nothing was saved: sign in again.',
+  'The gateway does not accept the connection code from this sign-in. Nothing was saved: sign in again.':
+    'The gateway does not accept the connection code from this sign-in. Nothing was saved: sign in again.',
+  'Nothing was saved: the fingerprints were not confirmed. Sign in again to start over.':
+    'Nothing was saved: the fingerprints were not confirmed. Sign in again to start over.',
+  'The tunnel to o1-gateway could not be opened (network, proxy, or a device that may not tunnel). Nothing was saved, and the code from this sign-in was not used: try again later, within its 30 minutes, or sign in again.':
+    'The tunnel to o1-gateway could not be opened (network, proxy, or a device that may not tunnel). Nothing was saved, and the code from this sign-in was not used: try again later, within its 30 minutes, or sign in again.',
   'This connection code is from an older version (it starts with o1gw1.) and no longer works. Make a new one on the account page or in the console and paste it.':
     'This connection code is from an older version (it starts with o1gw1.) and no longer works. Make a new one on the account page or in the console and paste it.',
   'That is not a connection code the gateway accepts: it does not start with o1gw2., it is damaged, or a newer code replaced it. Make a new one and paste it.':

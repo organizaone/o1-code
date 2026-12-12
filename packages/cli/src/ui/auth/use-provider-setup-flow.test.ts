@@ -176,6 +176,49 @@ describe('useProviderSetupFlow API selection', () => {
     );
   });
 
+  it('saves the tunnel, with no key, when a sign-in was approved through O1-Connect', () => {
+    const submit = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useProviderSetupFlow(submit));
+    act(() => result.current.start(organizaoneLoginProvider));
+    act(() => result.current.selectProtocol(AuthType.USE_ANTHROPIC));
+    expect(result.current.state.step).toBe('signIn');
+    act(() =>
+      result.current.submitConnection(
+        { status: 'ok', models: [{ id: 'claude-sonnet-4-5' }] },
+        organizaoneO1gwProvider,
+      ),
+    );
+    expect(result.current.state.step).toBe('models');
+    expect(result.current.state.provider).toBe(organizaoneO1gwProvider);
+    expect(result.current.state.apiKey).toBe('');
+    act(() => result.current.changeModelIds('claude-sonnet-4-5'));
+    act(() => result.current.submitModelIds());
+    expect(submit).toHaveBeenCalledWith(
+      organizaoneO1gwProvider,
+      expect.objectContaining({ apiKey: '', modelIds: ['claude-sonnet-4-5'] }),
+    );
+    expect(submit.mock.calls[0]![1].credentialExtras).toBeUndefined();
+  });
+
+  it('gives the sign-in its own provider back when going back from a tunnel', () => {
+    const submit = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useProviderSetupFlow(submit));
+    act(() => result.current.start(organizaoneLoginProvider));
+    act(() => result.current.selectProtocol(AuthType.USE_ANTHROPIC));
+    act(() =>
+      result.current.submitConnection(
+        { status: 'ok', models: [{ id: 'claude-sonnet-4-5' }] },
+        organizaoneO1gwProvider,
+      ),
+    );
+    expect(result.current.state.provider).toBe(organizaoneO1gwProvider);
+    act(() => {
+      result.current.goBack();
+    });
+    expect(result.current.state.step).toBe('signIn');
+    expect(result.current.state.provider).toBe(organizaoneLoginProvider);
+  });
+
   it('asks for a connection code instead of a key for the o1-gateway tunnel', () => {
     const submit = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useProviderSetupFlow(submit));
