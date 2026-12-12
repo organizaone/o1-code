@@ -44,6 +44,20 @@ const cases: Array<[string, unknown, Context?]> = [
     { stage: 'setup' },
   ],
   ['tunnel_unavailable (open)', error('tunnel_unavailable'), { stage: 'open' }],
+  ...(
+    [
+      'code_used',
+      'code_expired',
+      'invalid_code',
+      'fingerprint_rejected',
+      'tunnel_unavailable',
+      'identity_mismatch',
+    ] as const
+  ).map((code): [string, unknown, Context] => [
+    `${code} (sign-in)`,
+    error(code),
+    { stage: 'setup', origin: 'sign-in' },
+  ]),
   ['port_in_use', error('port_in_use')],
   ['remote_refused', error('remote_refused')],
   ['remote_protocol', error('remote_protocol')],

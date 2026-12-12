@@ -8,8 +8,9 @@
  * Device authorization against the OrganizaOne proxy (o1-gateway), RFC 8628
  * as the proxy's contract fixes it: `POST /oauth/device/code` starts, the user
  * approves on the proxy's page, `POST /oauth/device/token` is polled until it
- * answers the device token. The password never passes through here; the
- * token comes once and is the credential o1-code stores.
+ * answers. The password never passes through here. The answer comes once: the
+ * device token, the credential o1-code stores, or — approved through
+ * O1-Connect — a one-use connection code for the tunnel's setup.
  *
  * Everything that touches the network or the clock is injected, so the flow
  * is tested without a server and without waiting.
@@ -54,6 +55,13 @@ export interface DeviceAuthorization {
   intervalMs: number;
 }
 
+/**
+ * How the app asks to connect (contract §2.1): `direct` gets the device's
+ * token, `tunnel` a one-use O1-Connect connection code, for a network that
+ * inspects traffic. The approver may choose the other one.
+ */
+export type DeviceAccess = 'direct' | 'tunnel';
+
 export interface DeviceToken {
   accessToken: string;
   deviceId: string;
@@ -61,6 +69,27 @@ export interface DeviceToken {
   /** ISO 8601, or null for a device whose key never expires. */
   expiresAt: string | null;
 }
+
+/**
+ * Approved through O1-Connect: no token, a connection code for the
+ * library's `setup` instead (contract §2.3). The code works once, within
+ * `connectionExpiresAt`; it is used in memory and never saved.
+ */
+export interface DeviceConnectionGrant {
+  connectionCode: string;
+  /** The gateway's tunnel keys, as the approval page lists them. */
+  fingerprints: string[];
+  connectionExpiresAt: string | null;
+  deviceId: string;
+  deviceName: string;
+  /** The device's own expiry, as for a token. */
+  expiresAt: string | null;
+}
+
+/** What the poll ends with: decided by the answer's `access`, never by the request's. */
+export type DeviceGrant =
+  | ({ access: 'direct' } & DeviceToken)
+  | ({ access: 'tunnel' } & DeviceConnectionGrant);
 
 export type FetchLike = (
   url: string,
@@ -125,6 +154,8 @@ export function formatUserCode(userCode: string): string {
 export async function startDeviceAuthorization(options: {
   baseUrl: string;
   deviceName: string;
+  /** Left out, the gateway takes `direct`. */
+  access?: DeviceAccess;
   fetch: FetchLike;
   signal?: AbortSignal;
   now?: () => number;
@@ -138,6 +169,7 @@ export async function startDeviceAuthorization(options: {
       body: JSON.stringify({
         client_id: DEVICE_AUTH_CLIENT_ID,
         device_name: options.deviceName.slice(0, DEVICE_NAME_MAX),
+        ...(options.access ? { access: options.access } : {}),
       }),
       signal: options.signal,
     },
@@ -204,10 +236,62 @@ export async function startDeviceAuthorization(options: {
   };
 }
 
+function stringField(data: Record<string, unknown>, name: string): string {
+  const value = data[name];
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * The approval, read by its own `access`: the approver may have chosen
+ * otherwise than the app asked. An answer without `access` is a gateway from
+ * before the choice, which only ever answered a token.
+ */
+function readGrant(body: unknown): DeviceGrant {
+  const data = (body ?? {}) as Record<string, unknown>;
+  const access = data['access'] ?? 'direct';
+  const device = {
+    deviceId: stringField(data, 'device_id'),
+    deviceName: stringField(data, 'device_name'),
+    expiresAt: stringField(data, 'expires_at') || null,
+  };
+  if (access === 'tunnel') {
+    const connectionCode = data['connection_code'];
+    const fingerprints = data['fingerprints'];
+    if (
+      typeof connectionCode !== 'string' ||
+      !connectionCode ||
+      !Array.isArray(fingerprints) ||
+      fingerprints.length === 0 ||
+      !fingerprints.every((fp) => typeof fp === 'string' && fp)
+    ) {
+      throw new DeviceAuthError(
+        'protocol',
+        'OrganizaOne approved the device through O1-Connect but sent no connection code.',
+      );
+    }
+    return {
+      access: 'tunnel',
+      connectionCode,
+      fingerprints: fingerprints as string[],
+      connectionExpiresAt: stringField(data, 'connection_expires_at') || null,
+      ...device,
+    };
+  }
+  const accessToken = data['access_token'];
+  if (access !== 'direct' || typeof accessToken !== 'string' || !accessToken) {
+    throw new DeviceAuthError(
+      'protocol',
+      'OrganizaOne approved the device but sent no token.',
+    );
+  }
+  return { access: 'direct', accessToken, ...device };
+}
+
 /**
  * Polls until the user decides. `authorization_pending` waits the interval;
  * `slow_down` adds five seconds to it (at most a minute), as the RFC has the
- * client do; a 429 waits what `Retry-After` says. Ends with the token, or
+ * client do; a 429 waits what `Retry-After` says. Ends with the approval —
+ * a token, or a connection code when the approver chose O1-Connect — or
  * with a DeviceAuthError: denied, expired, aborted, or a proxy that refuses
  * the app.
  */
@@ -218,7 +302,7 @@ export async function pollDeviceToken(options: {
   sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   signal?: AbortSignal;
   now?: () => number;
-}): Promise<DeviceToken> {
+}): Promise<DeviceGrant> {
   const now = options.now ?? Date.now;
   let intervalMs = options.authorization.intervalMs;
   const url = new URL('/oauth/device/token', options.baseUrl).toString();
@@ -255,25 +339,7 @@ export async function pollDeviceToken(options: {
       continue;
     }
     const data = await response.json().catch(() => undefined);
-    if (response.status === 200) {
-      const token = (data ?? {}) as Record<string, unknown>;
-      const accessToken = token['access_token'];
-      if (typeof accessToken !== 'string' || !accessToken) {
-        throw new DeviceAuthError(
-          'protocol',
-          'OrganizaOne approved the device but sent no token.',
-        );
-      }
-      return {
-        accessToken,
-        deviceId:
-          typeof token['device_id'] === 'string' ? token['device_id'] : '',
-        deviceName:
-          typeof token['device_name'] === 'string' ? token['device_name'] : '',
-        expiresAt:
-          typeof token['expires_at'] === 'string' ? token['expires_at'] : null,
-      };
-    }
+    if (response.status === 200) return readGrant(data);
     const { code, message } = readError(data);
     switch (code) {
       case 'authorization_pending':

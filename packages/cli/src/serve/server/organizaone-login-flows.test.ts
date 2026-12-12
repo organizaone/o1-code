@@ -55,6 +55,7 @@ function fakeDeps(overrides: Partial<LoginFlowDeps> = {}): LoginFlowDeps {
   return {
     startDeviceAuthorization: vi.fn(async () => AUTHORIZATION),
     pollDeviceToken: vi.fn(async () => ({
+      access: 'direct' as const,
       accessToken: 'secret-token',
       deviceId: 'dev-1',
       deviceName: 'o1-code on host',
@@ -143,6 +144,7 @@ describe('OrganizaOneLoginFlows: account sign-in', () => {
     );
 
     approval.resolve({
+      access: 'direct',
       accessToken: 'secret-token',
       deviceId: 'dev-1',
       deviceName: 'o1-code on host',
@@ -255,6 +257,7 @@ describe('OrganizaOneLoginFlows: account sign-in', () => {
       .fn<LoginFlowDeps['pollDeviceToken']>()
       .mockRejectedValueOnce(new Error('denied'))
       .mockResolvedValue({
+        access: 'direct',
         accessToken: 'secret-token',
         deviceId: 'dev-1',
         deviceName: '',
@@ -268,6 +271,69 @@ describe('OrganizaOneLoginFlows: account sign-in', () => {
     });
     flows.retry(flowId);
     await until(flows, flowId, 'ready');
+  });
+
+  const TUNNEL_GRANT = {
+    access: 'tunnel' as const,
+    connectionCode: 'o1gw2.from-sign-in',
+    fingerprints: ['fp-1', 'fp-2'],
+    connectionExpiresAt: '2026-12-12T12:30:00.000Z',
+    deviceId: 'dev-2',
+    deviceName: 'o1-code-on-host',
+    expiresAt: '2027-01-01T00:00:00Z',
+  };
+
+  it('sets up the tunnel when the page approved through O1-Connect, and installs the tunnelled preset', async () => {
+    const deps = fakeDeps({ pollDeviceToken: vi.fn(async () => TUNNEL_GRANT) });
+    const flows = flowsWith(deps);
+    const { flowId } = flows.startSignIn({ providerId: 'organizaone-login' });
+    const confirm = await until(flows, flowId, 'confirm');
+    expect(confirm).toMatchObject({ fingerprints: ['fp-1', 'fp-2'] });
+    expect(JSON.stringify(confirm)).not.toContain('o1gw2.');
+    expect(vi.mocked(deps.setupO1Connect).mock.calls[0][0]).toBe(
+      'o1gw2.from-sign-in',
+    );
+    flows.confirm(flowId, true);
+    await until(flows, flowId, 'ready');
+    const install = vi.fn(async (_request: LoginFlowInstall) => 'saved');
+    await flows.complete(flowId, install);
+    expect(install).toHaveBeenCalledWith(
+      expect.objectContaining({ providerId: 'organizaone-o1gw', apiKey: '' }),
+    );
+    expect(install.mock.calls[0][0]).not.toHaveProperty('credentialExtras');
+  });
+
+  it('describes a failed setup from a sign-in as one, and only retries the same code when it was not spent', async () => {
+    const describeError = vi.fn((error: unknown) => ({
+      message: error instanceof Error ? `described: ${error.message}` : '',
+      ...(error instanceof LibraryError && error.code === 'tunnel_unavailable'
+        ? { retrySameCode: true }
+        : {}),
+    }));
+    const deps = fakeDeps({
+      pollDeviceToken: vi.fn(async () => TUNNEL_GRANT),
+      setupO1Connect: vi
+        .fn<LoginFlowDeps['setupO1Connect']>()
+        .mockRejectedValueOnce(new LibraryError('tunnel_unavailable'))
+        .mockRejectedValueOnce(new LibraryError('code_used')),
+      describeO1ConnectError: describeError,
+    });
+    const flows = flowsWith(deps);
+    const { flowId } = flows.startSignIn({ providerId: 'organizaone-login' });
+    expect(await until(flows, flowId, 'error')).toMatchObject({ retry: true });
+    expect(describeError).toHaveBeenLastCalledWith(expect.anything(), {
+      stage: 'setup',
+      code: 'o1gw2.from-sign-in',
+      origin: 'sign-in',
+    });
+    flows.retry(flowId);
+    const used = await until(flows, flowId, 'error');
+    expect(used).toMatchObject({ message: 'described: code_used' });
+    expect(used).not.toHaveProperty('retry');
+    expect(vi.mocked(deps.setupO1Connect).mock.calls[1][0]).toBe(
+      'o1gw2.from-sign-in',
+    );
+    expect(deps.pollDeviceToken).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1190,6 +1190,34 @@ export default {
     'enter colar outro código · esc voltar',
   'The code was used by this attempt and nothing was saved: make a new one.':
     'O código foi usado nesta tentativa e nada foi salvo: crie um novo.',
+  'How should this app connect?': 'Como este app deve se conectar?',
+  Direct: 'Direta',
+  'This app gets a key for your account.':
+    'Este app recebe uma chave da sua conta.',
+  'Through O1-Connect (for networks that inspect traffic)':
+    'Pelo O1-Connect (para redes que inspecionam o tráfego)',
+  'A pinned tunnel; you compare its fingerprints with the approval page.':
+    'Um túnel fixado; você confere as impressões digitais com a página de aprovação.',
+  'Keep the approval page open: you will compare fingerprints':
+    'Mantenha a página de aprovação aberta: você vai conferir as impressões digitais',
+  'Approved through O1-Connect.': 'Aprovado pelo O1-Connect.',
+  'Compare every fingerprint with the approval page, open on a device off this network (your phone). Type yes if they all match:':
+    'Confira cada impressão digital com a página de aprovação, aberta num aparelho fora desta rede (seu celular). Digite yes se todas forem iguais:',
+  'The code was used by this attempt and nothing was saved: sign in again.':
+    'O código foi usado nesta tentativa e nada foi salvo: entre de novo.',
+  'The page approved a direct connection, but this network presented a key that is not pinned, so this app does not use one here. On your account page (/account › My devices), use Disconnect on this device, then sign in again through O1-Connect.':
+    'A página aprovou uma conexão direta, mas esta rede apresentou uma chave que não é a fixada, então este app não usa conexão direta aqui. Na página da sua conta (/account › My devices), use Disconnect neste dispositivo e depois entre de novo pelo O1-Connect.',
+  'enter sign in again · esc back': 'enter entrar de novo · esc voltar',
+  'Someone used this sign-in’s connection code before this app could, so nothing was saved. Check the device on your account page (/account › My devices) and use Disconnect if the connected machine is not yours. Then sign in again.':
+    'Alguém usou o código de conexão deste login antes deste app, então nada foi salvo. Confira o dispositivo na página da sua conta (/account › My devices) e use Disconnect se a máquina conectada não for sua. Depois, entre de novo.',
+  'The connection code from this sign-in expired (it works for 30 minutes). Nothing was saved: sign in again.':
+    'O código de conexão deste login expirou (ele vale 30 minutos). Nada foi salvo: entre de novo.',
+  'The gateway does not accept the connection code from this sign-in. Nothing was saved: sign in again.':
+    'O gateway não aceita o código de conexão deste login. Nada foi salvo: entre de novo.',
+  'Nothing was saved: the fingerprints were not confirmed. Sign in again to start over.':
+    'Nada foi salvo: as impressões digitais não foram confirmadas. Entre de novo para recomeçar.',
+  'The tunnel to o1-gateway could not be opened (network, proxy, or a device that may not tunnel). Nothing was saved, and the code from this sign-in was not used: try again later, within its 30 minutes, or sign in again.':
+    'Não foi possível abrir o túnel para o o1-gateway (rede, proxy ou um dispositivo que não pode usar o túnel). Nada foi salvo e o código deste login não foi usado: tente de novo mais tarde, dentro dos 30 minutos dele, ou entre de novo.',
   'This connection code is from an older version (it starts with o1gw1.) and no longer works. Make a new one on the account page or in the console and paste it.':
     'Este código de conexão é de uma versão antiga (começa com o1gw1.) e não funciona mais. Crie um novo na página da conta ou no console e cole aqui.',
   'That is not a connection code the gateway accepts: it does not start with o1gw2., it is damaged, or a newer code replaced it. Make a new one and paste it.':

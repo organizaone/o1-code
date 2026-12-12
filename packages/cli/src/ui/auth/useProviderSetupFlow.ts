@@ -192,6 +192,12 @@ export function useProviderSetupFlow(
   const currentStep = visibleSteps[stepIndex] ?? null;
   const validateModelIdsRef =
     useRef<ProviderStartOptions['validateModelIds']>(undefined);
+  // The provider a sign-in approved through O1-Connect replaced, and the
+  // step where it did, so going back restores it.
+  const swappedFromRef = useRef<{
+    provider: ProviderConfig;
+    atStep: number;
+  } | null>(null);
 
   // -- Lifecycle ------------------------------------------------------------
 
@@ -203,6 +209,7 @@ export function useProviderSetupFlow(
       existingModelIds?: string[],
       options?: ProviderStartOptions,
     ) => {
+      swappedFromRef.current = null;
       setProvider(config);
       setModelDiscoveryConnection(options?.modelDiscoveryConnection);
       setKeyCheck(undefined);
@@ -278,6 +285,7 @@ export function useProviderSetupFlow(
   );
 
   const reset = useCallback(() => {
+    swappedFromRef.current = null;
     setKeyCheck(undefined);
     setProvider(null);
     setVisibleSteps([]);
@@ -285,6 +293,14 @@ export function useProviderSetupFlow(
   }, []);
 
   const goBack = useCallback((): boolean => {
+    // Back at or before the step that swapped in the tunnelled preset, the
+    // flow is the sign-in's again: what it saves next must not be a token
+    // under the tunnel's provider.
+    const swapped = swappedFromRef.current;
+    if (swapped && stepIndex - 1 <= swapped.atStep) {
+      swappedFromRef.current = null;
+      setProvider(swapped.provider);
+    }
     if (stepIndex > 0) {
       setStepIndex((i) => i - 1);
       return true;
@@ -516,13 +532,45 @@ export function useProviderSetupFlow(
 
   // The o1-connect setup listed the models through the tunnel; the models
   // step opens on them. No key: the install plan writes the placeholder.
+  // A sign-in the approver sent through O1-Connect hands over the tunnelled
+  // preset, which then takes the place of the sign-in's: what is saved is a
+  // tunnel, as after a pasted connection code.
   const submitConnection = useCallback(
-    (check?: ProviderKeyCheck) => {
+    (check?: ProviderKeyCheck, connectionProvider?: ProviderConfig) => {
       setApiKeyError(null);
       if (check) setKeyCheck(check);
-      submitOrNext();
+      if (!connectionProvider) {
+        submitOrNext();
+        return;
+      }
+      if (provider && provider.id !== connectionProvider.id) {
+        swappedFromRef.current = { provider, atStep: stepIndex };
+      }
+      setProvider(connectionProvider);
+      setApiKey('');
+      setCredentialExtras(undefined);
+      if (stepIndex >= visibleSteps.length - 1) {
+        const inputs = buildCurrentInputs({
+          apiKey: '',
+          ...(check?.status === 'ok' ? { discoveredModels: check.models } : {}),
+        });
+        void onSubmit(connectionProvider, {
+          ...inputs,
+          credentialExtras: undefined,
+        });
+      } else {
+        goNext();
+      }
     },
-    [submitOrNext],
+    [
+      submitOrNext,
+      provider,
+      stepIndex,
+      visibleSteps,
+      buildCurrentInputs,
+      onSubmit,
+      goNext,
+    ],
   );
 
   const highlightBaseUrl = useCallback(

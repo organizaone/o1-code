@@ -2249,6 +2249,8 @@ const EN: Messages = {
   'auth.connection.proxyKey': (v) => `Proxy key ${v?.n ?? ''}`,
   'auth.connection.confirmHint':
     'Compare every fingerprint with the console’s list, read on a device off this network. Save only if all of them match.',
+  'auth.login.confirmHint':
+    'Approved through O1-Connect. Compare every fingerprint with the approval page, open on a device off this network (your phone). Save only if all of them match.',
   'auth.connection.confirm': 'They match: save',
   'auth.connection.reject': 'They do not match',
   'auth.connection.checkingStore': 'Checking the secret store…',
@@ -5905,6 +5907,8 @@ const ZH: Messages = {
   'auth.connection.proxyKey': (v) => `代理密钥 ${v?.n ?? ''}`,
   'auth.connection.confirmHint':
     '请在不连接此网络的设备上查看控制台列表，逐一比对指纹。全部一致时才保存。',
+  'auth.login.confirmHint':
+    '已通过 O1-Connect 批准。请在不连接此网络的设备（例如手机）上打开批准页面，逐一比对指纹。全部一致时才保存。',
   'auth.connection.confirm': '一致：保存',
   'auth.connection.reject': '不一致',
   'auth.connection.checkingStore': '正在检查密钥存储…',

@@ -269,7 +269,9 @@ export function OrganizaOneLoginStep({
               ))}
             </ul>
             <div className={styles.muted}>
-              {t('auth.connection.confirmHint')}
+              {kind === 'sign-in'
+                ? t('auth.login.confirmHint')
+                : t('auth.connection.confirmHint')}
             </div>
             <div className={styles.actions}>
               <button

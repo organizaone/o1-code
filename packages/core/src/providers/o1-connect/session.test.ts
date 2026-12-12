@@ -203,6 +203,38 @@ describe('describeO1ConnectError', () => {
     expect(describeO1ConnectError(new Error('plain')).message).toBe('plain');
   });
 
+  it('sends a code from a sign-in back to signing in, never to pasting one', () => {
+    const signIn = { stage: 'setup', origin: 'sign-in' } as const;
+    const read = (code: string) =>
+      describeO1ConnectError(new O1ConnectError(code as never, 'lib'), signIn);
+    for (const code of [
+      'code_used',
+      'code_expired',
+      'invalid_code',
+      'fingerprint_rejected',
+      'tunnel_unavailable',
+    ]) {
+      expect(`${code}: ${read(code).message}`).toContain('ign in again');
+      expect(read(code).message).not.toContain('paste');
+    }
+    const used = read('code_used');
+    expect(used.message).toContain('/account › My devices');
+    expect(used.message).toContain('Disconnect');
+    expect(used.codeIsDead).toBe(true);
+    expect(read('tunnel_unavailable').retrySameCode).toBe(true);
+    // A possible interception reads as for any code: no direct fallback.
+    expect(read('identity_mismatch').message).toContain(
+      'Do not use a direct connection',
+    );
+    // At the open, a sign-in's tunnel is a saved one like any other.
+    expect(
+      describeO1ConnectError(new O1ConnectError('tunnel_unavailable', 'lib'), {
+        stage: 'open',
+        origin: 'sign-in',
+      }).message,
+    ).toContain('Try again later');
+  });
+
   it('says a code from before one-use codes is from an older version', () => {
     const error = new O1ConnectError('invalid_code', 'lib');
     expect(

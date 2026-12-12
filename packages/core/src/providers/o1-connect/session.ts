@@ -238,15 +238,75 @@ function say(
 }
 
 /**
+ * The setup errors whose remedy differs when the code came from a sign-in:
+ * the user never saw that code, so the way back is to sign in again, never
+ * to paste one (contract §3.4, item 5). The rest read as for a pasted code.
+ */
+function describeSignInSetupError(
+  error: O1ConnectError,
+): O1ConnectErrorDescription | undefined {
+  switch (error.code) {
+    case 'code_used':
+      return {
+        ...say(
+          'Someone used this sign-in’s connection code before this app could, so nothing was saved. Check the device on your account page (/account › My devices) and use Disconnect if the connected machine is not yours. Then sign in again.',
+        ),
+        codeIsDead: true,
+      };
+    case 'code_expired':
+      return {
+        ...say(
+          'The connection code from this sign-in expired (it works for 30 minutes). Nothing was saved: sign in again.',
+        ),
+        codeIsDead: true,
+      };
+    case 'invalid_code':
+      return {
+        ...say(
+          'The gateway does not accept the connection code from this sign-in. Nothing was saved: sign in again.',
+        ),
+        codeIsDead: true,
+      };
+    case 'fingerprint_rejected':
+      return say(
+        'Nothing was saved: the fingerprints were not confirmed. Sign in again to start over.',
+      );
+    case 'tunnel_unavailable':
+      return {
+        ...say(
+          'The tunnel to o1-gateway could not be opened (network, proxy, or a device that may not tunnel). Nothing was saved, and the code from this sign-in was not used: try again later, within its 30 minutes, or sign in again.',
+        ),
+        retrySameCode: true,
+      };
+    default:
+      return undefined;
+  }
+}
+
+/**
  * What the user reads for each library error (contract §3.2). `stage` says
  * where it happened: a setup that could not reach the gateway spent nothing,
  * while an open that could not has a saved configuration to try again with.
- * `code` is the text the user gave, read only for its prefix.
+ * `code` is the text the user gave, read only for its prefix. `origin` says
+ * where the code came from: pasted by the user, or handed over by an account
+ * sign-in approved through O1-Connect, whose way back is signing in again.
  */
 export function describeO1ConnectError(
   error: unknown,
-  context: { stage?: 'setup' | 'open'; code?: string } = {},
+  context: {
+    stage?: 'setup' | 'open';
+    code?: string;
+    origin?: 'code' | 'sign-in';
+  } = {},
 ): O1ConnectErrorDescription {
+  if (
+    context.origin === 'sign-in' &&
+    context.stage === 'setup' &&
+    isO1ConnectError(error)
+  ) {
+    const described = describeSignInSetupError(error);
+    if (described) return described;
+  }
   if (
     isO1ConnectError(error) &&
     error.code === 'store_failed' &&

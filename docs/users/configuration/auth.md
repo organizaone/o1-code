@@ -10,6 +10,21 @@ four entries:
   device key with an expiry chosen on approval; O1-Code warns in the last seven days, and when it
   expires you renew it on your account page (My devices → Renew) or sign in again. If the device is
   removed or its key replaced, O1-Code forgets the credential and offers to sign in again.
+  Before it starts, the sign-in asks how O1-Code connects: **Direct** (the default: O1-Code gets
+  that device key) or **Through O1-Connect (for networks that inspect traffic)**. The approval
+  page comes with that choice selected, and whoever approves may change it; O1-Code follows what
+  the page decided. Through O1-Connect, O1-Code gets no key: it gets a one-use connection code,
+  which it uses at once and never saves, and sets up the pinned tunnel described below. Keep the
+  approval page open, ideally on your phone, off the network you are on: before and after
+  approving it lists the fingerprints of the gateway's tunnel keys, and O1-Code shows its own and
+  asks you to type `yes` only if every one matches. That comparison is what makes the sign-in
+  safe on a network that intercepts TLS: an intercepting network would have to present a key that
+  is not pinned, and the fingerprints would not match. If the fingerprints are not confirmed,
+  nothing is saved. If someone else used the code first, O1-Code says so: check the device on your
+  account page (My devices) and use **Disconnect** if the connected machine is not yours, then
+  sign in again. If the network presents a key that is not pinned, O1-Code warns of a possible
+  interception and never falls back to a direct connection: from then on that sign-in offers only
+  O1-Connect, and a direct approval from the page is refused.
   **o1-gateway device code** is for a network that intercepts TLS: paste the connection code the
   OrganizaOne console or your account page gives for your device (or the path to a kit's
   `o1-connect.code`), compare every fingerprint O1-Code shows with the console's list read on a

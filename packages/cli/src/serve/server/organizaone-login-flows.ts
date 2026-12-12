@@ -17,9 +17,11 @@ import type {
 } from '@organizaone/o1-code-core/providers/types.js';
 import type {
   DeviceAuthorization,
+  DeviceGrant,
   DeviceToken,
   FetchLike,
 } from '@organizaone/o1-code-core/providers/organizaone-device-auth.js';
+import { organizaoneO1gwProvider } from '@organizaone/o1-code-core/providers/presets/organizaone.js';
 import type {
   O1ConnectErrorDescription,
   O1ConnectSession,
@@ -110,7 +112,7 @@ export interface LoginFlowDeps {
     fetch: FetchLike;
     sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
     signal?: AbortSignal;
-  }): Promise<DeviceToken>;
+  }): Promise<DeviceGrant>;
   sleep(ms: number, signal?: AbortSignal): Promise<void>;
   defaultDeviceName(hostname: string): string;
   checkProviderKey(options: {
@@ -134,7 +136,11 @@ export interface LoginFlowDeps {
   setAsideUnreadableSecretStore(filePath: string): Promise<unknown>;
   describeO1ConnectError(
     error: unknown,
-    context?: { stage?: 'setup' | 'open'; code?: string },
+    context?: {
+      stage?: 'setup' | 'open';
+      code?: string;
+      origin?: 'code' | 'sign-in';
+    },
   ): O1ConnectErrorDescription;
   /** The library's error code, when the error is the library's. */
   o1ConnectErrorCode(error: unknown): string | undefined;
@@ -523,7 +529,7 @@ export class OrganizaOneLoginFlows {
         verificationUriComplete: authorization.verificationUriComplete,
         expiresAt: authorization.expiresAt,
       });
-      const token = await deps.pollDeviceToken({
+      const grant = await deps.pollDeviceToken({
         baseUrl: flow.baseUrl,
         authorization,
         fetch: deps.fetch,
@@ -531,6 +537,21 @@ export class OrganizaOneLoginFlows {
         signal,
       });
       if (!this.live(flow)) return;
+      // The approver's choice, which may not be the one asked for: through
+      // O1-Connect the code goes straight to the tunnel's setup, kept only
+      // by that run, and what is installed is the tunnelled preset.
+      if (grant.access === 'tunnel') {
+        const tunnelled = this.options.findProvider(organizaoneO1gwProvider.id);
+        if (tunnelled?.connection !== 'o1-connect') {
+          throw new Error(
+            'OrganizaOne approved this device through O1-Connect, which this daemon cannot set up.',
+          );
+        }
+        flow.provider = tunnelled;
+        this.runConnection(flow, grant.connectionCode, 'sign-in');
+        return;
+      }
+      const token: DeviceToken = grant;
       flow.token = token;
       this.update(flow, { status: 'working', stage: 'checking' });
       const check = await deps.checkProviderKey({
@@ -555,7 +576,11 @@ export class OrganizaOneLoginFlows {
     });
   }
 
-  private runConnection(flow: Flow, code: string): void {
+  private runConnection(
+    flow: Flow,
+    code: string,
+    origin: 'code' | 'sign-in' = 'code',
+  ): void {
     // Set once the fingerprints were confirmed: from there the library
     // enrols, and a store failure comes after the code's one use.
     let enrolling = false;
@@ -611,12 +636,12 @@ export class OrganizaOneLoginFlows {
       if (!this.live(flow)) return;
       flow.answer = undefined;
       const described = deps
-        ? deps.describeO1ConnectError(error, { stage: 'setup', code })
+        ? deps.describeO1ConnectError(error, { stage: 'setup', code, origin })
         : { message: errorMessage(error) };
       const codeWasSpent =
         enrolling && deps?.o1ConnectErrorCode(error) === 'store_failed';
       const again = () =>
-        this.restart(flow, () => this.runConnection(flow, code));
+        this.restart(flow, () => this.runConnection(flow, code, origin));
       if (described.unreadableSecretFile && !codeWasSpent) {
         flow.unreadableFile = described.unreadableSecretFile;
         flow.retry = again;
@@ -632,7 +657,11 @@ export class OrganizaOneLoginFlows {
       this.update(flow, {
         status: 'error',
         message: codeWasSpent
-          ? `${described.message} The code was used by this attempt and nothing was saved: make a new one.`
+          ? `${described.message} ${
+              origin === 'sign-in'
+                ? 'The code was used by this attempt and nothing was saved: sign in again.'
+                : 'The code was used by this attempt and nothing was saved: make a new one.'
+            }`
           : described.message,
         ...(retry ? { retry: true } : {}),
       });

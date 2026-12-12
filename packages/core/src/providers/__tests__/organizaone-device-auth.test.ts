@@ -90,6 +90,33 @@ describe('startDeviceAuthorization', () => {
     expect(auth).toEqual(started);
   });
 
+  it.each(['direct', 'tunnel'] as const)(
+    'sends the access the user chose: %s',
+    async (access) => {
+      const { fetch, calls } = scriptedFetch([
+        {
+          status: 200,
+          body: {
+            device_code: 'd',
+            user_code: 'u',
+            verification_uri: 'https://x/device',
+          },
+        },
+      ]);
+      await startDeviceAuthorization({
+        baseUrl: BASE,
+        deviceName: 'o1-code on BOX',
+        access,
+        fetch,
+      });
+      expect(calls[0]!.body).toEqual({
+        client_id: 'o1-code',
+        device_name: 'o1-code on BOX',
+        access,
+      });
+    },
+  );
+
   it('names a refused app and a rate limit with its wait', async () => {
     const refused = scriptedFetch([
       {
@@ -172,11 +199,101 @@ describe('pollDeviceToken', () => {
     });
     expect(waits).toEqual([5_000, 5_000, 10_000, 10_000]);
     expect(token).toEqual({
+      access: 'direct',
       accessToken: 'o1gw_abc',
       deviceId: 'dev-9',
       deviceName: 'o1-code-on-BOX',
       expiresAt: '2027-01-01T12:00:00.000Z',
     });
+  });
+
+  it('reads a direct answer by its access', async () => {
+    const { fetch } = scriptedFetch([
+      {
+        status: 200,
+        body: {
+          access: 'direct',
+          access_token: 'o1gw_direct',
+          token_type: 'Bearer',
+          device_id: 'dev-1',
+          device_name: 'o1-code-on-BOX',
+          expires_at: '2027-01-01T12:00:00.000Z',
+        },
+      },
+    ]);
+    const grant = await pollDeviceToken({
+      baseUrl: BASE,
+      authorization: started,
+      fetch,
+      sleep: fakeSleep().sleep,
+      now: () => 1_000_000,
+    });
+    expect(grant).toEqual({
+      access: 'direct',
+      accessToken: 'o1gw_direct',
+      deviceId: 'dev-1',
+      deviceName: 'o1-code-on-BOX',
+      expiresAt: '2027-01-01T12:00:00.000Z',
+    });
+  });
+
+  it('reads a tunnel answer as a connection code, with no token', async () => {
+    const { fetch } = scriptedFetch([
+      {
+        status: 200,
+        body: {
+          access: 'tunnel',
+          connection_code: 'o1gw2.abc',
+          fingerprints: ['3F9A-12C7', 'AB12-CD34'],
+          connection_expires_at: '2026-12-12T10:30:00.000Z',
+          device_id: 'dev-2',
+          device_name: 'o1-code-on-BOX',
+          expires_at: '2027-01-01T12:00:00.000Z',
+        },
+      },
+    ]);
+    const grant = await pollDeviceToken({
+      baseUrl: BASE,
+      authorization: started,
+      fetch,
+      sleep: fakeSleep().sleep,
+      now: () => 1_000_000,
+    });
+    expect(grant).toEqual({
+      access: 'tunnel',
+      connectionCode: 'o1gw2.abc',
+      fingerprints: ['3F9A-12C7', 'AB12-CD34'],
+      connectionExpiresAt: '2026-12-12T10:30:00.000Z',
+      deviceId: 'dev-2',
+      deviceName: 'o1-code-on-BOX',
+      expiresAt: '2027-01-01T12:00:00.000Z',
+    });
+    expect(grant).not.toHaveProperty('accessToken');
+  });
+
+  it.each([
+    ['no code', { access: 'tunnel', fingerprints: ['A'] }],
+    ['no fingerprints', { access: 'tunnel', connection_code: 'o1gw2.x' }],
+    [
+      'an empty fingerprint list',
+      { access: 'tunnel', connection_code: 'o1gw2.x', fingerprints: [] },
+    ],
+    [
+      'a token only',
+      { access: 'tunnel', access_token: 't', fingerprints: ['A'] },
+    ],
+    ['an unknown access', { access: 'other', access_token: 't' }],
+  ])('refuses a tunnel answer with %s', async (_name, body) => {
+    const { fetch } = scriptedFetch([{ status: 200, body }]);
+    await expect(
+      pollDeviceToken({
+        baseUrl: BASE,
+        authorization: started,
+        fetch,
+        sleep: fakeSleep().sleep,
+        now: () => 1_000_000,
+      }),
+    ).rejects.toMatchObject({ code: 'protocol' });
   });
 
   it('keeps a null expires_at for a device made before keys expired', async () => {
