@@ -1,0 +1,151 @@
+# Copyright 2026 o1-code contributors
+# SPDX-License-Identifier: LicenseRef-O1Code-Proprietary
+#
+# o1-code release, second half. The private source repository builds and
+# tries the release, attaches every asset to a DRAFT release here and then
+# dispatches this workflow with the tag, the draft's id and the SHA-256 of
+# the npm tarball it built. A draft triggers no workflow, so the dispatch is
+# the only way this runs.
+#
+# In the `npm` environment, after its required reviewer approves the run,
+# this workflow downloads the tarball from the draft, refuses it unless its
+# digest is the one the private build computed and it is the expected
+# package and version, publishes the GitHub release with the notes it
+# already carries, and then publishes the tarball to npm by trusted
+# publishing, with provenance (which needs a public repository). Re-running
+# is safe: the release is already published, and a version already on npm
+# is skipped. No token is stored anywhere.
+name: 'Publish'
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release tag, vX.Y.Z'
+        type: 'string'
+        required: true
+      release_id:
+        description: 'The id of the draft release that holds the assets'
+        type: 'string'
+        required: true
+      tarball_sha256:
+        description: 'SHA-256 of the npm tarball, as the private build computed it'
+        type: 'string'
+        required: true
+
+# One publish per tag at a time, never cancelled halfway.
+concurrency:
+  group: 'publish-${{ inputs.tag }}'
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  publish:
+    name: 'Publish ${{ inputs.tag }}'
+    runs-on: 'ubuntu-latest'
+    environment: 'npm'
+    timeout-minutes: 30
+    permissions:
+      # Reads the draft and its assets, then publishes the release.
+      contents: 'write'
+      # Trusted publishing and npm provenance.
+      id-token: 'write'
+    env:
+      TAG: '${{ inputs.tag }}'
+      RELEASE_ID: '${{ inputs.release_id }}'
+      TARBALL_SHA256: '${{ inputs.tarball_sha256 }}'
+      PACKAGE_NAME: '@organizaone/o1-code'
+      GH_TOKEN: '${{ github.token }}'
+    steps:
+      - name: 'Validate the inputs'
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a vX.Y.Z tag"
+            exit 1
+          fi
+          if ! [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::'$RELEASE_ID' is not a release id"
+            exit 1
+          fi
+          if ! [[ "$TARBALL_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::'$TARBALL_SHA256' is not a SHA-256 digest"
+            exit 1
+          fi
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      # registry-url points npm at the public registry for the publish below.
+      - uses: 'actions/setup-node@820762786026740c76f36085b0efc47a31fe5020' # v7.0.0
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      # The release must be the one the dispatch named and carry this tag.
+      # The tarball is read by asset id, which works while it is a draft.
+      - name: 'Download the tarball from the release'
+        run: |
+          release="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID")"
+          release_tag="$(jq -r .tag_name <<< "$release")"
+          if [ "$release_tag" != "$TAG" ]; then
+            echo "::error::Release $RELEASE_ID is for '$release_tag', not $TAG"
+            exit 1
+          fi
+          name="organizaone-o1-code-$VERSION.tgz"
+          asset_id="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .id' <<< "$release")"
+          if ! [[ "$asset_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::Release $RELEASE_ID has no $name"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/pack"
+          tarball="$RUNNER_TEMP/pack/$name"
+          gh api -H 'Accept: application/octet-stream' \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > "$tarball"
+          echo "TARBALL=$tarball" >> "$GITHUB_ENV"
+          echo "DRAFT=$(jq -r .draft <<< "$release")" >> "$GITHUB_ENV"
+
+      # The digest comes from the dispatch, computed by the private build from
+      # the tarball it tried. Anything else on the release is not published.
+      - name: 'Check the tarball'
+        run: |
+          actual="$(sha256sum "$TARBALL" | cut -d ' ' -f 1)"
+          if [ "$actual" != "$TARBALL_SHA256" ]; then
+            echo "::error::The tarball's SHA-256 is $actual, expected $TARBALL_SHA256"
+            exit 1
+          fi
+          manifest="$(tar -xzOf "$TARBALL" package/package.json)"
+          name="$(jq -r .name <<< "$manifest")"
+          version="$(jq -r .version <<< "$manifest")"
+          if [ "$name" != "$PACKAGE_NAME" ] || [ "$version" != "$VERSION" ]; then
+            echo "::error::The tarball is $name@$version, expected $PACKAGE_NAME@$VERSION"
+            exit 1
+          fi
+          echo "Built from commit $(jq -r '.buildMetadata.gitCommit // "unknown"' <<< "$manifest")"
+          # npm view prints nothing for an unpublished version of a published
+          # package, and fails with E404 while the package does not exist.
+          published="$(npm view "$PACKAGE_NAME@$VERSION" version 2>/dev/null || true)"
+          if [ -n "$published" ]; then
+            echo "ALREADY_ON_NPM=true" >> "$GITHUB_ENV"
+            echo "::warning::$PACKAGE_NAME@$VERSION is already on npm; the npm publish is skipped"
+          fi
+
+      # The release goes out first, with the notes the draft already carries,
+      # so the installers and the in-product updater find it as soon as the
+      # npm version appears. Publishing a draft creates its tag on the
+      # default branch.
+      - name: 'Publish the GitHub release'
+        if: "${{ env.DRAFT == 'true' }}"
+        run: |
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -F draft=false -f make_latest=true > /dev/null
+          echo "Published release $TAG"
+
+      # Trusted publishing: npm exchanges the job's OIDC token (id-token:
+      # write) for a short-lived publish credential, for this repository,
+      # publish.yml and the npm environment only. It needs npm 11.5.1 or
+      # later; Node 22 ships npm 10. A zero exit means the registry accepted
+      # the version; it can take several minutes more to show in `npm view`.
+      - name: 'Publish to npm'
+        if: "${{ env.ALREADY_ON_NPM != 'true' }}"
+        run: |
+          npm install -g npm@^11.5.1
+          npm publish "$TARBALL" --access public --provenance

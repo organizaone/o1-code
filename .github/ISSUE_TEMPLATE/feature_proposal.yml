@@ -1,0 +1,48 @@
+name: Feature proposal
+description: A change you would like to see in o1-code, from the user's point of view.
+labels: ['candidate']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For an open-ended idea or a question, start a discussion instead. Proposals are weighed by the maintainer; outside code contributions are not accepted.
+  - type: input
+    id: name
+    attributes:
+      label: Short name
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem it solves
+      description: One or two sentences, from the user's point of view.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence of value
+      description: Real usage, a request you heard, a pain you observed.
+  - type: input
+    id: origin
+    attributes:
+      label: Origin
+      description: Your own idea, or the product or project that inspired it, with a link.
+  - type: dropdown
+    id: mechanism
+    attributes:
+      label: Where it could live
+      description: Many features fit an extension mechanism without changing the core.
+      options:
+        - Not sure
+        - MCP server
+        - Skill
+        - Hook
+        - Command
+        - Agent
+        - Rule
+        - Output style
+        - Theme
+        - Model provider
+        - Core
