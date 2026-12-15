@@ -7,6 +7,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.45.1] - 2026-12-14
+
 ### Changed
 
 - The bundled o1-connect library now names S R R CHAGAS CONSULTORIA LTDA (OrganizaOne) as its
