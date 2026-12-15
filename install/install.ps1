@@ -18,7 +18,7 @@
 #
 # The layout is <root>\lib\o1-code (the program) and <root>\bin\o1-code.cmd
 # (a launcher). The program updates itself in that layout, so the launcher
-# must stay as packages/cli/src/ui/standalone-update.ts writes it.
+# must stay as the program's updater writes it.
 
 param(
   [string]$Version = $env:O1CODE_INSTALL_VERSION,

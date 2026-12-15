@@ -18,8 +18,7 @@
 #
 # The layout is <prefix>/lib/o1-code (the program) and <prefix>/bin/o1-code
 # (a launcher). The program updates itself in that layout, so the launcher
-# and the PATH block below must stay as packages/cli/src/ui/standalone-update.ts
-# writes them.
+# and the PATH block below must stay as the program's updater writes them.
 
 set -euo pipefail
 

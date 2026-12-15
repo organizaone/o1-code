@@ -9,6 +9,23 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The bundled o1-connect library now names S R R CHAGAS CONSULTORIA LTDA (OrganizaOne) as its
+  copyright holder. It works exactly as before.
+- The public documentation now covers the essentials only: installation, getting started,
+  providers and configuration, everyday commands, editor integrations and support, in English.
+
+### Fixed
+
+- The user documentation is back on the public repository, under `docs/`, so the links from
+  `/docs`, `/help`, the sign-in terms, the npm page and the VS Code companion open again. The
+  repository's README now covers providers, everyday commands and where to get help, and the
+  license and changelog links on the npm page and in the VS Code companion point at the right
+  files.
+
+## [0.45.0] - 2026-12-14
+
+### Changed
+
 - O1-Code is now distributed under the O1-Code License, a proprietary license: you may install,
   run and redistribute it unmodified, free of charge, for personal or commercial work. Versions
   0.44.0 and earlier remain under the GNU GPL version 3.
