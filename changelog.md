@@ -7,6 +7,19 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.50.0] - 2026-12-24
+
+### Added
+
+- The PIN or password lock can be set up without leaving the session: `/lock setup`, or `/lock` while
+  the lock is off. `/lock change` changes the PIN or password, and `/lock disable` turns the lock off
+  after a confirmation.
+
+### Fixed
+
+- A session that was already open when the lock was set up elsewhere reads the saved keys again after
+  one `/lock` and unlock. Before, it had to be restarted.
+
 ## [0.49.0] - 2026-12-23
 
 ### Changed
