@@ -7,6 +7,132 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.49.0] - 2026-12-23
+
+### Changed
+
+- `model.maxSessionTurns` now also applies to `o1-code serve` and the Web Shell. A prompt that reaches
+  the limit stops with a notice, and a Goal it stops is paused with the reason.
+- `/review` writes the review body in English only. It no longer adds a collapsed Chinese translation
+  when the pull request description has Chinese characters, which also happened with Japanese ones.
+  It also looks for blockers and Test Plan sections in English only.
+- The Web Shell no longer adds a Chinese translation to the pull request descriptions it drafts.
+- The notes the model receives about images, audio and video, and the built-in instructions for
+  describing, transcribing and reading them, are in English. They were in Chinese, so descriptions
+  could come back in Chinese. Files processed before are processed again the first time they are
+  used. Sessions recorded before still open and export as they did.
+- The DeepSeek setup links to the documentation in English.
+
+### Fixed
+
+- In `/settings`, Enter on a text option opens the field with the current value. It opened empty, so a
+  second Enter erased what was saved. Ctrl+C closes the screen without resetting the selected option;
+  Ctrl+L still resets it.
+- Provider keys saved in o1-code no longer reach the commands the agent runs, the hooks or the MCP
+  servers. Variables you set yourself still do. If a hook or an MCP server needs a saved key, name it in
+  its own `env`.
+- File searches no longer follow a link inside the project to files outside it without asking. The
+  result says how many files were left out.
+- Text that reaches a field in `/settings` several characters at a time, as over a slow connection, is
+  no longer saved in reverse order, and a number typed that way keeps all its digits.
+- The tabs and the heading of the agents panel appear in Russian, German, Japanese, French and Catalan.
+  They showed English text such as `Agent summary`.
+- Formulas inside Mermaid diagrams are no longer cut off at the edges in the VS Code extension.
+- Resizing the terminal while a command runs no longer sends its live output again when there is
+  nothing new.
+- The O1 mark shows at the top of the Web Shell sidebar again. Before, there was an empty space in its
+  place.
+- In the Web Shell, loading older messages no longer makes the conversation jump to the end and back.
+  If you were reading the end, you return to it when the load finishes.
+- Changing the language updates the command descriptions in the Web Shell sessions already open.
+  Before, they changed only in the next session.
+- An extension that has its texts only in a regional variant, such as `pt-BR`, shows them when the
+  language is Portuguese. Before, it showed English.
+- In Portuguese, the labels for MCP servers and tools, extensions, API keys and other items that
+  still showed in English are translated.
+- The hidden `._` files that macOS adds to archives and external disks are no longer loaded as
+  commands, agents or rules.
+- Files with accents in their names keep them when an extension or skill is installed from a `.zip`
+  made on macOS. Before, `olá` became `ol├í`.
+- On Windows, the file search and the content search filter accept paths written with backslashes,
+  such as `src\components\*.tsx`. They found nothing before.
+- In the default approval mode, the file search asks before a pattern such as `../*.json` leaves the
+  project folder. The content search filter does the same when ripgrep is not available.
+- The content search filter accepts absolute paths. They matched nothing before.
+- The end of a long answer no longer disappears for a moment in the terminal when the answer
+  finishes. If you scrolled up a little, the view stays where you left it. Before, it could move to
+  the end.
+- When your plan does not include remote sessions, `/rc` links to the account page at its current
+  address, `https://api.organizaone.com/account`. It linked to an address that no longer exists.
+
+### Removed
+
+- `api.organizago.com` is no longer recognized as the OrganizaOne gateway, because the domain is being
+  given up. If your settings still use it, connect again with `/auth`, so that your key is not sent to
+  whoever registers the domain next.
+- The check on destructive commands no longer takes Chinese words in your message as a request to
+  discard work or destroy a stack. It recognizes the English ones, as before.
+- In a diagram drawn in the terminal, branches labeled 是 and 否 are no longer reordered. They
+  appear in the order they were written.
+- Simplified and Traditional Chinese are no longer interface languages. The terminal, the Web Shell
+  and the VS Code extension show English when Chinese is configured, and the Web Shell, now in
+  English only, no longer has a language picker. The model still answers in any language you ask for,
+  and Chinese, Japanese and Korean text is typed and displayed as before.
+- A language pack of your own, in `~/.o1-code/locales/zh.js` or `zh-TW.js`, still works for the
+  language in its name.
+- In the Web Shell, `/language ui` now changes the language of the terminal and of command replies,
+  not of the page.
+- When you embed the Web Shell, the `language`, `onLanguageChange` and `onLanguageResolved` props, the
+  `WebShellLanguage` type and the `setting:language` option are gone.
+- `POST /language` and `POST /session/:id/language` no longer accept `zh` and `zh-TW`.
+- The Web Shell button that translated the model's thinking into Chinese.
+
+### Security
+
+- Updated the third-party packages with known vulnerabilities. The two that mattered most: starting
+  an MCP server on Windows through a `.cmd` or `.bat` file could run an injected command, and a
+  crafted archive could write outside its folder or exhaust the memory when installing an extension.
+- Installing an extension, or updating a standalone install, now stops with an error when the archive
+  has an entry that cannot be extracted safely. Before, that entry was left out without a warning.
+
+## [0.48.0] - 2026-12-19
+
+### Added
+
+- Lock O1-Code with a PIN or a password. `o1-code lock setup` encrypts the keys and tokens O1-Code
+  saves, and from then on it asks for the PIN each time it starts. `/lock`, or
+  `security.lock.idleMinutes`, locks the screen of a running session. Remote control (`/rc`) keeps
+  working and can send `/lock`. With no terminal to ask in, O1-Code stops with exit code 78.
+
+## [0.47.0] - 2026-12-16
+
+### Added
+
+- The sessions panel (`/agents`, `/sessions`) shows how big each session is, so a long
+  conversation is easier to tell from a short one with a similar title. The list has a size column
+  with the saved conversation's size, such as `48 KB` or `1.2 MB`, and the selected session's
+  details add how many messages it has and how many tokens its context held on the last turn. On
+  narrower terminals the column steps aside for the title, and the details keep the size.
+
+### Fixed
+
+- The session list opened by `o1-code --resume` and the summary shown when you exit now use your
+  theme's background, like the rest of the full-screen interface. Before, they showed the
+  terminal's own background under the theme's text colors, so a light theme in a dark terminal (or
+  the reverse) left the text hard or impossible to read.
+
+## [0.46.0] - 2026-12-15
+
+### Added
+
+- `o1-code remote-serve` runs a session that only the OrganizaOne remote chat drives, for a cloud
+  workspace with no one at a terminal. It draws no interface and is configured by the environment
+  (`O1_GATEWAY_URL`, `O1_GATEWAY_KEY` or `O1_GATEWAY_KEY_FILE`, `O1_SESSION_ID`,
+  `O1_SESSION_NAME`) plus `--model` and `--approval-mode`; the token is never saved anywhere.
+  Every question goes to the chat, the same `O1_SESSION_ID` resumes the saved conversation, a JSON
+  status line on stdout tells the supervisor what it is doing, and the exit code says why it
+  stopped.
+
 ## [0.45.1] - 2026-12-14
 
 ### Changed
