@@ -7,6 +7,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.53.0] - 2026-12-26
+
+### Added
+
+- `/model` and "Edit model list" show where each OrganizaOne model comes from: models are grouped by who
+  serves them, by subscription or by API, with readable names and the context of each one. Tabs for
+  subscription, API and each provider (`←→`) and a search (`/` in `/model`) narrow the list, and the
+  highlighted model shows its origin and full id. This needs a gateway that reports the origin; with an
+  older one, both screens stay as they were.
+
+### Changed
+
+- In the new `/model` list, `Tab` changes the reasoning effort, because `←→` now switch tabs. While
+  `/model` is open, `Shift+Tab` no longer changes the approval mode.
+- Claude Haiku 5.5 through the OrganizaOne gateway uses 200 thousand tokens of context when it is paid by
+  token, because larger prompts cost more there, and the context the gateway reports when it comes from a
+  subscription. A `contextWindowSize` you set still applies, up to the real window. The exception is
+  1 million by API in a list saved by an earlier version or while the model came from a subscription,
+  because it may have been saved without you asking: to use 1 million by API, save the list again in
+  "Edit model list" and then set `contextWindowSize` to `1000000`.
+
 ## [0.52.0] - 2026-12-26
 
 ### Added
