@@ -97,6 +97,12 @@ A copy of `~/.o1-code` (a backup, a synced folder, a lost disk) opens nothing wi
 system's store. A program running as your user while your session is unlocked can still reach
 the store, so treat your user account as the boundary.
 
+Secrets in the output of a command, such as known tokens, private keys, passwords in URLs and
+variables like `DB_PASSWORD`, are hidden before the output reaches the model, the session history or
+the saved output files. Your terminal still shows the output as it is while the command runs. A secret
+that is encoded or has an unknown format can still get through. To turn this off, start O1-Code with
+`O1CODE_DISABLE_SHELL_REDACTION=1`; a project cannot turn it off for you.
+
 ## Security notes
 
 - Don't commit API keys to version control.

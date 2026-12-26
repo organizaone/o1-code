@@ -7,6 +7,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.52.0] - 2026-12-26
+
+### Added
+
+- Secrets in the output of a command are hidden before the output reaches the model, the session history
+  or the saved output files: known tokens, private keys, passwords in URLs, and variables such as
+  `DB_PASSWORD` or `API_KEY`. Commit hashes stay. To turn this off, start o1-code with
+  `O1CODE_DISABLE_SHELL_REDACTION=1`; a project cannot turn it off for you.
+
+### Fixed
+
+- When a model from an OpenAI-compatible provider declines a request, o1-code shows the explanation it
+  gives. Before, the answer looked empty and o1-code tried again.
+- A tool call no longer fails when the model sends `null` for an optional argument. o1-code treats it as
+  left out. A required argument still gives an error.
+- o1-code notices that a file changed even when the change kept its size and modification date, and
+  reads it again before editing. Changing only the file's permissions also asks for a new read.
+
 ## [0.51.0] - 2026-12-26
 
 ### Added
