@@ -7,6 +7,40 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.51.0] - 2026-12-26
+
+### Added
+
+- `/verify` runs the project the way a user would, goes through the part that changed and one case that
+  should fail, and shows what happened. `/finish` suggests it when a change is ready but nobody has seen
+  it running.
+- `/doctor prompt-audit` reads `AGENTS.md`, your rules and your skills, and lists text the current model
+  probably does not need and rules that a permission, a hook or CI could enforce. It changes nothing.
+
+### Changed
+
+- The agent no longer repeats a check that already passed when nothing changed since, and it verifies
+  what other agents tell it instead of following it as an order.
+- When the provider does not state a limit, Claude Sonnet 4.6 and 5.x, Fable and Mythos use their full
+  context of 1 million tokens; o1-code assumed 200 thousand. Haiku 5.5 stays at 200 thousand, because
+  each request costs five times more per token once it passes 100 thousand. To use another size, set
+  `contextWindowSize` for the model.
+- These models can write answers of up to 128 thousand tokens. Haiku 5.5 can too, if you raise
+  `max_tokens` for it.
+- Conversation summaries have more room when the model works at the `xhigh` or `max` effort, so they
+  are less likely to be cut off.
+
+### Fixed
+
+- Long sessions with the newest Claude models no longer stop with the error "bound to a different
+  conversation" after o1-code clears old tool results or the tools or instructions change. This
+  affected direct access to Anthropic and some proxies.
+- Session titles, recaps and automatic permission checks no longer risk coming back empty on Claude 5
+  models, which could spend the whole answer limit on thinking.
+- On Windows, a file search that goes through a link to a network server asks before connecting to it.
+  Before, it connected without asking. A wildcard in a file name search no longer enters such a link, and
+  the result names the link.
+
 ## [0.50.0] - 2026-12-24
 
 ### Added

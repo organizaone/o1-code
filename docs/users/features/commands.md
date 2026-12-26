@@ -77,6 +77,7 @@ Type `/` in the prompt to see every command available in your session, or run `/
 | `/simplify` | Review recent changes and apply safe cleanups           | `/simplify`              |
 | `/commit`   | Commit changes one logical unit at a time; never pushes | `/commit`                |
 | `/finish`   | Run the build, lint and tests of the change             | `/finish`                |
+| `/verify`   | Run the project as a user would and show the result     | `/verify`                |
 
 ### Side question and second opinion
 
