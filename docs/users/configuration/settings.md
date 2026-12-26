@@ -214,6 +214,7 @@ listed in [Authentication](./auth.md).
 | `O1CODE_UNATTENDED_RETRY`         | `true` keeps retrying capacity errors in unattended runs                  |
 | `O1CODE_USAGE_STATISTICS_ENABLED` | `false` turns usage metrics off                                           |
 | `O1CODE_ERROR_REPORTS_ENABLED`    | `false` turns error reports off                                           |
+| `O1CODE_DISABLE_SHELL_REDACTION`  | `1` stops hiding secrets in command output; ignored in a project's `.env` |
 | `DO_NOT_TRACK`                    | Any value other than empty or `0` turns both off                          |
 | `NO_COLOR`                        | Any value disables color output                                           |
 | `DEBUG`                           | `1` enables verbose debug logging                                         |
