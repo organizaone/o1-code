@@ -157,7 +157,7 @@ Review {{args}} against these standards:
 | Syntax       | Effect                                                          |
 | ------------ | --------------------------------------------------------------- |
 | `{{args}}`   | Replaced by what you type after the command                     |
-| `@{path}`    | Replaced by the content of a file                               |
+| `@{path}`    | Replaced by the content of a file inside the workspace          |
 | `!{command}` | Replaced by the output of a shell command, after you confirm it |
 
 Without `{{args}}`, what you type is appended to the end of the prompt.

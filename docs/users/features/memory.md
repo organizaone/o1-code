@@ -78,7 +78,7 @@ O1-Code refuses to save anything that looks like a credential, and treats memory
 
 ### Periodic cleanup
 
-O1-Code periodically goes through its saved memories to remove duplicates and outdated entries. This runs in the background, and your session continues normally. Run `/dream` to do it now.
+O1-Code periodically goes through its saved memories to remove duplicates and outdated entries. This runs in the background, and your session continues normally. Memories it merges or finds stale move to `memory-trash/`, next to the memory folder, and moving a file back restores it. Run `/dream` to do it now in the conversation; it deletes files directly.
 
 ### Turning it on or off
 
