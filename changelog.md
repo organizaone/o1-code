@@ -7,6 +7,237 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.54.0] - 2026-12-27
+
+### Changed
+
+- On providers you configure by URL, the next-step suggestion after each response sends a short transcript
+  of the recent conversation, up to about 12,000 characters, instead of its last 40 entries with all the
+  tool output. In long sessions, or with a fast model, those entries missed the provider's prompt cache
+  and were charged in full. A short conversation on a model that runs without thinking still reads the
+  cache, and `ui.enableCacheSharing` turns that off.
+- Session files are smaller. The usage metrics saved in them no longer repeat the arguments of each tool
+  call and the text of each answer, which o1-code never read back. The conversation itself is saved as
+  before, and sessions from earlier versions still resume. The arguments of tool calls made inside a
+  code-mode script are no longer in the file; the script itself is.
+- The automatic memory cleanup moves the memories it merges or finds stale to a trash folder,
+  `memory-trash/` next to the project's memory folder, instead of deleting them. It had no way to delete a
+  file, so it could leave duplicates behind or empty a file and lose its content; it can no longer empty
+  one. Each cleanup has a dated folder that keeps the original paths, so moving a file back restores it, and
+  a message says how many memories were moved and where to. The earlier version of a memory the cleanup
+  rewrites is kept there too, even when the cleanup fails or is cancelled. Pinned memories, links and files
+  that changed during the cleanup stay in place, a cleanup that fails or is cancelled moves nothing, and the
+  trash is never emptied automatically. `memory.enableManagedAutoDream` turns the cleanup off. `/dream` runs
+  in the conversation and still deletes files directly.
+- An idle session no longer runs git every 5 seconds to update the changed lines in the footer. After a
+  minute in which you did not use the session and nothing ran in it, including background tasks, the
+  count stops updating. It is read again as soon as you press a key, click, use the session by remote
+  control, return to the terminal (where the terminal reports it) or switch branch. A branch switched
+  in another terminal still appears within about 5 seconds.
+- Sessions in VS Code, and in other editors that run o1-code directly, no longer make a model request
+  after each response for a next-step suggestion that the editor never showed. The terminal and the Web
+  Shell keep their suggestions. An editor extension that does show them must now declare it when it
+  connects; the serve protocol page says how.
+- On providers you configure by URL, a failing request is no longer repeated by two layers at once. With a
+  persistent error 500 you see the error after 7 tries; it was 28 with the `openai` protocol and 21 with
+  `anthropic`. HTTP 408 and 409 still get a few quick tries, and a `Retry-After` header is followed on 408,
+  409, 429 and 5xx, up to 60 seconds except on 429 and 503. `maxRetries` no longer multiplies the tries of a
+  turn. It still sets how many more rounds the turn gets while the provider answers 429 or 503, and the
+  repeats of single requests, such as context compression, permission checks, session titles, prompt hooks
+  and embeddings.
+- `@{path}` in a custom command reads only files inside the workspace when the path is relative, as it
+  already did for absolute paths, and `@{folder}` leaves out files that link to outside it. For a file
+  elsewhere, add its folder with `/directory add`. `/learn` says so too when a video is outside, instead of
+  treating the path as text.
+
+### Fixed
+
+- Browser pages on an origin allowed with `--allow-origin` can now make the `PUT` requests of
+  `o1-code serve`, such as turning an extension on or off. The browser refused them before.
+- In `/auth`, `Esc` while signing in to OrganizaOne or while using a device code goes back one step. It
+  went back two, or left an empty dialog.
+- Two quick arrow presses, or a held arrow, no longer lose a step in the lists that follow the highlighted
+  row, such as the provider, theme and settings scope lists.
+- A network failure or an error at the sign-in server no longer deletes the saved sign-in of an MCP server:
+  only the server's answer that the sign-in is no longer valid does, and two renewals at the same time no
+  longer lose it. MCP servers where o1-code registers itself now renew an expired sign-in instead of asking
+  you to sign in again, except those that give o1-code a client secret, which still ask. A renewal that
+  gets no answer stops after 10 seconds and asks you to try again, not to sign in. When a saved
+  sign-in cannot be deleted, `o1-code mcp remove` says so and exits with code 1, and `/mcp` and the Web
+  Shell show the failure.
+- The message box of the Web Shell no longer takes Ctrl-Space, or Alt-` and Alt-i on macOS, to open a menu
+  that was always empty: these keys reach the browser and the system.
+- Errors that happen in the background now appear in the conversation. An invalid `.lsp.json`, a language
+  server or MCP server that could not be reloaded, a model provider edit that could not be applied to the
+  model in use and an unexpected internal error were recorded, but nothing showed them, so an edit seemed
+  to have no effect. The same message repeated in a row appears once.
+- With language servers turned on, a change to `.lsp.json` takes effect in the running session. Every valid
+  edit failed before reaching the servers, and nothing said so.
+- The terminal interface uses less CPU while an answer streams, because a line that did not change is no
+  longer processed again on every frame.
+- `o1-code mcp add`, `o1-code mcp remove`, `/import-config`, "Always allow", `/permissions` and MCP servers or
+  hooks changed from an editor no longer replace environment references such as `$TOKEN` with their values.
+  Earlier versions could write a secret in clear text this way. Check `mcpServers`, `hooks`, `permissions`
+  and `context.includeDirectories` in `~/.o1-code/settings.json` and in the project's
+  `.o1-code/settings.json`, put the reference back, and replace the secret if the file was shared.
+- Adding a rule or a directory in `/permissions` writes only that entry to the settings you chose. Before, it
+  also copied there the entries of your other settings files; those stay until you delete them. Deleting a
+  rule that is in both the user and the project settings now removes it from both.
+- In the home directory, "Always allow" and `/directory add` no longer replace your lists of rules and
+  directories.
+- Updating an extension inside a project with its own values for the extension's settings no longer saves
+  them, secrets included, as your user settings. If you did this before, check the user values with
+  `o1-code extensions settings list <name>`.
+- When a project's `.o1-code/settings.json` has invalid JSON, o1-code tells you that it reset the file and
+  where the copy is. In interactive mode you can also exit and restore it.
+- `/mcp` opens the server that is highlighted. When servers came from more than one place, for example
+  `--mcp-config` and the workspace settings, Enter could open another one, and Disable or Authenticate
+  acted on it.
+- With the focus on a running command, Ctrl with an arrow, Home, End, Delete or another named key no longer
+  sends a control letter to it. Ctrl+Down, for example, sent end-of-input and could close the program.
+- Text such as `$$` or `$&` is no longer changed in the arguments of a custom command, where it could break
+  the quoting of a shell command, or in the `permissions.autoMode` hints and environment lines.
+- `UserPromptExpansion` hooks also run when you type several skills in one message, such as
+  `/feat-dev /review`, so a hook that blocks or adds context is no longer skipped. The hook's matcher sees
+  the names joined by spaces, so `^review$` does not match that message. Esc while the skills load cancels it.
+- `/context detail` shows the breakdown in non-interactive mode and in editors, instead of "Command executed
+  successfully."
+- When the only `@` reference in a message is a deleted media file that o1-code remembers, the model is told
+  that the file is gone and how to recall what was learned from it.
+- A remote session (`/rc` and `o1-code remote-serve`) no longer ends for good when the gateway, or a proxy in
+  front of it, answers a reconnection with a temporary error such as 502 or 504, as during a restart. The
+  terminal keeps trying until the gateway is back. `o1-code remote-serve` also tries again when it starts
+  and the answer is a timeout (408).
+- Leaving remote mode while the terminal is reconnecting no longer brings the session back online.
+- `/forget` removes only the memory you asked for when the file has Windows line ends. Before, it deleted
+  the whole file with every other memory in it. A memory file that o1-code cannot read is now left as it is
+  and named in the answer.
+- In an agent team, a task made dependent on one that is already completed is free to start. Before, it
+  stayed blocked forever. Tasks that were already stuck this way are picked up too.
+- Cancelling a turn stops a tool run through `tools.callCommand`, together with the processes it started.
+  Before, it kept running and the turn waited for it.
+- Extracting keyframes again into the same folder no longer returns an image from the earlier extraction
+  with a new timestamp.
+- Requests with thinking no longer fail with error 400 when the thinking budget is not below the output
+  limit. This happened to models o1-code does not know and to older Claude models on Anthropic-compatible
+  providers, and to Claude Opus 4.6 with a `budget_tokens` you set. The budget is lowered to at most three
+  quarters of the output limit, so there is room for the answer, and thinking is left out when that is
+  less than the 1,024 tokens it needs.
+- A model that writes its tool calls as text can create and edit JSON files. The content was read as an
+  object instead of text, and the call failed.
+- Going back to a model set by command line or environment variables no longer sends it the custom headers,
+  `extra_body` and other generation settings of the model you left.
+- When a connection to a provider fails or is interrupted, the message shows the real cause. In some cases
+  it was `Value of "this" must be of DOMException`.
+- On macOS, the sandbox started with `O1CODE_SANDBOX_PROXY_COMMAND` receives the proxy variables. Before,
+  only a proxy already set in your shell reached it, and its network calls failed.
+- Over ACP, the TypeScript SDK keeps the scope when it reads or deletes an agent, and updating an agent and
+  turning a tool on or off work. Before, a delete could remove the project agent instead of yours, and
+  gave an error even when it worked. Deleting an agent that does not exist succeeds, as over REST.
+  Updating an agent needs a server from this version, covers the description, the prompt, the tools and
+  the model, and refuses the whole request when one of them is not valid. With an older server, reading an
+  agent with a scope gives an error if the server answers with the agent of the other scope.
+- The TypeScript SDK shows the commands you ran with `!`, and their output, when it turns a transcript into
+  Markdown, HTML or plain text. Before, they were left out.
+- Closing VS Code while o1-code is connected to it no longer leaves the connection file behind.
+- In the Web Shell, the memory panel no longer lets you save over a memory file it could not read whole,
+  which replaced the file with only what you had typed. This includes an existing global file, which the
+  panel still cannot open, and any file while the list of memory files is loading or could not be loaded.
+- In `stream-json` sessions, a monitor event whose response fails gives one error result instead of two.
+- `/review` keeps the record of a local review where it belongs in the first review of a repository. A
+  cache folder that did not exist yet was taken for a file, so the next rounds could not use it.
+- `/review` no longer drops a blocker that someone reported on a pull request when the sentence has a word
+  such as "now", "note" or "node" before it, as in "now the build is still broken". Those words were read
+  as "no".
+- Plugins in the Claude format whose `plugin.json` gives `mcpServers` as the path of a file load the
+  servers in that file. When the file had the usual `mcpServers` wrapper, they were lost without a
+  message. Reinstall an affected plugin to get its servers.
+
+### Security
+
+- A workflow script could reach objects of o1-code's own process through some of the values and errors
+  the two exchange, and from there act with your account's permissions. The known ways are closed: the
+  two now exchange text, numbers and other simple values, and objects are copied. This separation guards
+  against accidents and ordinary code; it is not a security boundary against a script written to break
+  out. Workflows are off by default; running `/review`, also when the model runs it, turns them on for
+  the session.
+- A workflow script that uses `import()` is refused before it starts, and `eval` and `new Function` no
+  longer work in one. The `stack` of an error is empty there.
+- Some `Read`, `Edit` and `WebFetch` deny and ask rules were not applied to shell commands written with
+  certain options, because o1-code took the file or the URL for the value of the option. Search, file
+  viewing, comparison, copy and download commands were affected, and so were commands started through
+  `nice`, `env` and similar, commands given by their full path, and redirects written without a space.
+  Commands that only read could run without asking; the others still asked, unless the approval mode or
+  an allow rule let them through. The rules now apply in these cases, also to files named by an option,
+  such as a list of patterns or a file to upload. They still do not see files matched by a glob or a
+  brace expansion, paths held in a shell variable, a denied file inside a folder that is searched
+  recursively, or a command started inside another one, such as `sudo sh -c` or `xargs`.
+- `--safe-mode` no longer loads a project, user or extension skill when it is asked for by name. Only the
+  built-in skills are available there, as documented.
+- With the `openai` protocol, an API key and no base URL, requests go to OpenAI, the default of that
+  protocol. They were going to DashScope, with your key. If the model belongs to another provider, such as
+  `qwen3.8-max` or `deepseek-chat`, nothing is sent, and a message asks for the address of the provider,
+  in `OPENAI_BASE_URL` or in the model's `baseUrl`. The same goes for a model in `modelProviders`
+  with no `baseUrl`, when you select or use it.
+- With global scope off, the o1-code MCP bridge no longer changes or deletes one of your user-level agents
+  when the request leaves the scope out.
+- On Windows, opening a proposed change in VS Code, VSCodium, Windsurf, Cursor, Trae or Zed works when the
+  file name or the temporary folder has a space, and special characters in a file name, such as `&`, no
+  longer reach the command shell. The same goes for a file that a dialog opens in VS Code or VSCodium,
+  such as a memory file.
+- In `o1-code serve`, the check that keeps git commands inside the session's folder no longer misses the
+  lines after `<<<`, or after a `<<` inside quotes, a comment or arithmetic. It also reads the text a
+  heredoc gives to a shell, and the `$(…)` inside a heredoc. When the program that reads a heredoc is not
+  one known to take it as data, such as `cat`, `git`, `gh`, `python3` or `ssh`, a git command in the text
+  that points to another folder is refused.
+- Permission rules cover folders with parentheses, brackets or braces in the name, such as `(auth)` and
+  `[id]` in a Next.js project. Before, a rule on such a folder could miss it and apply to another one,
+  and so could the rule that "Always allow" saved. Rules that use these characters as a glob still work.
+  A rule saved by an earlier version now covers its folder, but may still cover the other one too: remove
+  it in `/permissions` and allow again to narrow it. Rules also work when the project's own path has these
+  characters.
+- Whether a path is inside the workspace is checked on disk each time, instead of reusing an answer from
+  earlier in the session that may no longer be true. Auto mode uses this check to approve edits.
+- Permission rules for the monitor tool check the command that a shell wrapper such as `bash -c` really
+  runs. For some ways of writing the wrapper, they checked other text. When the command cannot be told for
+  sure, the monitor and shell tools no longer treat it as read-only, so it is not approved on its own.
+- Shell commands are split into words as bash does it when permissions are checked: only at spaces, tabs and
+  line breaks. A no-break space, a lone carriage return and similar characters are part of the word, so a
+  rule or the read-only check no longer sees another command than the one that runs. A command with such a
+  character outside quotes asks, unless a rule allows it.
+- A comment in a shell command ends with its line when permissions are checked. A backslash or an open quote
+  in the comment no longer joins the next command to it, and deny rules read a command that continues on the
+  next line as one line.
+- Windows line ends (CRLF) in a shell command become LF before it is checked and run, so the checks and the
+  shell read the same text. A command that must write a carriage return has to spell it, as in
+  `printf 'a\r\n'`.
+- HTTP hooks never reach the AWS metadata address over IPv6, even with
+  `security.allowPrivateNetworkHooks` on.
+- The shell tool judges a command that goes through a shell wrapper, such as `bash -c`, by everything it
+  runs. Before, only the script inside the wrapper counted when deciding whether to ask, so such a command
+  could run without asking. Read-only commands inside a wrapper still run without asking, except when
+  environment variables are set before it, the shell is not in a system folder, or the wrapper is
+  PowerShell or cmd. The monitor tool, also in plan mode and in read-only agents, and the background
+  memory agents follow the same check.
+- The shell and monitor tools ask about a heredoc that also writes a file or runs a command that is not
+  read-only. Before, some of these ran without asking.
+- Deny and ask rules such as `Bash(rm *)` also apply to the commands a shell wrapper runs, one inside
+  another included and whatever its options, in the shell and monitor tools. Before, a deny rule on a
+  wrapped command only asked, and YOLO mode ran it. A command in more than four wrappers always asks.
+  They also apply to what runs after a heredoc or inside its text.
+- In the monitor tool, an allow rule for the script of a wrapper no longer covers a wrapper that runs more
+  than its script, such as one with environment variables before it. That takes a rule for the wrapper too.
+- "Always allow" on a command that starts a shell, such as `bash --rcfile x -c 'ls'` or `bash build.sh`,
+  saves a rule for that exact command, `Bash(=…)`, instead of `Bash(bash *)`, which allowed any script.
+  When the command is too long for a rule, the option is not shown. Rules already saved still work.
+  Written by hand, `Bash(=…)` and `Monitor(=…)` also work in the `deny` and `ask` lists. They are compared
+  with the whole command, never with a part of it, and `/permissions` describes them in words.
+- `Read`, `Edit` and `WebFetch` rules see the commands after a heredoc however its end word is written. When
+  the end of the heredoc cannot be told for sure, these rules ask.
+- The saved sign-in of an MCP server is used only at the address where you signed in. Before, a server
+  whose address changed under the same name received the access token of the old one. If you change the
+  address, o1-code asks you to sign in again; if you change it back, the old sign-in still works.
+
 ## [0.53.0] - 2026-12-26
 
 ### Added
