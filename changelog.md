@@ -7,6 +7,39 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.57.1] - 2026-12-28
+
+### Changed
+
+- The VS Code extension takes less than half the memory in a chat: about 270 MB instead of 580 MB after five
+  messages, measured on a Mac with the o1-code processes behind the chat. Those processes use a little more
+  processor time in exchange.
+- The VS Code extension loads about four times faster when VS Code opens. It loaded all of o1-code's core on
+  every start; it now loads only the parts it uses.
+- The VS Code extension package is about 38% smaller on a Mac and has about 440 files instead of about 1,900.
+  It leaves out files the extension never used and carries its own o1-code as a single compressed file,
+  unpacked in under a second the first time a chat opens after an install or an update. It still needs no
+  download.
+- The extra o1-code process that the VS Code extension starts to check your sign-in now stops right after
+  the check, so its `SessionEnd` hooks run when the chat opens, not when it closes. `/account` starts one for
+  a moment.
+
+### Fixed
+
+- On Windows, `o1-code update` stopped with `EPERM: operation not permitted, rename` when an antivirus or
+  another program still had a downloaded file open. It now tries again for a few seconds and then copies the
+  files instead of moving the folder. The fix is in the updater itself, so a computer where the update fails
+  needs one `npm install -g @organizaone/o1-code@latest` to get it.
+- In `/sessions`, a session whose first message has several lines stays on one row of the list. Line breaks in
+  it used to split the row and push the panel out of shape.
+- `/sessions` no longer blinks every five seconds: the screen is redrawn only when something in it changed,
+  without being cleared first.
+- Typing the argument of a command such as `/rename` or `/cd` no longer flashes "Loading suggestions..." at
+  each key, which hid the rows around the input and brought them back. The message appears only when the
+  suggestions take longer than a fraction of a second.
+- When the terminal disappears while a session is open, o1-code runs its exit cleanup, `SessionEnd` hooks
+  included. On macOS, it could stop with an error before the cleanup.
+
 ## [0.57.0] - 2026-12-28
 
 ### Added
