@@ -7,6 +7,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.57.2] - 2026-12-28
+
+### Fixed
+
+- With a PIN or password set, the screen that asks for it when o1-code starts, and `o1-code lock setup`, now
+  paint the theme's background too in the full-screen layout, the default. They used the theme's text colors
+  over the terminal's own background, so a light theme in a dark terminal, or the reverse, was hard to read.
+- `o1-code lock setup` now uses the theme from your settings. It always used the dark theme's colors.
+
 ## [0.57.1] - 2026-12-28
 
 ### Changed
