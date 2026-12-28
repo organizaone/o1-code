@@ -7,6 +7,34 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.56.0] - 2026-12-28
+
+### Changed
+
+- With the OrganizaOne gateway, next-step suggestions, tool labels, session titles and compaction start
+  sooner. Before each of them, o1-code asked the gateway whether it accepts that kind of request, which took
+  up to about 0.7 seconds; it now remembers the answer for five minutes. Limits and quota are still read
+  fresh, and a blocked key still stops working at once.
+- While an answer arrives, the spinner, the token counter, the elapsed time and the text now change together,
+  every 80 ms, instead of each redrawing the terminal on its own. The terminal is redrawn about half as
+  often, and the text comes in slightly larger pieces.
+- On macOS and Linux, o1-code installed with npm no longer keeps every version it updated to, about 120 MB
+  each. After an update, and at most once a day after a start, it deletes the old ones in the background. It
+  keeps the current version, the one before it, those that were current in the last seven days and any version
+  that an open session uses. While an `o1-code serve` started by an earlier release runs, nothing is deleted
+  until you restart it. On Windows, old versions stay.
+- o1-code runs as one process instead of three, so a session that starts directly, such as with `--resume` or
+  `-m`, opens sooner and no longer keeps about 210 MB in idle copies. On Windows, and with Node before
+  22.15, a project with a `.env` file, `env` values in the settings or `advanced.autoConfigureMemory` still
+  uses a second process.
+
+### Fixed
+
+- With folder trust on, trusting a folder restarts the session when you start with plain `o1-code`. Before,
+  the program closed.
+- An invalid sandbox setting, such as `O1CODE_SANDBOX=foo`, reports its error once. Before, o1-code kept
+  starting again with the same error.
+
 ## [0.55.0] - 2026-12-27
 
 ### Fixed
