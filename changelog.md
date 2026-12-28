@@ -7,6 +7,52 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Fixed
+
+- In `/settings`, a setting that needs a restart and was reset with Ctrl+L stays reset when you change another
+  setting before you press `r`. Before, the old value came back and was saved again. The reset also goes to
+  the settings where you made it, user or workspace: after Tab, `r` applied it to the other ones.
+- `ui.statusLine.hideContextIndicator: true` hides the context usage in the footer, as documented. Before, the
+  footer showed `0% ctx` whenever the status line had nothing to show.
+- The prompt for a secret setting of an extension shows its whole hint, "Enter sensitive value...". The cursor
+  replaced the first letter.
+- A commit message or a pull request text given as a heredoc inside `$(…)` is no longer refused when one of
+  its lines starts like a command that a `Bash` rule denies. Text that goes to a shell is still checked.
+- Two sessions that save settings at the same time keep both changes. Before, one of the changes was lost, and
+  the file could be left missing or with invalid JSON.
+- A session that saves settings, such as when you switch models, writes only what changed. Before, it could
+  put back the old value of a setting, or drop a permission rule or an MCP server, that another session had
+  saved.
+- When a setting cannot be saved, o1-code says so and keeps the previous value. Before, the change could look
+  saved and be gone on the next start.
+- "Always allow" runs the approved command even when the rule cannot be saved. The rule then holds for the
+  session, and a message says so.
+
+### Security
+
+- Some shell commands that write or delete a file, or start another program, were taken for commands that only
+  read, and ran without asking, also in plan mode. The check now reads a command as the shell does, and asks
+  when it cannot tell.
+- An allow rule such as `Bash(npm test)` no longer covers the command when it starts by setting a variable
+  known to change which program runs or to load code into it: `PATH`, `LD_PRELOAD`, `NODE_OPTIONS`,
+  `PYTHONPATH`, `CC`, `MAKEFLAGS`, `PYTEST_ADDOPTS`, most `GIT_` variables and others of common tools. o1-code
+  asks, and "Always allow" saves a rule for that exact command. Variables such as `NODE_ENV=test`, `CI=1` and
+  most of your application's own change nothing; names that end like those of a tool, such as `_OPTS`,
+  `_PLUGINS` or `_BIN`, ask too. Rules for every command work as before.
+- `Read` deny and ask rules apply to the files named in `git diff`, `git log`, `git show`, `git blame`,
+  `git grep` and `git cat-file`, also as `HEAD:file`. Before, git could show a file that a rule denied. The
+  rules still do not see a file that the command does not name, as in `git diff` or `git log -p`, one matched
+  by a pattern, or a name given on standard input.
+- A project's `.o1-code/settings.json` with a trailing comma loads as any other. Before, o1-code took it for
+  damaged and replaced it with an empty one; when that happened inside a session, such as on "Always allow",
+  its deny rules and hooks were gone without a message.
+- A project settings file that really is not valid JSON is replaced, with a copy and a warning, only at the
+  start of a session in the terminal. At any other moment, and in `o1-code serve` and editors, the file stays
+  as it is, and what you were saving is refused with the line and column to fix.
+- Your own `settings.json` stays a link when it is a symbolic link, and the file it points to changes. Before,
+  the link was replaced with a regular file. A project's settings file that a link takes out of the project is
+  never written: a save to it is refused, and so is the reset at the start of a session.
+
 ## [0.54.0] - 2026-12-27
 
 ### Changed
