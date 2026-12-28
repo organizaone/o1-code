@@ -7,6 +7,22 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.57.0] - 2026-12-28
+
+### Added
+
+- In **Edit model list**, a row above the models selects all of them (`a`) or clears the selection (`x`). With
+  a tab or a search open, selecting reaches only the models shown and the row says how many; clearing always
+  reaches the whole list. The model in use stays checked in both cases.
+
+### Changed
+
+- `/model` looks like **Edit model list**: the search is in a box at the top, above the tabs, and ↑ from the
+  first model or `/` goes to it. The position in the list shows below the details.
+- In both screens, and in the model step of the sign-in, a blank row separates the tabs from the models. Short
+  terminals drop it to keep room for the list.
+- **Edit model list** opens on the model in use instead of the Custom field at the bottom.
+
 ## [0.56.0] - 2026-12-28
 
 ### Changed
