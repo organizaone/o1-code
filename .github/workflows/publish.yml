@@ -128,6 +128,48 @@ jobs:
             echo "::warning::$PACKAGE_NAME@$VERSION is already on npm; the npm publish is skipped"
           fi
 
+      # An installed desktop app finds this version in latest*.yml and checks the
+      # installer against the SHA-512 there. Checked here, after the approval,
+      # because a job of the release that ran again may have left them apart.
+      - name: 'Check the desktop installers'
+        if: "${{ env.DRAFT == 'true' }}"
+        run: |
+          assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '.assets[] | select(.state == "uploaded") | "\(.id) \(.name)"')"
+          fetch() {
+            local id
+            id="$(awk -v name="$1" '$2 == name { print $1 }' <<< "$assets")"
+            if [ -z "$id" ]; then
+              echo "::error::Release $RELEASE_ID has no $1"
+              return 1
+            fi
+            gh api -H 'Accept: application/octet-stream' \
+              "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/$1"
+          }
+          lists=(latest.yml)
+          if grep -qE ' (latest-mac\.yml|.*\.dmg)$' <<< "$assets"; then lists+=(latest-mac.yml); fi
+          for list in "${lists[@]}"; do
+            fetch "$list"
+            entries="$(awk '/^  - url: /{ url = $3 } /^    sha512: /{ print url, $2 }' "$RUNNER_TEMP/$list")"
+            if [ -z "$entries" ]; then
+              echo "::error::$list names no installer"
+              exit 1
+            fi
+            while read -r file expected; do
+              if ! [[ "$file" =~ ^[A-Za-z0-9._-]+$ ]]; then
+                echo "::error::$list names an unexpected file"
+                exit 1
+              fi
+              fetch "$file"
+              actual="$(openssl dgst -sha512 -binary "$RUNNER_TEMP/$file" | base64 -w 0)"
+              rm "$RUNNER_TEMP/$file"
+              if [ "$actual" != "$expected" ]; then
+                echo "::error::$file is not the one $list describes"
+                exit 1
+              fi
+              echo "$file matches $list"
+            done <<< "$entries"
+          done
+
       # The release goes out first, with the notes the draft already carries,
       # so the installers and the in-product updater find it as soon as the
       # npm version appears. Publishing a draft creates its tag on the
