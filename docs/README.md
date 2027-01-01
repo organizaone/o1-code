@@ -7,6 +7,7 @@ The user guide for o1-code, the AI coding agent for your terminal. New here? Sta
 
 - [Overview](./users/overview.md): what o1-code does and how it works.
 - [Installation](./users/installation.md): the installer, its options, updates and the npm package.
+- [Desktop app](./users/features/desktop-app.md): o1-code in a window, for Windows.
 - [Quickstart](./users/quickstart.md): connect a provider and run your first session.
 - [Common workflows](./users/common-workflow.md): understand a codebase, fix bugs, refactor, test
   and work with Git.

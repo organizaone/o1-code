@@ -38,6 +38,9 @@ first, no administrator rights and no compiler. It runs on macOS (Apple silicon 
 x64 and arm64 with glibc 2.28 or later, and 64-bit Windows; open a new terminal afterwards. Update
 with `o1-code update`; `/doctor rollback` goes back to the previous version.
 
+For a window instead of a terminal, on Windows, install the
+[desktop app](./docs/users/features/desktop-app.md).
+
 With [Node.js](https://nodejs.org/) 22 or later you can install from npm instead, which also covers
 Alpine and Windows on ARM:
 

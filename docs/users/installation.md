@@ -1,7 +1,8 @@
 # Installation
 
 There are two ways to install O1-Code. The installer is the default: it needs nothing installed
-first. The npm package is for people who already manage tools with Node.js.
+first. The npm package is for people who already manage tools with Node.js. For a window instead of
+a terminal, see the [desktop app](./features/desktop-app.md).
 
 ## Installer
 

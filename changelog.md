@@ -7,6 +7,47 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.59.0] - 2027-01-01
+
+### Added
+
+- **O1-Code has a desktop app for Windows.** Download the installer from the release page; it needs no terminal
+  and no Node.js. It opens ready for a conversation, and **File > Open Folder** opens a project. The app finds
+  new versions by itself, downloads them and offers to restart.
+- o1-code now reads Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`), with no other program
+  installed. From a document it takes the headings, lists, tables, notes and comments; from a workbook, each
+  sheet with its values and formulas; from a presentation, each slide with its speaker notes. It reads these
+  files but does not edit them.
+- o1-code now reads the text of PDF files on computers without `poppler`. Where `poppler` is installed, it is
+  still the one used, and scanned PDFs, which hold only images, still need it.
+- A `.worktreeinclude` file at the root of the project says which files that git ignores, such as `.env`, o1-code
+  copies into each new worktree. It uses the same syntax as `.gitignore`.
+- In the Web Shell, you can comment on the lines of the changes and send all the comments to the agent in one
+  message. Drafts survive closing the page, and a comment whose code changed is marked before it goes.
+- From any terminal, you can now follow and stop the sessions that o1-code keeps in the background.
+  `o1-code sessions logs` shows what a session has been doing, `o1-code sessions attach` opens it there until you
+  press Ctrl+], which leaves it running, and `o1-code sessions stop` ends it. `o1-code sessions ps` now shows
+  each session's ID, title and state, with the ones waiting for your answer first.
+
+### Changed
+
+- Long base64 blocks and lines repeated in a row in a command's output now reach the model shortened, each with
+  a note of how much was left out, so they no longer use up your tokens. The screen still shows the whole
+  output, and it is also saved to a file the model can open. Hashes and code are not touched.
+- When the model makes the same tool call three times in a row, o1-code now tells it so, and suggests using the
+  result it already has or trying something else. Before, it heard nothing until the limit on repeated calls
+  ended the reply, with the work unfinished. The limits themselves have not changed.
+
+### Fixed
+
+- `/agents`, and ← on an empty prompt, now open the list of sessions while the agent is responding. Before, they
+  waited for the response to end, so you could not leave a session working and open another.
+- In the browser, the Web Shell no longer shows the connection form for a moment when it opens already signed in.
+- A conversation started in a worktree from the Web Shell now links the folders listed in
+  `worktree.symlinkDirectories`, such as `node_modules`, as the terminal already did.
+- When the worktree of a conversation is gone, the Web Shell says so instead of showing the changes of the main
+  folder.
+
 ## [0.58.0] - 2027-01-01
 
 ### Added

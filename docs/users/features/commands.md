@@ -176,12 +176,15 @@ Write a commit message for this diff:
 
 ## Shell subcommands
 
-| Command                 | Description                         | Example                                   |
-| ----------------------- | ----------------------------------- | ----------------------------------------- |
-| `o1-code sessions list` | List your recent sessions           | `o1-code sessions list --limit 50 --json` |
-| `o1-code sessions ps`   | List the sessions running right now | `o1-code sessions ps`                     |
-| `o1-code update`        | Update O1-Code                      | `o1-code update`                          |
-| `o1-code auth logout`   | Forget the saved key of a provider  | `o1-code auth logout <provider-id>`       |
+| Command                        | Description                                                          | Example                                   |
+| ------------------------------ | -------------------------------------------------------------------- | ----------------------------------------- |
+| `o1-code sessions list`        | List your recent sessions                                            | `o1-code sessions list --limit 50 --json` |
+| `o1-code sessions ps`          | List the sessions running right now                                  | `o1-code sessions ps`                     |
+| `o1-code sessions logs <id>`   | Show what a session has been doing                                   | `o1-code sessions logs 1a2b3c4d --follow` |
+| `o1-code sessions attach <id>` | Open a background session in this terminal; Ctrl+] leaves it running | `o1-code sessions attach 1a2b3c4d`        |
+| `o1-code sessions stop <id>`   | Stop a session running in the background                             | `o1-code sessions stop 1a2b3c4d`          |
+| `o1-code update`               | Update O1-Code                                                       | `o1-code update`                          |
+| `o1-code auth logout`          | Forget the saved key of a provider                                   | `o1-code auth logout <provider-id>`       |
 
 ## Messaging another running session
 
