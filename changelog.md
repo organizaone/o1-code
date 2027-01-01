@@ -7,6 +7,60 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.58.0] - 2027-01-01
+
+### Added
+
+- `O1CODE_UPDATES_DIR` keeps the updates of an npm installation in the folder you choose.
+- The Web Shell speaks Brazilian Portuguese. It follows the language of the terminal, or the browser's when that
+  is automatic, and changes without a reload.
+- In the Web Shell, a running command shows its latest output and how long it has been running. Secrets in it
+  are hidden, as in the final result.
+- In the Web Shell, a message sent with Enter while o1-code works joins the turn in progress. Ctrl+Q leaves it
+  for the next one.
+- `o1-code serve status`, `start`, `stop` and `restart` inspect and control the server. `start --wait` returns
+  when it answers, and `--json` is for scripts.
+- The Web Shell says when a conversation is open in a terminal, keeps your message and offers to continue in a
+  copy. An open page also shows the turns made in the terminal, and the list marks the conversations in use.
+
+### Changed
+
+- The Web Shell opens in about half the time over a slow connection, because its files are now sent compressed.
+- In the Web Shell, an approval can be answered from the keyboard, and keys typed just before it appears do not
+  answer it. The changes it shows have the real line numbers.
+- `o1-code serve` reuses the server that is already running instead of starting another. To keep a separate one,
+  for example under a service manager, pass `--port`.
+- `o1-code serve --help` shows the everyday options; `--help-advanced` shows all of them.
+- On a phone, the Web Shell shows the title of the conversation, gathers the actions in one menu and has larger
+  buttons.
+- The Web Shell settings are grouped by use, with plain descriptions, and the server status page starts with
+  what matters most.
+- The Web Shell follows the light or dark theme of the system while the theme is automatic, which is now the
+  default there. Any theme set in `ui.theme` is honored.
+- The approval modes have the same names in the Web Shell as in the terminal.
+
+### Fixed
+
+- Setting `O1CODE_HOME` no longer makes an npm installation start an older version. Updates now belong to the
+  installation and live in `~/.o1-code/updates`, whatever the folder of your settings is. An installation first
+  made with 0.57.2 or earlier needs one `npm install -g @organizaone/o1-code@latest` to get this.
+- An open Web Shell page recovers by itself when `o1-code serve` restarts. It reopens the same conversation,
+  keeps what you were writing and your place, returns what was not sent, and asks for a new access token only
+  when it needs one.
+- The Web Shell shows when it is trying the model provider again, and an error with the key leads to the
+  provider screen.
+- The same conversation can no longer be continued in two places at once, which lost messages. The terminal
+  offers a copy, `-p` stops with an error, and the Web Shell and editors refuse the message until the
+  conversation is free. `general.sessionWriterLock` turns this off.
+- In the Web Shell, text typed while the first message opens a conversation is no longer lost.
+- On an iPhone, the keyboard no longer covers the message box of the Web Shell.
+- A conversation opened by its link shows its name at once, instead of "New session" for a few seconds.
+
+### Security
+
+- The Web Shell runs only its own scripts: one injected into the page is blocked. HTML previews run isolated,
+  without network access.
+
 ## [0.57.2] - 2026-12-28
 
 ### Fixed

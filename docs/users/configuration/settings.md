@@ -43,23 +43,23 @@ A string value can read an environment variable with `$VAR_NAME` or `${VAR_NAME}
 
 ### Interface
 
-| Setting                                 | Type    | Description                                                    | Default          |
-| --------------------------------------- | ------- | -------------------------------------------------------------- | ---------------- |
-| `ui.theme`                              | string  | Color theme; pick one with `/theme`                            | `"O1-Code Dark"` |
-| `ui.customThemes`                       | object  | Your own theme definitions                                     | `{}`             |
-| `ui.statusLine`                         | object  | Custom status line; set it up with `/statusline`               | unset            |
-| `ui.hideTips`                           | boolean | Hide the tips shown at startup and after responses             | `false`          |
-| `ui.showLineNumbers`                    | boolean | Line numbers in code blocks                                    | `true`           |
-| `ui.renderMode`                         | string  | Markdown display: `"render"` or `"raw"`                        | `"render"`       |
-| `ui.showToolCallDetails`                | boolean | Show tool arguments and results inline                         | `true`           |
-| `ui.shellOutputMaxLines`                | number  | Shell output lines shown inline; `0` shows everything          | `5`              |
-| `ui.enableFollowupSuggestions`          | boolean | Suggest what to type next after a response                     | `true`           |
-| `ui.showSessionSummary`                 | boolean | Show session statistics when you quit                          | `true`           |
-| `ui.showStatusInTitle`                  | boolean | Show the session name and status in the terminal title         | `true`           |
-| `ui.useTerminalBuffer`                  | boolean | Scroll the conversation inside O1-Code instead of the terminal | `true`           |
-| `ui.mouseTracking`                      | boolean | Mouse selection, clicks and wheel scrolling inside O1-Code     | `true`           |
-| `ui.accessibility.screenReader`         | boolean | Screen reader mode                                             | `false`          |
-| `ui.accessibility.enableLoadingPhrases` | boolean | Loading phrases while the model works                          | `true`           |
+| Setting                                 | Type    | Description                                                    | Default    |
+| --------------------------------------- | ------- | -------------------------------------------------------------- | ---------- |
+| `ui.theme`                              | string  | Color theme; pick one with `/theme`                            | `"auto"`   |
+| `ui.customThemes`                       | object  | Your own theme definitions                                     | `{}`       |
+| `ui.statusLine`                         | object  | Custom status line; set it up with `/statusline`               | unset      |
+| `ui.hideTips`                           | boolean | Hide the tips shown at startup and after responses             | `false`    |
+| `ui.showLineNumbers`                    | boolean | Line numbers in code blocks                                    | `true`     |
+| `ui.renderMode`                         | string  | Markdown display: `"render"` or `"raw"`                        | `"render"` |
+| `ui.showToolCallDetails`                | boolean | Show tool arguments and results inline                         | `true`     |
+| `ui.shellOutputMaxLines`                | number  | Shell output lines shown inline; `0` shows everything          | `5`        |
+| `ui.enableFollowupSuggestions`          | boolean | Suggest what to type next after a response                     | `true`     |
+| `ui.showSessionSummary`                 | boolean | Show session statistics when you quit                          | `true`     |
+| `ui.showStatusInTitle`                  | boolean | Show the session name and status in the terminal title         | `true`     |
+| `ui.useTerminalBuffer`                  | boolean | Scroll the conversation inside O1-Code instead of the terminal | `true`     |
+| `ui.mouseTracking`                      | boolean | Mouse selection, clicks and wheel scrolling inside O1-Code     | `true`     |
+| `ui.accessibility.screenReader`         | boolean | Screen reader mode                                             | `false`    |
+| `ui.accessibility.enableLoadingPhrases` | boolean | Loading phrases while the model works                          | `true`     |
 
 ### Model
 
@@ -249,8 +249,8 @@ listed in [Authentication](./auth.md).
 O1-Code can run shell commands and file changes inside a sandbox. It is off by default; turn it
 on with `--sandbox`, `O1CODE_SANDBOX` or `tools.sandbox`. `--yolo` does not turn it on.
 
-For a project with its own needs, put a `.o1-code/sandbox.Dockerfile` in the project and start
-with `BUILD_SANDBOX=1 o1-code -s`.
+Docker and Podman need an image of your own with O1-Code installed: name it in `tools.sandboxImage`,
+`O1CODE_SANDBOX_IMAGE` or `--sandbox-image`.
 
 ## Usage metrics and error reports
 
