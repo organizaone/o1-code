@@ -33,18 +33,22 @@ Type `/` in the prompt to see every command available in your session, or run `/
 
 ### Model and behavior
 
-| Command          | Description                                    | Usage                                               |
-| ---------------- | ---------------------------------------------- | --------------------------------------------------- |
-| `/auth`          | Connect or change the model provider           | `/auth`, `/connect`, `/login`                       |
-| `/logout`        | Sign out of the connected provider             | `/logout`, `/disconnect`                            |
-| `/model`         | Switch the model                               | `/model`, `/model <model-id>`                       |
-| `/model --fast`  | Set a lighter model for prompt suggestions     | `/model --fast <model-id>`                          |
-| `/effort`        | Set the reasoning effort                       | `/effort`, `/effort high`                           |
-| `/approval-mode` | Change the [approval mode](./approval-mode.md) | `/approval-mode`, `/approval-mode auto-edit`        |
-| `/plan`          | Enter or leave plan mode                       | `/plan`, `/plan <task>`, `/plan exit`               |
-| `/permissions`   | Manage permission rules                        | `/permissions`                                      |
-| `/output-style`  | Choose how answers are written                 | `/output-style`, `/output-style Concise`            |
-| `/language`      | Set the interface or the answer language       | `/language ui pt-BR`, `/language output Portuguese` |
+| Command          | Description                                                                                | Usage                                               |
+| ---------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| `/auth`          | Connect or change the model provider                                                       | `/auth`, `/connect`, `/login`                       |
+| `/logout`        | Sign out of the connected provider                                                         | `/logout`, `/disconnect`                            |
+| `/model`         | Switch the model                                                                           | `/model`, `/model <model-id>`                       |
+| `/model --fast`  | Set a lighter model for prompt suggestions                                                 | `/model --fast <model-id>`                          |
+| `/effort`        | Set the reasoning effort                                                                   | `/effort`, `/effort high`                           |
+| `/approval-mode` | Change the [approval mode](./approval-mode.md)                                             | `/approval-mode`, `/approval-mode auto-edit`        |
+| `/plan`          | Enter or leave plan mode                                                                   | `/plan`, `/plan <task>`, `/plan exit`               |
+| `/import`        | Choose skills, commands, agents, instructions and hooks to bring from Claude Code or Codex | `/import`                                           |
+| `/auto-continue` | After a usage limit stops a request, send it again when the limit resets                   | `/auto-continue`, `/auto-continue cancel`           |
+| `/suggested`     | List the tasks the agent suggested and open one in a new session                           | `/suggested`, `/suggested 1 worktree`               |
+| `/allow`         | Let the last blocked action run one time, or accept what stopped a commit                  | `/allow`                                            |
+| `/permissions`   | Manage permission rules                                                                    | `/permissions`                                      |
+| `/output-style`  | Choose how answers are written                                                             | `/output-style`, `/output-style Concise`            |
+| `/language`      | Set the interface or the answer language                                                   | `/language ui pt-BR`, `/language output Portuguese` |
 
 ### Tools and extensions
 
@@ -62,6 +66,7 @@ Type `/` in the prompt to see every command available in your session, or run `/
 | `/tasks`      | List background tasks                               | `/tasks`                                                 |
 | `/goal`       | Keep working until an objective is verified         | `/goal <objective>`, `/goal pause`, `/goal clear`        |
 | `/loop`       | Run a prompt on a schedule                          | `/loop 5m check the build`                               |
+| `/pr-ready`   | Fix a pull request until it can be merged           | `/pr-ready 128`, `/pr-ready 128 --push`                  |
 | `/rc`         | Mirror the session to your OrganizaOne account page | `/rc`, `/rc off`                                         |
 
 > [!warning]
@@ -99,6 +104,7 @@ recommendation. Set `advisorModel` in settings to use a different model for it.
 | `/directory`      | Add directories to the workspace                        | `/dir add ./src,./tests` |
 | `/cd`             | Move the session to another directory                   | `/cd ../other-project`   |
 | `/editor`         | Choose the editor used to open files                    | `/editor`                |
+| `/keybindings`    | List the keyboard shortcuts you can change, and where   | `/keybindings`           |
 | `/terminal-setup` | Configure the terminal for multiline input              | `/terminal-setup`        |
 | `/copy`           | Copy the last answer or a code block                    | `/copy`, `/copy python`  |
 
@@ -176,15 +182,16 @@ Write a commit message for this diff:
 
 ## Shell subcommands
 
-| Command                        | Description                                                          | Example                                   |
-| ------------------------------ | -------------------------------------------------------------------- | ----------------------------------------- |
-| `o1-code sessions list`        | List your recent sessions                                            | `o1-code sessions list --limit 50 --json` |
-| `o1-code sessions ps`          | List the sessions running right now                                  | `o1-code sessions ps`                     |
-| `o1-code sessions logs <id>`   | Show what a session has been doing                                   | `o1-code sessions logs 1a2b3c4d --follow` |
-| `o1-code sessions attach <id>` | Open a background session in this terminal; Ctrl+] leaves it running | `o1-code sessions attach 1a2b3c4d`        |
-| `o1-code sessions stop <id>`   | Stop a session running in the background                             | `o1-code sessions stop 1a2b3c4d`          |
-| `o1-code update`               | Update O1-Code                                                       | `o1-code update`                          |
-| `o1-code auth logout`          | Forget the saved key of a provider                                   | `o1-code auth logout <provider-id>`       |
+| Command                        | Description                                                                              | Example                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `o1-code sessions list`        | List your recent sessions                                                                | `o1-code sessions list --limit 50 --json`                          |
+| `o1-code sessions ps`          | List the sessions running right now                                                      | `o1-code sessions ps`                                              |
+| `o1-code sessions logs <id>`   | Show what a session has been doing                                                       | `o1-code sessions logs 1a2b3c4d --follow`                          |
+| `o1-code sessions attach <id>` | Open a background session in this terminal; Ctrl+] leaves it running                     | `o1-code sessions attach 1a2b3c4d`                                 |
+| `o1-code sessions stop <id>`   | Stop a session running in the background                                                 | `o1-code sessions stop 1a2b3c4d`                                   |
+| `o1-code project [action]`     | Prepare, run, test or build the project with the commands of its `.o1-code/project.json` | `o1-code project`, `o1-code project setup`, `o1-code project test` |
+| `o1-code update`               | Update O1-Code                                                                           | `o1-code update`                                                   |
+| `o1-code auth logout`          | Forget the saved key of a provider                                                       | `o1-code auth logout <provider-id>`                                |
 
 ## Messaging another running session
 

@@ -60,6 +60,60 @@ Large text pastes show the amount received while being read.
 | `Ctrl+Z`                                              | Undo the last input edit.                                                                                                                                                                                    |
 | `Ctrl+Shift+Z`                                        | Redo the last undone input edit.                                                                                                                                                                             |
 
+## Change the shortcuts
+
+Write the shortcuts you want in `~/.o1-code/keybindings.json` and restart O1-Code. Each line has the name of an
+action and its key, a list of keys, or `null` for no key:
+
+```json
+{
+  "clearScreen": "ctrl+k",
+  "openExternalEditor": ["ctrl+x", "f4"],
+  "retryLast": null
+}
+```
+
+`/keybindings` lists the actions you can change, the keys they have now, and anything in the file that was
+ignored. What you write replaces the default keys of that action. A key you give to one action leaves the action
+that had it: in the example, `Ctrl+K` clears the screen and no longer deletes to the end of the line. The help
+screens and the hints show the new keys.
+
+| Action                     | What it does                                          |
+| -------------------------- | ----------------------------------------------------- |
+| `clearScreen`              | Clear the screen                                      |
+| `historyUp`, `historyDown` | Walk the prompt history                               |
+| `killLineRight`            | Delete to the end of the line                         |
+| `openExternalEditor`       | Open the input in an external editor                  |
+| `pasteClipboardImage`      | Paste the clipboard, with its image                   |
+| `promoteShellToBackground` | Move the running shell command to the background      |
+| `queueMessage`             | Queue the prompt for the next turn                    |
+| `retryLast`                | Retry the last failed request                         |
+| `reverseSearch`            | Search the history                                    |
+| `scrollUp`, `scrollDown`   | Scroll one line                                       |
+| `pageUp`, `pageDown`       | Scroll one page                                       |
+| `scrollHome`, `scrollEnd`  | Scroll to the beginning or to the end                 |
+| `showMoreLines`            | Stash the input, or print long responses in full      |
+| `toggleIDEContextDetail`   | Show or hide the details of the editor context        |
+| `toggleRenderMode`         | Switch between rendered and raw Markdown              |
+| `toggleShellInputFocus`    | Move the keyboard between the shell and the prompt    |
+| `toggleThinkingExpanded`   | Show or hide the thinking and the output of the tools |
+| `toggleToolDescriptions`   | Show or hide the descriptions of the tools            |
+
+A key is a letter with `ctrl` or `alt` (also written `option` or `meta`), a function key from `f1` to `f12`, or
+`pageup` and `pagedown`. `shift` can go with any of them, except with `alt` and a letter. The scroll actions can also keep their own keys, such as
+`shift+up` and `ctrl+home`. Some terminals send `Ctrl+Shift` and a letter as `Ctrl` and the letter; if a key does
+nothing, try another one. On macOS, the terminal must send Option as Meta for the `alt` keys.
+
+A key you choose does only what you chose, on every screen: `Alt+Y`, for example, no longer counts as `y` in a
+question.
+
+Some keys are reserved, because the prompt, the dialogs or the terminal already use them: `Ctrl` with A, B, C, D,
+E, F, H, I, J, L, M, N, P, R, U, W or Z, and `Alt` with B, C, D, F, J, K or V. An action whose default is one of
+them can keep it. The keys that insert a newline, answer approvals, cancel, submit and quit cannot be changed.
+
+With `--safe-mode`, O1-Code ignores the file. The list of agents keeps its own keys. The descriptions in `/settings`
+and the warning of a command about to time out name the default keys.
+
 ## Foreground Shell
 
 These shortcuts apply while an interactive foreground shell command is running.
