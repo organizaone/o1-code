@@ -7,6 +7,50 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## [0.60.0] - 2027-01-01
+
+### Added
+
+- `/pr-ready 128` takes a GitHub pull request to the point where you can merge it: it fixes the checks that
+  failed, the conflicts and the review comments, and looks again after each push, for five rounds at most. It
+  asks before sending, unless you allow it for that pull request, and it never merges.
+- A `.o1-code/project.json` file can now say how to prepare the project, and how to run, test and build it. A
+  worktree you create in the terminal then starts ready, for example with its dependencies installed, and
+  `o1-code project test` runs the command you named `test`. o1-code shows the preparation and asks before it
+  runs, and asks again when it changes. In the worktree of a pull request, it never runs by itself.
+- You can change the keyboard shortcuts of the terminal, in `~/.o1-code/keybindings.json`. `/keybindings` lists
+  the actions you can change, with the keys each one has now, and says when something in the file was ignored.
+  The help screens and the hints show your keys. The keys that answer approvals, cancel and quit stay the same.
+- `/allow` lets the last action that Auto mode blocked run one time. It shows the whole action and the reason,
+  and asks before it runs; the next time, the action is checked again. Commands that delete files or destroy
+  work, such as `git reset --hard`, have no shortcut.
+- `/permissions` has a **Suggestions** tab with what you allowed by hand three times or more in the last 30 days
+  in the project. Choose the ones o1-code may run without asking, and it creates the project rules. Nothing is
+  created by itself, and a pattern that would allow too much, such as any `node` command, is never suggested:
+  the exact command is offered instead.
+- In the Web Shell, a scheduled task that opens a new session for each run can have its own permission (only
+  read and report, edit files, or Auto mode) and can work in a new worktree each time, so it never touches the
+  folder you are using. The three latest worktrees of each task are kept, and one with uncommitted changes is
+  never deleted.
+- A commit of the agent stops before it runs when it would save a credential, such as a GitHub or Stripe token or
+  a private key. You see the file and the line, and the agent takes the value out. If it is not a secret, `/allow`
+  accepts it in that project. The check runs on your computer, without the model.
+- When a usage limit of your OrganizaOne account or plan stops a request for hours, `/auto-continue` sends it again
+  by itself a few minutes after the limit resets. O1-Code has to stay open. If files of the project changed
+  meanwhile, it waits for you.
+- `/import` brings what you already have in Claude Code or Codex: skills, commands, agents, instructions and
+  hooks. You see what exists and choose. Nothing is overwritten: a repeated name gets a number, and instructions
+  go at the end of `AGENTS.md`. Hooks run by themselves, so you approve each one after seeing its command.
+- When the agent notices work outside your request, such as dead code or a bug next to the one it fixed, it
+  suggests a separate task instead of doing it. `/suggested` lists the suggestions and opens the one you choose
+  in a new background session, in a new worktree if you prefer. `/suggested off` stops them.
+
+### Fixed
+
+- Plan mode no longer edits files when a permission rule allows edits, or through an agent that declares a mode
+  of its own.
+- In terminals that use the Kitty keyboard protocol, F3 no longer counts as Enter.
+
 ## [0.59.0] - 2027-01-01
 
 ### Added

@@ -205,19 +205,35 @@ your home directory (`~/.o1-code/.env`, then `~/.env`). A variable already set i
 never overwritten. Provider key variables are
 listed in [Authentication](./auth.md).
 
-| Variable                          | Description                                                               |
-| --------------------------------- | ------------------------------------------------------------------------- |
-| `O1CODE_HOME`                     | Configuration directory; defaults to `~/.o1-code`                         |
-| `O1CODE_SANDBOX`                  | Same as `tools.sandbox`: `true`, `false`, `docker`, `podman` or a command |
-| `O1CODE_MAX_OUTPUT_TOKENS`        | Maximum output tokens per response                                        |
-| `O1CODE_API_TIMEOUT_MS`           | Request timeout in milliseconds; `0` disables it                          |
-| `O1CODE_UNATTENDED_RETRY`         | `true` keeps retrying capacity errors in unattended runs                  |
-| `O1CODE_USAGE_STATISTICS_ENABLED` | `false` turns usage metrics off                                           |
-| `O1CODE_ERROR_REPORTS_ENABLED`    | `false` turns error reports off                                           |
-| `O1CODE_DISABLE_SHELL_REDACTION`  | `1` stops hiding secrets in command output; ignored in a project's `.env` |
-| `DO_NOT_TRACK`                    | Any value other than empty or `0` turns both off                          |
-| `NO_COLOR`                        | Any value disables color output                                           |
-| `DEBUG`                           | `1` enables verbose debug logging                                         |
+| Variable                             | Description                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `O1CODE_HOME`                        | Configuration directory; defaults to `~/.o1-code`                         |
+| `O1CODE_SANDBOX`                     | Same as `tools.sandbox`: `true`, `false`, `docker`, `podman` or a command |
+| `O1CODE_MAX_OUTPUT_TOKENS`           | Maximum output tokens per response                                        |
+| `O1CODE_API_TIMEOUT_MS`              | Request timeout in milliseconds; `0` disables it                          |
+| `O1CODE_UNATTENDED_RETRY`            | `true` keeps retrying capacity errors in unattended runs                  |
+| `O1CODE_USAGE_STATISTICS_ENABLED`    | `false` turns usage metrics off                                           |
+| `O1CODE_ERROR_REPORTS_ENABLED`       | `false` turns error reports off                                           |
+| `O1CODE_DISABLE_SHELL_REDACTION`     | `1` stops hiding secrets in command output; ignored in a project's `.env` |
+| `O1CODE_DISABLE_COMMIT_SECRET_CHECK` | `1` lets the agent commit a credential; ignored in a project's `.env`     |
+| `DO_NOT_TRACK`                       | Any value other than empty or `0` turns both off                          |
+| `NO_COLOR`                           | Any value disables color output                                           |
+| `DEBUG`                              | `1` enables verbose debug logging                                         |
+
+## Secrets in a commit
+
+Before a `git commit` of the agent runs, O1-Code looks at the lines it would add. If one has a token with a
+known format, such as those of GitHub, AWS, npm or Stripe, or a private key, the command does not run. You and
+the agent see the file, the line and the last four characters, and the agent takes the value out of the code.
+The check runs on your computer, without the model.
+
+If the value is not a secret, such as one made for a test, type `/allow` in the terminal. It shows what was
+found, and after you confirm, that value does not stop a commit in this project again. Only a hash of it is kept,
+outside the project.
+
+Passwords without a known format are not found. Neither is a commit made inside a script, or one that runs in the
+shell sandbox. Commits you make yourself are not checked. To turn it off, start O1-Code with
+`O1CODE_DISABLE_COMMIT_SECRET_CHECK=1`.
 
 ## Command-line arguments
 

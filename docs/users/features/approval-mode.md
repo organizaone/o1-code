@@ -49,6 +49,16 @@ O1-Code asks before every file change and every shell command. You review each p
 and approve or reject it. Use it when you are new to a codebase, when you work on production
 code or sensitive data, or when you want to follow each step.
 
+### Create rules for what you keep allowing
+
+Open `/permissions` and go to the **Suggestions** tab. It lists what you allowed by hand three times or
+more in the last 30 days in this project. Press Space on the ones O1-Code may run without asking and Enter
+to create the rules, in the project settings. Nothing is created by itself.
+
+A pattern that would allow too much, such as any `node` command, is not offered: you get a rule for the exact
+command instead. Commands that delete files or discard work, and those that seem to hold a password are never
+listed. The list stays on your computer, outside the project.
+
 ## Auto-Edit
 
 File edits are applied without asking; shell commands still ask. A typical flow: you ask for a
@@ -68,6 +78,10 @@ Read-only operations and edits inside the workspace run without the check.
 
 When in doubt, the check blocks. A `permissions.deny` rule always wins, and when the check is
 unavailable or keeps blocking, O1-Code falls back to asking you.
+
+If a blocked action is one you want, type `/allow`. O1-Code shows the whole action and the reason,
+and after you confirm, that exact action runs once. The next time it is checked again. Commands that
+destroy work, such as `git reset --hard`, have no shortcut: ask for them in your own words.
 
 You can guide the check with hints in plain language:
 
@@ -105,6 +119,8 @@ Rules in `permissions.allow`, `permissions.ask` and `permissions.deny` apply in 
 they approve, ask about or block specific tool calls, such as `Bash(git *)`. See
 [Tools and permissions](../configuration/settings.md#tools-and-permissions), or manage them
 with `/permissions`.
+
+In Plan mode, a rule that allows edits does not let O1-Code change files.
 
 A shell command that runs in a directory outside the workspace always asks first, unless a
 rule allows it or you are in YOLO mode.
